@@ -1,6 +1,19 @@
 # Plan migracji do Javy 27
 
-**Pierwszy rezultat do odbioru** to samodzielny moduł `rurilib-values` z konwersją rozmiarów i czasu. Ma przejść 16 przypadków z [kontrakty.json](kontrakty.json) na JDK 27 bez uruchamiania aplikacji, bazy ani usług sieciowych. Pozwoli to zmierzyć koszt zachowania zgodności przed podjęciem prac nad interfejsami.
+**Pierwszy moduł działa na JDK 27.** [rurilib-values](../../java/rurilib-values) zawiera konwersję rozmiarów i czasu. Jego testy obejmują 16 przypadków z [kontrakty.json](kontrakty.json) oraz 11 dodatkowych przypadków brzegowych. Biblioteka korzysta wyłącznie z `java.base`. JUnit i Gson służą do testów.
+
+### Uruchomienie testów
+
+Ustaw `JAVA_HOME` na pełny JDK 27. Z katalogu głównego repozytorium wykonaj poniższe polecenia. W systemie Windows użyj `.\mvnw.cmd` zamiast `./mvnw`.
+
+```sh
+cd java
+./mvnw -B clean verify
+```
+
+Przy pierwszym uruchomieniu wrapper pobiera Maven 3.10.3, sprawdza jego SHA-256, a Maven pobiera zależności z Maven Central. W systemie Linux potrzebne jest narzędzie `unzip` do rozpakowania zweryfikowanego pliku ZIP. Po zapełnieniu pamięci podręcznej można użyć `./mvnw -o clean verify`. Plik JAR trafia do `rurilib-values/target/`, a raporty XML do `rurilib-values/target/surefire-reports/`.
+
+### Zakres planu
 
 Plan dotyczy rewizji `6b244ac7`. Obejmuje decyzje dla całego repozytorium. Zakładam przeniesienie kodu aplikacyjnego do Javy, w tym zastąpienie WPF, oraz zachowanie klienta Angular jako osobnego artefaktu przeglądarkowego. Jeżeli wymogiem jest również usunięcie TypeScriptu, w etapie 4 przewiduję osobną wymianę klienta. Poza zakresem portu pozostają automatyzacja ataków na konta, obchodzenie zabezpieczeń i obsługujące je mechanizmy. Ich wyłączenie oznacza świadome ograniczenie zgodności funkcjonalnej.
 
@@ -26,14 +39,14 @@ Referencje w `.csproj` obejmują całą bibliotekę. [SizeConverter](../../RuriL
 | 2. Rozmiary | Przenieść formatowanie jako funkcję przyjmującą liczbę bajtów typu `long`, jednostkę, podstawę i precyzję. Czytać wspólny JSON jako zasób testowy. | Wszystkie przypadki S01–S08 przechodzą przy ustawieniach regionalnych `pl-PL` i `en-US`. Wyniki tekstowe są identyczne znak po znaku. |
 | 3. Czas | Użyć `Instant` dla punktu w czasie, oddzielnych metod dla sekund i milisekund oraz jawnej strefy UTC. | Przechodzą T01–T08 i ponownie S01–S08. Polecenie `cd java && ./mvnw -B clean verify` kończy się powodzeniem w czystym środowisku. Raport wymienia każdy identyfikator dokładnie raz na konfigurację. |
 
-W sprawdzonym środowisku dostępny był runtime OpenJDK 21 bez `javac`. Instalacja pełnego [JDK 27](https://jdk.java.net/27/) oraz sprawdzenie zgodności wtyczek kompilatora, testów i pomiaru pokrycia należą do zmiany 1. Nie wykonano jeszcze kompilacji JVM. Podane nazwy modułów i polecenia dotyczą planowanej struktury.
+[Zadanie CI](../../.github/workflows/java-values.yml) uruchamia te same testy na Linuksie i Windows w konfiguracjach `pl-PL` z czasem Europe/Warsaw i `en-US` z czasem UTC. W raportach XML każdy przypadek referencyjny ma identyfikator z JSON.
 
 ### Jak czytać dane referencyjne
 
 - **S01–S04** pochodzą z [SizeConverterTests](../../RuriLib.Tests/Functions/Conversion/SizeConverterTests.cs). S05–S08 dodają zero, granice 1000 i 1024 oraz wartość ujemną. Pole `bytes` zawsze oznacza bajty. `bits` wpływa na wynik, a `binary` wybiera podstawę 1024. Zachować kropkę, zera końcowe i kolejność zaokrąglania. Przykładowo 1000 bajtów daje `1.00 KB`, a zero w trybie bitowym daje `0 bit`.
 - **T01–T06** odpowiadają [TimeConverterTests](../../RuriLib.Tests/Functions/Time/TimeConverterTests.cs). W `parseUtc` porównywać chwilę i strefę, w `formatUtc` dokładny tekst z trzema cyframi milisekund i końcowym `Z`. T07 i T08 dotyczą czasu przed 1970 r. Dla `1969-12-31T23:59:59.500Z` konwersja C# do całych sekund obcina do zera. Java zwraca z `getEpochSecond()` wartość `-1`. Pierwsza wersja powinna zachować wynik C# równy `0`.
 - **Weryfikacja źródła** objęła 10 oryginalnych testów xUnit i jeden dodatkowy test porównujący wszystkie 16 przypadków z implementacją C#. Uruchomiono je na .NET 10 w osobnym projekcie tymczasowym zawierającym te dwie klasy i ich testy. Oba przebiegi, UTC i Europe/Warsaw, zakończyły się wynikiem 11/11. Dziesięć przypadków w JSON powtarza oryginalne testy. To 16 różnych przypadków.
-- **Przed stabilizacją API** określić zachowanie dla `long.MinValue`, błędnej precyzji, dat bez strefy i przekroczenia zakresu czasu. Dodać pary danych wejściowych i oczekiwanych kategorii błędów. Każda zmiana zachowania wymaga opisanej decyzji i nowego przypadku. Nie zmieniać oczekiwań wyłącznie po to, aby test przeszedł.
+- **Granice zgodności.** [SizeConverter](../../java/rurilib-values/src/main/java/org/openbullet/rurilib/values/SizeConverter.java) zgłasza `ArithmeticException` dla `Long.MIN_VALUE`. Precyzję spoza zakresu 0–14 odrzuca także dla zera, dla którego C# pomija walidację. [TimeConverter](../../java/rurilib-values/src/main/java/org/openbullet/rurilib/values/TimeConverter.java) obsługuje lata 1–9999 UTC. Parser przyjmuje wyłącznie daty w formacie `2020-04-18T00:00:00.000Z`. Dowolne wzorce .NET i daty bez strefy pozostają poza pierwszą wersją.
 
 ## 2. Kolejność migracji pozostałych części
 
