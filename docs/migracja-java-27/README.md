@@ -4,7 +4,7 @@
 
 | Zakres | Liczba testów |
 |---|---:|
-| Rozmiary i czas, w tym 16 przypadków z [kontrakty.json](kontrakty.json) | 27 |
+| Rozmiary i czas, w tym 16 przypadków z [kontrakty.json](kontrakty.json) | 29 |
 | Kodowanie bajtów i kompresja | 21 |
 | Konwersje bajtów, UTF-8 i operacje tekstowe | 40 |
 | Parsowanie i konwersje między typami prostymi | 62 |
@@ -12,9 +12,12 @@
 | Iteratory, kopiowanie i tasowanie kolekcji | 12 |
 | Nazwy plików, ścieżki i liczenie wierszy | 31 |
 | Współbieżny dostęp do plików i blokady kluczy | 15 |
-| **Razem** | **225** |
+| Formatowanie łańcucha wyjątków | 4 |
+| **Razem** | **231** |
 
-Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 224 wykonywane testy i jeden pomijany.
+Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 230 wykonywanych testów i jeden pomijany.
+
+[Audyt API](API.md) zestawia 138 metod C# z odpowiednikami i testami Javy. Opisuje także brakujące funkcje i różnice w zachowaniu.
 
 ### Uruchomienie testów
 
@@ -191,7 +194,7 @@ Blokadę zwalnia `close()` na obiekcie otrzymanym przy jej pobraniu. Konstrukcja
 
 | Etap | Zakres i zależności | Co sprawdzić przed przejściem dalej |
 |---|---|---|
-| 1. Biblioteka | Sklasyfikować pozostałe publiczne typy `RuriLib.*` i ich testy jako przenoszone, zastępowane przez JDK lub wycofywane. Następnie zestawić publiczne metody C# z odpowiednikami i testami w `rurilib-values`. | Każdy zachowany typ ma konsumenta i test. Dla świadomych odstępstw wskazać powód oraz konsekwencje dla użytkownika. |
+| 1. Biblioteka | Sklasyfikować pozostałe publiczne typy `RuriLib.*` i ich testy jako przenoszone, zastępowane przez JDK lub wycofywane. Rozszerzać [mapę metod i testów](API.md) o kolejne typy. | Każdy zachowany typ ma konsumenta i test. Dla świadomych odstępstw wskazać powód oraz konsekwencje dla użytkownika. |
 | 2. Dane i konsola | [Core](../../OpenBullet2.Core/OpenBullet2.Core.csproj) używa EF Core i SQLite. Oddzielić model od dostępu do danych. Zaproponować JDBC z wersjonowaniem schematu. [Console](../../OpenBullet2.Console/OpenBullet2.Console.csproj) zależy bezpośrednio od RuriLib, więc lokalne operacje, np. prezentacja rozmiarów, można przetestować przed ukończeniem bazy. | Na syntetycznej kopii SQLite porównać klucze, liczby rekordów, wartości puste, Unicode i daty. Sprawdzić ponowny import i odtworzenie kopii. Dla konsoli porównać tekst, strumień błędów i kody wyjścia. |
 | 3. Serwer | [Web](../../OpenBullet2.Web/OpenBullet2.Web.csproj) zależy od Core. Zdefiniować kontrakty OpenAPI dla zachowanych funkcji, np. ustawień użytkownika. Osobno zinwentaryzować zdarzenia SignalR. Zwykły WebSocket nie gwarantuje zgodności z klientem SignalR. | Testy kontraktowe obejmują statusy HTTP, nazwy pól JSON, brak uprawnień, niezależność danych użytkowników i zgodność komunikatów z klientem. |
 | 4. Przeglądarka | [Angular 17](../../openbullet2-web-client/package.json) zachować w pierwszym wydaniu. Jeśli cały interfejs ma powstawać w Javie, po ustabilizowaniu API zastąpić widoki stronami renderowanymi na serwerze, zaczynając od ustawień. | Porównać te same scenariusze użytkownika w obu wersjach. Sprawdzić dostępność z klawiatury, lokalizację i różnicę między milisekundami klienta a czasem serwera. |
