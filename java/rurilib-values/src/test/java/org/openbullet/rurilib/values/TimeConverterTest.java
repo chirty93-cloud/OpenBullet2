@@ -52,4 +52,24 @@ class TimeConverterTest {
         assertThrows(DateTimeException.class, () -> TimeConverter.fromMillis(last.toEpochMilli() + 1));
         assertThrows(DateTimeException.class, () -> TimeConverter.formatUtc(Instant.MIN));
     }
+
+    @Test
+    void parsesExplicitDotNetFormatsAndNormalizesOffsets() {
+        assertEquals(Instant.EPOCH, TimeConverter.parseUtc(" 1970-01-01T00:00:00Z ", "yyyy-MM-ddTHH:mm:ssZ"));
+        assertEquals(Instant.parse("2024-02-28T22:30:00.1234567Z"),
+                TimeConverter.parseUtc("2024-02-29T01:00:00.1234567+02:30", "yyyy-MM-ddTHH:mm:ss.fffffffzzz"));
+        assertEquals(Instant.parse("2020-04-18T00:00:00Z"),
+                TimeConverter.parseUtc("2020-04-18T00:00:00.000Z", "yyyy-MM-ddTHH:mm:ss.fffZ"));
+    }
+
+    @Test
+    void rejectsInvalidFormatsOffsetsAndUtcOverflow() {
+        String format = "yyyy-MM-ddTHH:mm:sszzz";
+        assertThrows(DateTimeException.class, () -> TimeConverter.parseUtc("0001-01-01T00:00:00+01:00", format));
+        assertThrows(DateTimeException.class, () -> TimeConverter.parseUtc("2024-03-01T00:00:00+14:01", format));
+        assertThrows(DateTimeException.class, () -> TimeConverter.parseUtc("2024-03-01T00:00:00Z", format));
+        assertThrows(DateTimeException.class, () -> TimeConverter.parseUtc("2024-03-01T00:00:00.1Z",
+                "yyyy-MM-ddTHH:mm:ss.fffZ"));
+        assertThrows(IllegalArgumentException.class, () -> TimeConverter.parseUtc("2024", "yyyy"));
+    }
 }

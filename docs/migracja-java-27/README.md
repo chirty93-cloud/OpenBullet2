@@ -4,7 +4,7 @@
 
 | Zakres | Liczba testów |
 |---|---:|
-| Rozmiary i czas, w tym 16 przypadków z [kontrakty.json](kontrakty.json) | 29 |
+| Rozmiary i czas, w tym 16 przypadków z [kontrakty.json](kontrakty.json) | 31 |
 | Kodowanie bajtów i kompresja | 21 |
 | Konwersje bajtów, UTF-8 i operacje tekstowe | 40 |
 | Parsowanie i konwersje między typami prostymi | 62 |
@@ -13,9 +13,10 @@
 | Nazwy plików, ścieżki i liczenie wierszy | 31 |
 | Współbieżny dostęp do plików i blokady kluczy | 15 |
 | Formatowanie łańcucha wyjątków | 4 |
-| **Razem** | **231** |
+| Konwersje dynamiczne | 4 |
+| **Razem** | **237** |
 
-Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 230 wykonywanych testów i jeden pomijany.
+Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 236 wykonywanych testów i jeden pomijany.
 
 [Audyt API](API.md) zestawia 138 metod C# z odpowiednikami i testami Javy. Opisuje także brakujące funkcje i różnice w zachowaniu.
 
@@ -63,7 +64,13 @@ Referencje w `.csproj` obejmują całą bibliotekę. [SizeConverter](../../RuriL
 - **S01–S04** pochodzą z [SizeConverterTests](../../RuriLib.Tests/Functions/Conversion/SizeConverterTests.cs). S05–S08 dodają zero, granice 1000 i 1024 oraz wartość ujemną. Pole `bytes` zawsze oznacza bajty. `bits` wpływa na wynik, a `binary` wybiera podstawę 1024. Zachować kropkę, zera końcowe i kolejność zaokrąglania. Przykładowo 1000 bajtów daje `1.00 KB`, a zero w trybie bitowym daje `0 bit`.
 - **T01–T06** odpowiadają [TimeConverterTests](../../RuriLib.Tests/Functions/Time/TimeConverterTests.cs). W `parseUtc` porównywać chwilę i strefę, w `formatUtc` dokładny tekst z trzema cyframi milisekund i końcowym `Z`. T07 i T08 dotyczą czasu przed 1970 r. Dla `1969-12-31T23:59:59.500Z` konwersja C# do całych sekund obcina do zera. Java zwraca z `getEpochSecond()` wartość `-1`. Pierwsza wersja powinna zachować wynik C# równy `0`.
 - **Weryfikacja źródła** objęła 10 oryginalnych testów xUnit i jeden dodatkowy test porównujący wszystkie 16 przypadków z implementacją C#. Uruchomiono je na .NET 10 w osobnym projekcie tymczasowym zawierającym te dwie klasy i ich testy. Oba przebiegi, UTC i Europe/Warsaw, zakończyły się wynikiem 11/11. Dziesięć przypadków w JSON powtarza oryginalne testy. To 16 różnych przypadków.
-- **Granice zgodności.** [SizeConverter](../../java/rurilib-values/src/main/java/org/openbullet/rurilib/values/SizeConverter.java) zgłasza `ArithmeticException` dla `Long.MIN_VALUE`. Precyzję spoza zakresu 0–14 odrzuca także dla zera, dla którego C# pomija walidację. [TimeConverter](../../java/rurilib-values/src/main/java/org/openbullet/rurilib/values/TimeConverter.java) obsługuje lata 1–9999 UTC. Parser przyjmuje wyłącznie daty w formacie `2020-04-18T00:00:00.000Z`. Dowolne wzorce .NET i daty bez strefy pozostają poza pierwszą wersją.
+- **Granice zgodności.** [SizeConverter](../../java/rurilib-values/src/main/java/org/openbullet/rurilib/values/SizeConverter.java) zgłasza `ArithmeticException` dla `Long.MIN_VALUE`. Precyzję spoza zakresu 0–14 odrzuca także dla zera, dla którego C# pomija walidację. [TimeConverter](../../java/rurilib-values/src/main/java/org/openbullet/rurilib/values/TimeConverter.java) obsługuje lata 1–9999 UTC. Parser jednoargumentowy przyjmuje wyłącznie daty w formacie `2020-04-18T00:00:00.000Z`. Dowolne wzorce .NET i daty bez strefy pozostają poza pierwszą wersją.
+
+### Daty z podanym formatem
+
+`TimeConverter.parseUtc(text, format)` przyjmuje podzbiór wzorców .NET. Po `yyyy-MM-ddTHH:mm:ss` można dodać kropkę i od jednego do siedmiu znaków `f`. Wymagana końcówka to `Z` albo `zzz` dla przesunięcia od −14:00 do +14:00. Parser usuwa białe znaki na brzegach tekstu. Wewnątrz wymaga dokładnego dopasowania.
+
+Przykładowo `parseUtc("2024-02-29T01:00:00.1234567+02:30", "yyyy-MM-ddTHH:mm:ss.fffffffzzz")` zwraca chwilę `2024-02-28T22:30:00.1234567Z`. Porównanie z .NET 10 objęło 32 przypadki z ośmioma poziomami precyzji i czterema wariantami strefy. Wszystkie zwróciły tę samą chwilę.
 
 ### Kodowanie bajtów i kompresja
 
@@ -125,6 +132,12 @@ Metoda `format` służy do wyświetlania danych. Nie zabezpiecza przecinków ani
 W Javie zachowanie obiektu tego samego typu wymaga tylko przekazania referencji. Pominięto metody tożsamościowe oraz niedozwolone w C# konwersje słownika na liczby, wartość logiczną i bajty. Sygnatury metod pozwalają wykryć takie wywołania przy kompilacji.
 
 W jednorazowym porównaniu z .NET 10 sprawdzono 2048 list i 2048 słowników dla `en-US` i `pl-PL`. Wyniki oraz kategorie błędów były zgodne dla tych próbek. [StringCollectionsTest](../../java/rurilib-values/src/test/java/org/openbullet/rurilib/values/StringCollectionsTest.java) zawiera stałe testy regresji.
+
+### Konwersje dynamiczne
+
+[DynamicConverter](../../java/rurilib-values/src/main/java/org/openbullet/rurilib/values/DynamicConverter.java) obsługuje `Boolean`, `Integer`, `Long`, `Float`, `Double`, `String`, `byte[]`, listy napisów i mapy napisów. Przykładowo `toInt(1.5f)` zwraca 1, a `toInt(1.5d)` zwraca 2. Przekazanie `null`, nieobsługiwanego typu lub mapy do konwersji liczbowej powoduje `IllegalArgumentException`.
+
+Konwersja na ten sam typ kolekcji zwraca oryginał. Zmiany pozostają widoczne przez obie referencje. Java usuwa parametry typów generycznych, więc moduł sprawdza wszystkie bieżące elementy. Pusta kolekcja przechodzi tę kontrolę niezależnie od deklaracji. Wywołujący musi zapewnić, że kolekcja pozostanie tekstowa. W jednorazowym porównaniu dla dziewięciu typów wejściowych formatowanie oraz konwersje na listę i klucze słownika dały wyniki zgodne z .NET 10.
 
 ### Iteratory, kopiowanie i tasowanie kolekcji
 
