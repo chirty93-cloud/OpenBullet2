@@ -1,6 +1,6 @@
 # Plan migracji do Javy 27
 
-**Pierwszy moduł działa na JDK 27.** [rurilib-values](../../java/rurilib-values) zawiera konwersję rozmiarów, czasu i typów prostych, operacje tekstowe, kodowanie bajtów oraz kompresję GZip. Zestaw 88 testów obejmuje 27 przypadków rozmiarów i czasu (w tym 16 z [kontrakty.json](kontrakty.json)), 21 przypadków kodowania bajtów i kompresji oraz 40 przypadków typów prostych, UTF-8 i operacji tekstowych. Biblioteka korzysta wyłącznie z `java.base`. JUnit i Gson służą do testów.
+**Pierwszy moduł działa na JDK 27.** [rurilib-values](../../java/rurilib-values) zawiera konwersję rozmiarów, czasu i typów prostych, operacje tekstowe, kodowanie bajtów oraz kompresję GZip. Zestaw 150 testów obejmuje 27 przypadków rozmiarów i czasu (w tym 16 z [kontrakty.json](kontrakty.json)), 21 przypadków kodowania bajtów i kompresji, 40 przypadków konwersji bajtów, UTF-8 i operacji tekstowych oraz 62 przypadki parsowania i konwersji między typami prostymi. Biblioteka korzysta wyłącznie z `java.base`. JUnit i Gson służą do testów.
 
 ### Uruchomienie testów
 
@@ -75,11 +75,28 @@ Podczas migracji sprawdzono wymianę danych w obu kierunkach między .NET 10 a J
 
 W jednorazowym porównaniu z .NET 10 wykorzystano 4100 buforów wartości prostych, 1043 teksty i 73 728 buforów UTF-8. Ostatnia grupa obejmowała wszystkie 65 536 par bajtów i 8192 pseudolosowe tablice po 32 bajty. Stałe testy JUnit działają bez instalacji .NET.
 
+### Parsowanie, konwersje i formatowanie liczb
+
+[ScalarParser](../../java/rurilib-values/src/main/java/org/openbullet/rurilib/values/ScalarParser.java) odtwarza parsowanie z [StringExtensions.cs](../../RuriLib/Extensions/StringExtensions.cs) dla `en-US` i `pl-PL`. Metody `parseInt` i `parseLong` przyjmują liczby dziesiętne ze znakiem i bez separatorów grup. Błędna składnia powoduje `NumberFormatException`, a przekroczenie zakresu liczby całkowitej powoduje `ArithmeticException`. Metoda `parseBoolean` rozpoznaje `True` i `False` bez względu na wielkość liter. Dla pozostałych wartości zgłasza `IllegalArgumentException`.
+
+**Uwaga na przecinek.** Metody `parseFloat` i `parseDouble` stosują reguły `InvariantCulture`. Kropka oddziela część ułamkową, a przecinek jest separatorem grup. Dlatego `1,5` daje `15` również przy polskich ustawieniach systemowych. Zapis `(1,234.50)` daje `-1234.5`. Parser nie służy do odczytu lokalnych formatów walut.
+
+[ScalarConverter](../../java/rurilib-values/src/main/java/org/openbullet/rurilib/values/ScalarConverter.java) zachowuje różne reguły [FloatExtensions.cs](../../RuriLib/Extensions/FloatExtensions.cs) i [DoubleExtensions.cs](../../RuriLib/Extensions/DoubleExtensions.cs).
+
+| Operacja | Wynik | Reguła |
+|---|---|---|
+| `toInt(1.5f)` | `1` | Rzutowanie z `float` odcina ułamek. Dla NaN zwraca zero, a poza zakresem zwraca najbliższą granicę typu. |
+| `toInt(1.5d)`, `toInt(2.5d)` | `2`, `2` | Dla `double` remisy rozstrzyga najbliższa wartość parzysta. Konwersja do `long` stosuje tę regułę także dla `float`. Przepełnienie, NaN i nieskończoność powodują `ArithmeticException`. |
+| `toBoolean(-1)`, `toBoolean(-1.0)` | `true`, `false` | Dla liczb całkowitych prawdę oznacza każda wartość niezerowa. Dla zmiennoprzecinkowych tylko dokładnie `1`. |
+| `format((float) Math.PI)`, `format(Math.PI)` | `3.141593`, `3.14159265358979` | Format źródłowy zachowuje 7 lub 15 cyfr znaczących i najwyżej 81 miejsc po kropce. Może utracić precyzję. Do dokładnego zapisu bitów służy `PrimitiveConverter`. |
+
+W jednorazowym porównaniu z .NET 10 sprawdzono 6027 wartości liczbowych i 2918 tekstów w każdej z dwóch konfiguracji regionalnych. Wyniki i kategorie błędów były zgodne dla tych próbek. Testy regresji w CI znajdują się w [ScalarConverterTest](../../java/rurilib-values/src/test/java/org/openbullet/rurilib/values/ScalarConverterTest.java) i [ScalarParserTest](../../java/rurilib-values/src/test/java/org/openbullet/rurilib/values/ScalarParserTest.java).
+
 ## 2. Kolejność migracji pozostałych części
 
 | Etap | Zakres i zależności | Co sprawdzić przed przejściem dalej |
 |---|---|---|
-| 1. Biblioteka | Sklasyfikować pozostałe publiczne typy `RuriLib.*` i ich testy jako przenoszone, zastępowane przez JDK lub wycofywane. Do oceny pozostały m.in. parsowanie liczb i konwersje między typami prostymi. | Każdy zachowany typ ma konsumenta i test. Dla parsowania uwzględnić ustawienia regionalne, zaokrąglanie i przepełnienie. |
+| 1. Biblioteka | Sklasyfikować pozostałe publiczne typy `RuriLib.*` i ich testy jako przenoszone, zastępowane przez JDK lub wycofywane. Do oceny pozostały m.in. operacje na listach i słownikach tekstowych. | Każdy zachowany typ ma konsumenta i test. Dla kolekcji sprawdzić kolejność, duplikaty oraz puste dane. |
 | 2. Dane i konsola | [Core](../../OpenBullet2.Core/OpenBullet2.Core.csproj) używa EF Core i SQLite. Oddzielić model od dostępu do danych. Zaproponować JDBC z wersjonowaniem schematu. [Console](../../OpenBullet2.Console/OpenBullet2.Console.csproj) zależy bezpośrednio od RuriLib, więc lokalne operacje, np. prezentacja rozmiarów, można przetestować przed ukończeniem bazy. | Na syntetycznej kopii SQLite porównać klucze, liczby rekordów, wartości puste, Unicode i daty. Sprawdzić ponowny import i odtworzenie kopii. Dla konsoli porównać tekst, strumień błędów i kody wyjścia. |
 | 3. Serwer | [Web](../../OpenBullet2.Web/OpenBullet2.Web.csproj) zależy od Core. Zdefiniować kontrakty OpenAPI dla zachowanych funkcji, np. ustawień użytkownika. Osobno zinwentaryzować zdarzenia SignalR. Zwykły WebSocket nie gwarantuje zgodności z klientem SignalR. | Testy kontraktowe obejmują statusy HTTP, nazwy pól JSON, brak uprawnień, niezależność danych użytkowników i zgodność komunikatów z klientem. |
 | 4. Przeglądarka | [Angular 17](../../openbullet2-web-client/package.json) zachować w pierwszym wydaniu. Jeśli cały interfejs ma powstawać w Javie, po ustabilizowaniu API zastąpić widoki stronami renderowanymi na serwerze, zaczynając od ustawień. | Porównać te same scenariusze użytkownika w obu wersjach. Sprawdzić dostępność z klawiatury, lokalizację i różnicę między milisekundami klienta a czasem serwera. |
