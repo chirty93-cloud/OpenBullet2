@@ -14,11 +14,12 @@
 | Współbieżny dostęp do plików i blokady kluczy | 15 |
 | Formatowanie łańcucha wyjątków | 4 |
 | Konwersje dynamiczne | 4 |
-| **Razem** | **237** |
+| Głębokie kopiowanie obiektów | 9 |
+| **Razem** | **246** |
 
-Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 236 wykonywanych testów i jeden pomijany.
+Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 245 wykonywanych testów i jeden pomijany.
 
-[Audyt API](API.md) zestawia 138 metod C# z odpowiednikami i testami Javy. Opisuje także brakujące funkcje i różnice w zachowaniu.
+[Audyt API](API.md) zestawia 138 metod C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
 ### Uruchomienie testów
 
@@ -138,6 +139,25 @@ W jednorazowym porównaniu z .NET 10 sprawdzono 2048 list i 2048 słowników dla
 [DynamicConverter](../../java/rurilib-values/src/main/java/org/openbullet/rurilib/values/DynamicConverter.java) obsługuje `Boolean`, `Integer`, `Long`, `Float`, `Double`, `String`, `byte[]`, listy napisów i mapy napisów. Przykładowo `toInt(1.5f)` zwraca 1, a `toInt(1.5d)` zwraca 2. Przekazanie `null`, nieobsługiwanego typu lub mapy do konwersji liczbowej powoduje `IllegalArgumentException`.
 
 Konwersja na ten sam typ kolekcji zwraca oryginał. Zmiany pozostają widoczne przez obie referencje. Java usuwa parametry typów generycznych, więc moduł sprawdza wszystkie bieżące elementy. Pusta kolekcja przechodzi tę kontrolę niezależnie od deklaracji. Wywołujący musi zapewnić, że kolekcja pozostanie tekstowa. W jednorazowym porównaniu dla dziewięciu typów wejściowych formatowanie oraz konwersje na listę i klucze słownika dały wyniki zgodne z .NET 10.
+
+### Głębokie kopiowanie obiektów
+
+[Cloner.clone](../../java/rurilib-values/src/main/java/org/openbullet/rurilib/values/Cloner.java) odpowiada metodzie [Cloner.Clone](../../RuriLib/Helpers/Cloner.cs) dla zaufanych obiektów danych. Java odtwarza obiekty na podstawie ich rzeczywistych typów w pamięci. Nie tworzy pośredniego JSON i nie odczytuje nazw klas z danych.
+
+```java
+record Report(String name, List<byte[]> pages) {}
+var original = new Report("raport", List.of(new byte[]{1, 2}));
+var copy = Cloner.clone(original);
+copy.pages().getFirst()[0] = 9;
+// original.pages().getFirst()[0] nadal ma wartość 1
+var deferred = CollectionExtensions.copyElements(List.of(original), Cloner::clone);
+```
+
+- **Obiekty.** Rekordy są odtwarzane przez akcesory i konstruktor kanoniczny. Zwykłe klasy danych wymagają konstruktora bez argumentów i zapisywalnych pól instancji dostępnych przez refleksję. Kopiowane są także pola prywatne, odziedziczone i `transient`. Pola statyczne są pomijane. Pola instancji `final` i syntetyczne powodują błąd. Konstruktory i akcesory powinny być pozbawione efektów ubocznych.
+- **Kontenery.** Obsługiwane są tablice, `ArrayList`, `LinkedList`, `HashMap`, `LinkedHashMap` oraz kolekcje tworzone przez `List.of` i `Map.of`. Klucze map muszą być napisami. Każde wystąpienie tego samego obiektu modyfikowalnego otrzymuje osobną kopię. Napisy, opakowane typy proste, `BigDecimal`, `BigInteger`, `Instant`, `UUID` i stałe wyliczeniowe są współdzielone.
+- **Błędy.** Metoda zachowuje zagnieżdżone wartości `null`. Odrzuca `null` na wejściu, cykle, ponad 64 poziomy obiektów złożonych oraz niewspierane typy przez `IllegalArgumentException`. Dla innych modeli można przekazać własną funkcję kopiującą do metod kolekcji.
+
+[ClonerTest](../../java/rurilib-values/src/test/java/org/openbullet/rurilib/values/ClonerTest.java) obejmuje przypadek z [ClonerTests.cs](../../RuriLib.Tests/Helpers/ClonerTests.cs). Na .NET 10 z Newtonsoft.Json 13.0.4 sprawdzono też odrzucanie pustego korzenia i cyklu, powtórzone referencje z elementem `null` oraz słownik z tablicą bajtów. Wszystkie pięć testów przeszło.
 
 ### Iteratory, kopiowanie i tasowanie kolekcji
 
