@@ -35,7 +35,7 @@ jobs:
           cache-dependency-path: 'java/**/pom.xml'
       - name: Verify conversions
         working-directory: java
-        shell: bash
-        run: |
-          ./mvnw -B -ntp clean verify \
-            "-DargLine=-Duser.language=${{ matrix.locale.language }} -Duser.country=${{ matrix.locale.country }} -Duser.timezone=${{ matrix.locale.timezone }}"
+        run: >-
+          ${{ runner.os == 'Windows' && './mvnw.cmd' || './mvnw' }}
+          -B -ntp clean verify
+          "-DargLine=-Duser.language=${{ matrix.locale.language }} -Duser.country=${{ matrix.locale.country }} -Duser.timezone=${{ matrix.locale.timezone }}"
