@@ -9,7 +9,8 @@
 | Konwersje bajtów, UTF-8 i operacje tekstowe | 40 |
 | Parsowanie i konwersje między typami prostymi | 62 |
 | Listy i słowniki tekstowe | 17 |
-| **Razem** | **167** |
+| Iteratory, kopiowanie i tasowanie kolekcji | 12 |
+| **Razem** | **179** |
 
 ### Uruchomienie testów
 
@@ -118,11 +119,35 @@ W Javie zachowanie obiektu tego samego typu wymaga tylko przekazania referencji.
 
 W jednorazowym porównaniu z .NET 10 sprawdzono 2048 list i 2048 słowników dla `en-US` i `pl-PL`. Wyniki oraz kategorie błędów były zgodne dla tych próbek. [StringCollectionsTest](../../java/rurilib-values/src/test/java/org/openbullet/rurilib/values/StringCollectionsTest.java) zawiera stałe testy regresji.
 
+### Iteratory, kopiowanie i tasowanie kolekcji
+
+[CollectionExtensions](../../java/rurilib-values/src/main/java/org/openbullet/rurilib/values/CollectionExtensions.java) rozróżnia jednorazowe przejście po iteratorze, kopiowanie przy odczycie oraz natychmiastową kopię kolekcji.
+
+| Źródło | API w Javie | Zachowanie |
+|---|---|---|
+| [EnumeratorExtensions.cs](../../RuriLib/Extensions/EnumeratorExtensions.cs) | `toIterable(cursor)` | Wszystkie przejścia współdzielą pozycję przekazanego iteratora. Po przerwaniu pętli następna zacznie się od kolejnego elementu. Po wyczerpaniu iteratora wynik pozostaje pusty. |
+| [IEnumerableExtensions.cs](../../RuriLib/Extensions/IEnumerableExtensions.cs) | `copyElements(source, copier)` | Kopia powstaje przy `next()`. Każde przejście pobiera iterator ze źródła. Gdy źródłem jest lista, ponowne przejście kopiuje jej aktualną zawartość. Wartości `null` pozostają na swoich pozycjach. |
+| Kopie list i słowników | `copyList`, `copyDictionary` | Metody od razu tworzą modyfikowalne kolekcje w kolejności odczytu. Słownik zachowuje klucze tekstowe. Funkcja kopiująca działa oddzielnie dla każdego wystąpienia wartości. |
+| [IListExtensions.cs](../../RuriLib/Extensions/IListExtensions.cs) | `shuffle(list)`, `shuffle(list, generator)` | Tasowanie zmienia kolejność elementów w przekazanej liście. Opcjonalny `RandomGenerator` pozwala kontrolować losowanie. To samo ziarno w Javie i .NET nie gwarantuje tej samej kolejności. |
+
+**Głębokość kopii określa wywołujący.** C# kopiuje elementy przez serializację JSON. Java przyjmuje funkcję kopiującą, dzięki czemu moduł pozostaje zależny wyłącznie od `java.base`. Dla elementów modyfikowalnych trzeba skopiować także ich zagnieżdżone dane. Użycie `UnaryOperator.identity()` zachowuje referencje do elementów.
+
+```java
+var source = new ArrayList<>(List.of(new byte[]{1, 2}));
+var snapshot = CollectionExtensions.copyList(source, byte[]::clone);
+var deferred = CollectionExtensions.copyElements(source, byte[]::clone);
+source.getFirst()[0] = 9;
+// snapshot.getFirst()[0] ma wartość 1
+// deferred.iterator().next()[0] ma wartość 9
+```
+
+W jednorazowym porównaniu z .NET 10 sprawdzono 1024 scenariusze, w tym częściowe zużycie iteratora, zmiany zagnieżdżonych list i ponowną iterację. Dla tasowania Java odtworzyła indeksy wylosowane przez C#. Wyniki były zgodne dla tych próbek. Stałe testy zawiera [CollectionExtensionsTest](../../java/rurilib-values/src/test/java/org/openbullet/rurilib/values/CollectionExtensionsTest.java).
+
 ## 2. Kolejność migracji pozostałych części
 
 | Etap | Zakres i zależności | Co sprawdzić przed przejściem dalej |
 |---|---|---|
-| 1. Biblioteka | Sklasyfikować pozostałe publiczne typy `RuriLib.*` i ich testy jako przenoszone, zastępowane przez JDK lub wycofywane. Do oceny pozostały m.in. operacje na iteratorach i kopiowanie kolekcji. | Każdy zachowany typ ma konsumenta i test. Przy kopiowaniu kolekcji sprawdzić niezależność kopii od oryginału. |
+| 1. Biblioteka | Sklasyfikować pozostałe publiczne typy `RuriLib.*` i ich testy jako przenoszone, zastępowane przez JDK lub wycofywane. Do oceny pozostały m.in. lokalne operacje na nazwach plików i ścieżkach. | Każdy zachowany typ ma konsumenta i test. Dla operacji zależnych od platformy sprawdzić zachowanie na Linuksie i Windows. |
 | 2. Dane i konsola | [Core](../../OpenBullet2.Core/OpenBullet2.Core.csproj) używa EF Core i SQLite. Oddzielić model od dostępu do danych. Zaproponować JDBC z wersjonowaniem schematu. [Console](../../OpenBullet2.Console/OpenBullet2.Console.csproj) zależy bezpośrednio od RuriLib, więc lokalne operacje, np. prezentacja rozmiarów, można przetestować przed ukończeniem bazy. | Na syntetycznej kopii SQLite porównać klucze, liczby rekordów, wartości puste, Unicode i daty. Sprawdzić ponowny import i odtworzenie kopii. Dla konsoli porównać tekst, strumień błędów i kody wyjścia. |
 | 3. Serwer | [Web](../../OpenBullet2.Web/OpenBullet2.Web.csproj) zależy od Core. Zdefiniować kontrakty OpenAPI dla zachowanych funkcji, np. ustawień użytkownika. Osobno zinwentaryzować zdarzenia SignalR. Zwykły WebSocket nie gwarantuje zgodności z klientem SignalR. | Testy kontraktowe obejmują statusy HTTP, nazwy pól JSON, brak uprawnień, niezależność danych użytkowników i zgodność komunikatów z klientem. |
 | 4. Przeglądarka | [Angular 17](../../openbullet2-web-client/package.json) zachować w pierwszym wydaniu. Jeśli cały interfejs ma powstawać w Javie, po ustabilizowaniu API zastąpić widoki stronami renderowanymi na serwerze, zaczynając od ustawień. | Porównać te same scenariusze użytkownika w obu wersjach. Sprawdzić dostępność z klawiatury, lokalizację i różnicę między milisekundami klienta a czasem serwera. |
