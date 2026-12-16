@@ -7,7 +7,7 @@ import java.math.RoundingMode;
 /** Locale-independent size formatting compatible with RuriLib's .NET formatter. */
 public final class SizeConverter {
     private static final String[] PREFIXES = {"", "K", "M", "G", "T", "P", "E"};
-    private static final MathContext CUSTOM_FORMAT = new MathContext(15, RoundingMode.HALF_UP);
+    private static final MathContext CUSTOM_FORMAT = new MathContext(15, RoundingMode.HALF_EVEN);
 
     private SizeConverter() {}
 
@@ -40,7 +40,7 @@ public final class SizeConverter {
         double rounded = Math.rint(value * scale) / scale;
         double signed = Math.copySign(rounded * (outputBits ? 8 : 1), byteCount);
 
-        // Custom .NET double formats retain 15 significant digits, then round ties away from zero.
+        // Custom .NET double formats round to 15 significant digits using ties to even, then round ties away from zero.
         String number = new BigDecimal(signed, CUSTOM_FORMAT)
                 .setScale(decimalPlaces, RoundingMode.HALF_UP)
                 .toPlainString();

@@ -13,6 +13,14 @@ class SizeConverterTest {
     }
 
     @Test
+    void roundsToEvenAtFifteenSignificantDigitsBeforeFormatting() {
+        // The exact binary values are 1000.000244140625 and 1000.000732421875 Mibit.
+        assertEquals("1000.0002441406200 Mibit", SizeConverter.toReadableSize(131_072_032, true, true, 13));
+        assertEquals("1000.0007324218800 Mibit", SizeConverter.toReadableSize(131_072_096, true, true, 13));
+        assertEquals("-1000.0002441406200 Mibit", SizeConverter.toReadableSize(-131_072_032, true, true, 13));
+    }
+
+    @Test
     void choosesPrefixBeforeMultiplyingByEight() {
         assertEquals("7992 bit", SizeConverter.toReadableSize(999, true, false, 0));
         assertEquals("8.00 Kibit", SizeConverter.toReadableSize(1024, true, true, 2));

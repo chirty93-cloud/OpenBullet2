@@ -20,6 +20,16 @@ class TimeConverterTest {
     }
 
     @Test
+    void keepsTheFinalTickInsideTheSupportedYearRange() {
+        // Converting the duration through double can round this instant up to year 10000.
+        var lastTick = Instant.parse("9999-12-31T23:59:59.9999999Z");
+        assertEquals(253_402_300_799L, TimeConverter.toSeconds(lastTick));
+        assertEquals(253_402_300_799_999L, TimeConverter.toMillis(lastTick));
+        assertEquals("9999-12-31T23:59:59.999Z", TimeConverter.formatUtc(
+                TimeConverter.fromMillis(TimeConverter.toMillis(lastTick))));
+    }
+
+    @Test
     void formatsLeapDayWithMillisecondPrecision() {
         var time = Instant.parse("2024-02-29T23:59:59.123456Z");
         assertEquals("2024-02-29T23:59:59.123Z", TimeConverter.formatUtc(time));
