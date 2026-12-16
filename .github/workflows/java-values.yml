@@ -1,0 +1,41 @@
+name: Java 27 values
+
+on:
+  push:
+    paths:
+      - 'java/**'
+      - 'docs/migracja-java-27/kontrakty.json'
+      - '.github/workflows/java-values.yml'
+  pull_request:
+    paths:
+      - 'java/**'
+      - 'docs/migracja-java-27/kontrakty.json'
+      - '.github/workflows/java-values.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        locale:
+          - { language: en, country: US, timezone: UTC }
+          - { language: pl, country: PL, timezone: Europe/Warsaw }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '27'
+          cache: maven
+          cache-dependency-path: 'java/**/pom.xml'
+      - name: Verify conversions
+        working-directory: java
+        shell: bash
+        run: |
+          ./mvnw -B -ntp clean verify \
+            "-DargLine=-Duser.language=${{ matrix.locale.language }} -Duser.country=${{ matrix.locale.country }} -Duser.timezone=${{ matrix.locale.timezone }}"
