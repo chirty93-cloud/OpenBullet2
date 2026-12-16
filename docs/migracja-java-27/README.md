@@ -1,6 +1,6 @@
 # Plan migracji do Javy 27
 
-**Pierwszy moduł działa na JDK 27.** [rurilib-values](../../java/rurilib-values) zawiera konwersję rozmiarów, czasu i typów prostych, operacje na tekście i kolekcjach, kodowanie bajtów oraz kompresję GZip. Biblioteka korzysta wyłącznie z `java.base`. JUnit i Gson służą do testów.
+**Pierwszy moduł działa na JDK 27.** [rurilib-values](../../java/rurilib-values) zawiera konwersję rozmiarów, czasu i typów prostych, operacje na tekście, kolekcjach i plikach lokalnych, kodowanie bajtów oraz kompresję GZip. Biblioteka korzysta wyłącznie z `java.base`. JUnit i Gson służą do testów.
 
 | Zakres | Liczba testów |
 |---|---:|
@@ -10,7 +10,10 @@
 | Parsowanie i konwersje między typami prostymi | 62 |
 | Listy i słowniki tekstowe | 17 |
 | Iteratory, kopiowanie i tasowanie kolekcji | 12 |
-| **Razem** | **179** |
+| Nazwy plików, ścieżki i liczenie wierszy | 31 |
+| **Razem** | **210** |
+
+Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 209 wykonywanych testów i jeden pomijany.
 
 ### Uruchomienie testów
 
@@ -143,11 +146,28 @@ source.getFirst()[0] = 9;
 
 W jednorazowym porównaniu z .NET 10 sprawdzono 1024 scenariusze, w tym częściowe zużycie iteratora, zmiany zagnieżdżonych list i ponowną iterację. Dla tasowania Java odtworzyła indeksy wylosowane przez C#. Wyniki były zgodne dla tych próbek. Stałe testy zawiera [CollectionExtensionsTest](../../java/rurilib-values/src/test/java/org/openbullet/rurilib/values/CollectionExtensionsTest.java).
 
+### Lokalne nazwy plików i ścieżki
+
+Implementacja przenosi operacje z [StringExtensions.cs](../../RuriLib/Extensions/StringExtensions.cs) i [FileUtils.cs](../../RuriLib/Functions/Files/FileUtils.cs) do [StringExtensions](../../java/rurilib-values/src/main/java/org/openbullet/rurilib/values/StringExtensions.java) i [FileUtils](../../java/rurilib-values/src/main/java/org/openbullet/rurilib/values/FileUtils.java).
+
+| Metoda | Zachowanie |
+|---|---|
+| `replaceInvalidFileNameChars`, `toValidFileName` | Zastępują grupy niedozwolonych znaków i końcowe kropki. Lista znaków zależy od systemu. Pierwsza metoda traktuje zamiennik dosłownie, druga dodatkowo przycina białe znaki. Wynik może być pusty albo zastrzeżony przez system. |
+| `isSubPathOf` | Porównuje całe segmenty ścieżek po normalizacji. Uznaje oba rodzaje separatorów, uwzględnia sam katalog bazowy i stosuje reguły wielkości liter systemu. Nie odczytuje systemu plików. |
+| `throwIfNotInCwd` | Sprawdza położenie względem bieżącego katalogu. Dodatkowo rozwiązuje dowiązania istniejącej części ścieżki przed normalizacją i po niej. |
+| `getFirstAvailableFileName` | Proponuje pierwszą wolną nazwę, dodając numer przed ostatnim rozszerzeniem. Katalog i niedziałające dowiązanie również zajmują nazwę. Przy zapisie użyj `CREATE_NEW`, ponieważ sama propozycja nie rezerwuje pliku. |
+| `createPath` | Tworzy brakujące katalogi nadrzędne. Pozostawia plik docelowy bez zmian. |
+| `FileUtils.countLines` | Czyta strumieniowo UTF-8 lub plik z BOM w UTF-8, UTF-16 albo UTF-32. Rozpoznaje CR, LF i CRLF. Dla pustego pliku zwraca zero. Końcowy separator kończy wiersz bez dodawania kolejnego. |
+
+Wywołanie `throwIfNotInCwd` sprawdza stan systemu plików w chwili odczytu. Między sprawdzeniem a otwarciem pliku ścieżka może się zmienić. Pozostałe metody nie wywołują tej kontroli automatycznie.
+
+W jednorazowym porównaniu z .NET 10 na Linuksie uzyskano zgodność dla 2048 nazw, 2048 ścieżek, 40 przypadków wyboru wolnej nazwy i 256 plików tekstowych. [FileUtilsTest](../../java/rurilib-values/src/test/java/org/openbullet/rurilib/values/FileUtilsTest.java) obejmuje też różnice platformowe, kolizje z katalogami oraz CRLF na granicy bufora.
+
 ## 2. Kolejność migracji pozostałych części
 
 | Etap | Zakres i zależności | Co sprawdzić przed przejściem dalej |
 |---|---|---|
-| 1. Biblioteka | Sklasyfikować pozostałe publiczne typy `RuriLib.*` i ich testy jako przenoszone, zastępowane przez JDK lub wycofywane. Do oceny pozostały m.in. lokalne operacje na nazwach plików i ścieżkach. | Każdy zachowany typ ma konsumenta i test. Dla operacji zależnych od platformy sprawdzić zachowanie na Linuksie i Windows. |
+| 1. Biblioteka | Sklasyfikować pozostałe publiczne typy `RuriLib.*` i ich testy jako przenoszone, zastępowane przez JDK lub wycofywane. Do oceny pozostaje m.in. koordynacja równoczesnego dostępu do plików lokalnych. | Każdy zachowany typ ma konsumenta i test. Przy dostępie do plików sprawdzić zwalnianie zasobów również po błędach. |
 | 2. Dane i konsola | [Core](../../OpenBullet2.Core/OpenBullet2.Core.csproj) używa EF Core i SQLite. Oddzielić model od dostępu do danych. Zaproponować JDBC z wersjonowaniem schematu. [Console](../../OpenBullet2.Console/OpenBullet2.Console.csproj) zależy bezpośrednio od RuriLib, więc lokalne operacje, np. prezentacja rozmiarów, można przetestować przed ukończeniem bazy. | Na syntetycznej kopii SQLite porównać klucze, liczby rekordów, wartości puste, Unicode i daty. Sprawdzić ponowny import i odtworzenie kopii. Dla konsoli porównać tekst, strumień błędów i kody wyjścia. |
 | 3. Serwer | [Web](../../OpenBullet2.Web/OpenBullet2.Web.csproj) zależy od Core. Zdefiniować kontrakty OpenAPI dla zachowanych funkcji, np. ustawień użytkownika. Osobno zinwentaryzować zdarzenia SignalR. Zwykły WebSocket nie gwarantuje zgodności z klientem SignalR. | Testy kontraktowe obejmują statusy HTTP, nazwy pól JSON, brak uprawnień, niezależność danych użytkowników i zgodność komunikatów z klientem. |
 | 4. Przeglądarka | [Angular 17](../../openbullet2-web-client/package.json) zachować w pierwszym wydaniu. Jeśli cały interfejs ma powstawać w Javie, po ustabilizowaniu API zastąpić widoki stronami renderowanymi na serwerze, zaczynając od ustawień. | Porównać te same scenariusze użytkownika w obu wersjach. Sprawdzić dostępność z klawiatury, lokalizację i różnicę między milisekundami klienta a czasem serwera. |

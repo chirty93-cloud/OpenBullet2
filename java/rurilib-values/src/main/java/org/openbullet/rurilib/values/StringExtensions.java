@@ -1,12 +1,34 @@
 package org.openbullet.rurilib.values;
 
+import java.nio.file.Path;
 import java.util.regex.Pattern;
 
 /** String operations indexed by UTF-16 code unit, as in System.String. */
 public final class StringExtensions {
     private static final Pattern INNER_CAPITALS = Pattern.compile("\\B[A-Z]+", Pattern.UNICODE_CHARACTER_CLASS);
+    private static final Pattern EDGE_WHITESPACE = Pattern.compile(
+            "\\A\\s++|(?<!\\s)\\s++\\z", Pattern.UNICODE_CHARACTER_CLASS);
 
     private StringExtensions() {}
+
+    /**
+     * Lexical comparison on the current platform, including the base itself.
+     * Accepts both separator styles. Does not inspect symbolic links.
+     */
+    public static boolean isSubPathOf(String path, String baseDirectory) {
+        Path base = Path.of(baseDirectory.replace('\\', '/')).toAbsolutePath().normalize();
+        return base.resolve(path.replace('\\', '/')).toAbsolutePath().normalize().startsWith(base);
+    }
+
+    public static String toValidFileName(String fileName) {
+        return toValidFileName(fileName, true);
+    }
+
+    /** Applies the source's file name cleanup and then trims Unicode whitespace. */
+    public static String toValidFileName(String fileName, boolean underscore) {
+        String cleaned = FileUtils.replaceInvalidFileNameChars(fileName, underscore ? "_" : "");
+        return EDGE_WHITESPACE.matcher(cleaned).replaceAll("");
+    }
 
     public static String padLeftToNearestMultiple(String text, int factor) {
         return padLeftToNearestMultiple(text, factor, '0');
