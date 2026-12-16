@@ -15,11 +15,13 @@
 | Formatowanie łańcucha wyjątków | 4 |
 | Konwersje dynamiczne | 4 |
 | Głębokie kopiowanie obiektów | 9 |
-| **Razem** | **246** |
+| Formatowanie czasu trwania i nazw | 6 |
+| Podział tekstu na argumenty | 5 |
+| **Razem** | **257** |
 
-Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 245 wykonywanych testów i jeden pomijany.
+Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 256 wykonywanych testów i jeden pomijany.
 
-[Audyt API](API.md) zestawia 138 metod C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
+[Audyt API](API.md) zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
 ### Uruchomienie testów
 
@@ -133,6 +135,23 @@ Metoda `format` służy do wyświetlania danych. Nie zabezpiecza przecinków ani
 W Javie zachowanie obiektu tego samego typu wymaga tylko przekazania referencji. Pominięto metody tożsamościowe oraz niedozwolone w C# konwersje słownika na liczby, wartość logiczną i bajty. Sygnatury metod pozwalają wykryć takie wywołania przy kompilacji.
 
 W jednorazowym porównaniu z .NET 10 sprawdzono 2048 list i 2048 słowników dla `en-US` i `pl-PL`. Wyniki oraz kategorie błędów były zgodne dla tych próbek. [StringCollectionsTest](../../java/rurilib-values/src/test/java/org/openbullet/rurilib/values/StringCollectionsTest.java) zawiera stałe testy regresji.
+
+### Czas trwania, nazwy i argumenty tekstowe
+
+Pierwsze funkcje z `OpenBullet2.Core` dotyczą prezentacji danych. Metody przyjmują `Duration` lub `String` i działają niezależnie od bazy danych.
+
+| Wywołanie | Wynik | Reguła |
+|---|---|---|
+| `DurationExtensions.toReadableString(Duration.ofSeconds(93601))` | `1 day, 2 hours, 1 second` | Pomija składniki zerowe i odrzuca ułamek sekundy w kierunku zera. Zachowuje angielskie etykiety, również w polskiej lokalizacji. |
+| `DurationExtensions.toReadableAgeString(Duration.ofDays(183))` | `1` | Dzieli liczbę pełnych dni przez 365,25 i zaokrągla do najbliższego roku. |
+| `StringExtensions.beautifyName("ŁÓDŹ--2bar")` | `Łódź  2Bar` | Zamienia każdą jednostkę UTF-16 poza literami i cyframi na osobną spację. Pierwszą literę grupy zapisuje wielką literą. |
+| `CommandLineArgumentParser.parseMany("a 'b c'", null, "d")` | `["a", "b c", "d"]` | Dzieli każdy fragment osobno, zachowuje kolejność i pomija fragmenty równe `null`. |
+
+**Granice zgodności.** Formatowanie wymaga zakresu .NET `TimeSpan`. Dla minimalnej wartości `toReadableString` zgłasza `ArithmeticException` z powodu przepełnienia przy obliczaniu wartości bezwzględnej. Zgodnie z C# minus jedna sekunda daje `-1 seconds`, a wiek dla minus jednego dnia to `-0`. Formatowanie nazw korzysta z prostych reguł znakowych JDK sprawdzonych dla polskiego i angielskiego. Inne kultury i wersje Unicode mogą dawać różne wyniki.
+
+Parser obsługuje pojedyncze i podwójne cudzysłowy. W cytowanym fragmencie ukośnik odwrotny pozwala wstawić aktywny znak cytowania lub drugi ukośnik odwrotny. Puste cudzysłowy dają pusty argument. Niedomknięty cytat kończy się wraz z fragmentem. Parser wyłącznie dzieli tekst.
+
+W jednorazowym porównaniu z .NET 10 dla każdej z lokalizacji `pl-PL` i `en-US` sprawdzono 3008 czasów trwania, 2009 nazw oraz 2000 zestawów fragmentów tekstu. Wszystkie 14 034 przypadki dały zgodne wyniki.
 
 ### Konwersje dynamiczne
 

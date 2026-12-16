@@ -90,4 +90,17 @@ class StringExtensionsTest {
         assertThrows(IllegalArgumentException.class, () -> StringExtensions.rightMostCharacters("x", -1));
         assertThrows(IllegalArgumentException.class, () -> StringExtensions.countOccurrences("x", ""));
     }
+
+    @Test
+    void beautifiesNamesWithoutCollapsingSeparators() {
+        assertEquals(" Łódź  Żółć ", StringExtensions.beautifyName("_ŁÓDŹ--żÓŁĆ."));
+        assertEquals("Foo 2Bar A12bc", StringExtensions.beautifyName("FOO_2bar-a12Bc"));
+        assertEquals("", StringExtensions.beautifyName(""));
+    }
+
+    @Test
+    void replacesEachNonAlphanumericUtf16Unit() {
+        assertEquals("A  B", StringExtensions.beautifyName("a😀b"));
+        assertEquals("ǲawn", StringExtensions.beautifyName("ǳawn"));
+    }
 }

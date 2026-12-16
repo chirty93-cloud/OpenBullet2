@@ -141,4 +141,24 @@ public final class StringExtensions {
         });
         return Character.toUpperCase(spaced.charAt(0)) + spaced.substring(1);
     }
+
+    /** Title-cases the first letter of each alphanumeric group for en-US and pl-PL. */
+    public static String beautifyName(String name) {
+        var result = new StringBuilder(name.length());
+        boolean firstLetter = true;
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (Character.isLetter(c)) {
+                char lower = Character.toLowerCase(c);
+                result.append(firstLetter ? Character.toTitleCase(lower) : lower);
+                firstLetter = false;
+            } else if (Character.isDigit(c)) {
+                result.append(c);
+            } else {
+                result.append(' ');
+                firstLetter = true;
+            }
+        }
+        return result.toString();
+    }
 }

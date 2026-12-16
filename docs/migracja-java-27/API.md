@@ -1,10 +1,10 @@
 # Audyt API modułu rurilib-values
 
-Zestawienie obejmuje **138 publicznych metod C#** z 25 typów w 24 plikach rewizji `6b244ac7`. Wliczono przeciążenia z katalogów `RuriLib/Extensions` (bez `ChromeOptionsExtensions`), `Functions/Conversion`, `Functions/Files`, `Functions/Time` oraz trzy klasy pomocnicze wymienione poniżej. Liczby dotyczą wyłącznie tego wycinka biblioteki.
+Zestawienie obejmuje **143 publiczne metody C#** z 28 typów w 27 plikach rewizji `6b244ac7`. Wliczono przeciążenia z katalogów `RuriLib/Extensions` (bez `ChromeOptionsExtensions`), `Functions/Conversion`, `Functions/Files`, `Functions/Time` oraz cztery klasy z `RuriLib/Helpers` i dwie z `OpenBullet2.Core/Extensions`. Liczby dotyczą wyłącznie tego wycinka repozytorium.
 
 | Decyzja | Liczba metod C# | Znaczenie |
 |---|---:|---|
-| Odpowiednik w Javie | 123 | Obejmuje również zmienione i częściowe kontrakty opisane poniżej. |
+| Odpowiednik w Javie | 128 | Obejmuje również zmienione i częściowe kontrakty opisane poniżej. |
 | Bez zmiany | 7 | Przekaż tę samą wartość lub referencję. |
 | Niedozwolone | 6 | C# zawsze zgłasza wyjątek dla tych konwersji słownika. Java wyklucza je przez typy argumentów. |
 | Automatycznie | 2 | Rejestr sam usuwa nieużywane klucze. Każdą pobraną blokadę nadal trzeba zamknąć. |
@@ -29,7 +29,7 @@ cd java
 java tools/AuditApi.java
 ```
 
-[AuditApi](../../java/tools/AuditApi.java) zestawia publiczne metody publicznych klas ze skompilowanymi wywołaniami w [kodzie testowym](../../java/rurilib-values/src/test/java/org/openbullet/rurilib/values). Pomija konstruktory i metody wygenerowane jako syntetyczne lub mostkowe. W badanej wersji wszystkie 123 metody miały bezpośrednie odwołania. Kontrola uwzględnia kod pomocniczy testów, pomija wywołania refleksyjne i pośrednie. Nie mierzy wykonanych gałęzi ani poprawności asercji.
+[AuditApi](../../java/tools/AuditApi.java) zestawia publiczne metody publicznych klas ze skompilowanymi wywołaniami w [kodzie testowym](../../java/rurilib-values/src/test/java/org/openbullet/rurilib/values). Pomija konstruktory i metody wygenerowane jako syntetyczne lub mostkowe. W badanej wersji każda ze 128 metod miała bezpośrednie odwołanie. Kontrola uwzględnia kod pomocniczy testów, pomija wywołania refleksyjne i pośrednie. Nie mierzy wykonanych gałęzi ani poprawności asercji.
 
 ## Mapa metod
 
@@ -297,3 +297,23 @@ Nagłówki prowadzą do plików C#. W kolumnie Java podano sygnatury z [pakietu 
 |---|---|---|
 | `Zip(byte[])` | `GZip.zip(byte[])` | GZipTest |
 | `Unzip(byte[])` | `GZip.unzip(byte[], int)` | GZipTest |
+
+### [CommandLineArgumentParser](../../RuriLib/Helpers/CommandLineArgumentParser.cs)
+
+| Metoda C# | Java 27 | Testy |
+|---|---|---|
+| `Parse(string?)` | `CommandLineArgumentParser.parse(String)` | CommandLineArgumentParserTest |
+| `ParseMany(params string?[])` | `CommandLineArgumentParser.parseMany(String[])` | CommandLineArgumentParserTest |
+
+### [OpenBullet2.Core.Extensions.TimespanExtensions](../../OpenBullet2.Core/Extensions/TimespanExtensions.cs)
+
+| Metoda C# | Java 27 | Testy |
+|---|---|---|
+| `ToReadableAgeString(TimeSpan)` | `DurationExtensions.toReadableAgeString(Duration)` | DurationExtensionsTest |
+| `ToReadableString(TimeSpan)` | `DurationExtensions.toReadableString(Duration)` | DurationExtensionsTest |
+
+### [OpenBullet2.Core.Extensions.StringExtensions](../../OpenBullet2.Core/Extensions/StringExtensions.cs)
+
+| Metoda C# | Java 27 | Testy |
+|---|---|---|
+| `BeautifyName(string)` | `StringExtensions.beautifyName(String)` | StringExtensionsTest |
