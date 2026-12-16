@@ -1,6 +1,6 @@
 # Plan migracji do Javy 27
 
-**Pierwszy moduł działa na JDK 27.** [rurilib-values](../../java/rurilib-values) zawiera konwersję rozmiarów i czasu. Jego testy obejmują 16 przypadków z [kontrakty.json](kontrakty.json) oraz 11 dodatkowych przypadków brzegowych. Biblioteka korzysta wyłącznie z `java.base`. JUnit i Gson służą do testów.
+**Pierwszy moduł działa na JDK 27.** [rurilib-values](../../java/rurilib-values) zawiera konwersję rozmiarów i czasu, kodowanie bajtów oraz kompresję GZip. Spośród 48 testów 16 korzysta z [kontrakty.json](kontrakty.json), 11 sprawdza dodatkowe przypadki rozmiarów i czasu, 15 dotyczy kodowania bajtów, a 6 kompresji. Biblioteka korzysta wyłącznie z `java.base`. JUnit i Gson służą do testów.
 
 ### Uruchomienie testów
 
@@ -48,11 +48,24 @@ Referencje w `.csproj` obejmują całą bibliotekę. [SizeConverter](../../RuriL
 - **Weryfikacja źródła** objęła 10 oryginalnych testów xUnit i jeden dodatkowy test porównujący wszystkie 16 przypadków z implementacją C#. Uruchomiono je na .NET 10 w osobnym projekcie tymczasowym zawierającym te dwie klasy i ich testy. Oba przebiegi, UTC i Europe/Warsaw, zakończyły się wynikiem 11/11. Dziesięć przypadków w JSON powtarza oryginalne testy. To 16 różnych przypadków.
 - **Granice zgodności.** [SizeConverter](../../java/rurilib-values/src/main/java/org/openbullet/rurilib/values/SizeConverter.java) zgłasza `ArithmeticException` dla `Long.MIN_VALUE`. Precyzję spoza zakresu 0–14 odrzuca także dla zera, dla którego C# pomija walidację. [TimeConverter](../../java/rurilib-values/src/main/java/org/openbullet/rurilib/values/TimeConverter.java) obsługuje lata 1–9999 UTC. Parser przyjmuje wyłącznie daty w formacie `2020-04-18T00:00:00.000Z`. Dowolne wzorce .NET i daty bez strefy pozostają poza pierwszą wersją.
 
+### Kodowanie bajtów i kompresja
+
+| Źródło C# | API w pakiecie `org.openbullet.rurilib.values` | Zasady zgodności |
+|---|---|---|
+| [Base64Converter](../../RuriLib/Functions/Conversion/Base64Converter.cs) | `toBase64String`, `toByteArray` | Zwykły Base64 pomija kropki oraz spacje, tabulatory i znaki końca wiersza. Wymaga pełnych czwórek. Wariant URL zapisuje tekst bez dopełnienia i odtwarza je podczas odczytu. |
+| [HexConverter](../../RuriLib/Functions/Conversion/HexConverter.cs) | `toHexString`, `toByteArray` | Zapis małymi literami. Odczyt usuwa spacje i prefiksy `0x`. Przy nieparzystej liczbie cyfr domyślnie dodaje zero z lewej. |
+| [BinaryConverter](../../RuriLib/Functions/Conversion/BinaryConverter.cs) | `toBinaryString`, `toByteArray` | Najstarszy bit jest pierwszy. Po usunięciu spacji odczyt domyślnie dopełnia cały napis z lewej do wielokrotności ośmiu bitów. |
+| [GZip](../../RuriLib/Helpers/GZip.cs) | `zip(byte[])`, `unzip(byte[], int maxOutputBytes)` | Limit rozpakowanych bajtów obejmuje wszystkie połączone strumienie. Przekroczenie limitu kończy się wyjątkiem `IOException`. Java akceptuje pustą tablicę z .NET i zapisuje puste dane jako prawidłowy strumień GZip. |
+
+Dla zapisu binarnego i szesnastkowego wywołanie `toByteArray(text, false)` odrzuca niepełny bajt. Oba konwertery wymagają cyfr właściwej podstawy. Odrzucają znak plus, który w niektórych pozycjach dopuszcza `Convert.ToByte` w C#.
+
+Podczas migracji sprawdzono wymianę danych w obu kierunkach między .NET 10 a JDK 27 na 515 próbkach. Zestaw obejmował pustą tablicę, tekst UTF-8, wszystkie wartości bajtu i 512 pseudolosowych tablic o długościach 1–512. Dla GZip porównano zawartość po rozpakowaniu. Stałe testy regresji to [ByteConverterTest](../../java/rurilib-values/src/test/java/org/openbullet/rurilib/values/ByteConverterTest.java) i [GZipTest](../../java/rurilib-values/src/test/java/org/openbullet/rurilib/values/GZipTest.java). Ten drugi zawiera strumień wygenerowany w .NET.
+
 ## 2. Kolejność migracji pozostałych części
 
 | Etap | Zakres i zależności | Co sprawdzić przed przejściem dalej |
 |---|---|---|
-| 1. Biblioteka | Po pilotażu sklasyfikować pozostałe publiczne typy `RuriLib.*` i ich testy jako przenoszone, zastępowane przez JDK lub wycofywane. Kolejne małe partie to konwersje tekstu, bajtów i kompresja. | Każdy zachowany typ ma konsumenta i test. Dla GZip porównać odczyt danych w obu kierunkach zamiast identyczności skompresowanych bajtów. Uwzględnić uszkodzone dane i limit rozmiaru po rozpakowaniu. |
+| 1. Biblioteka | Sklasyfikować pozostałe publiczne typy `RuriLib.*` i ich testy jako przenoszone, zastępowane przez JDK lub wycofywane. Następna partia obejmuje lokalne operacje tekstowe i konwersje liczb na bajty. | Każdy zachowany typ ma konsumenta i test. Dla liczb sprawdzić kolejność bajtów, zakres i obsługę krótkich buforów. |
 | 2. Dane i konsola | [Core](../../OpenBullet2.Core/OpenBullet2.Core.csproj) używa EF Core i SQLite. Oddzielić model od dostępu do danych. Zaproponować JDBC z wersjonowaniem schematu. [Console](../../OpenBullet2.Console/OpenBullet2.Console.csproj) zależy bezpośrednio od RuriLib, więc lokalne operacje, np. prezentacja rozmiarów, można przetestować przed ukończeniem bazy. | Na syntetycznej kopii SQLite porównać klucze, liczby rekordów, wartości puste, Unicode i daty. Sprawdzić ponowny import i odtworzenie kopii. Dla konsoli porównać tekst, strumień błędów i kody wyjścia. |
 | 3. Serwer | [Web](../../OpenBullet2.Web/OpenBullet2.Web.csproj) zależy od Core. Zdefiniować kontrakty OpenAPI dla zachowanych funkcji, np. ustawień użytkownika. Osobno zinwentaryzować zdarzenia SignalR. Zwykły WebSocket nie gwarantuje zgodności z klientem SignalR. | Testy kontraktowe obejmują statusy HTTP, nazwy pól JSON, brak uprawnień, niezależność danych użytkowników i zgodność komunikatów z klientem. |
 | 4. Przeglądarka | [Angular 17](../../openbullet2-web-client/package.json) zachować w pierwszym wydaniu. Jeśli cały interfejs ma powstawać w Javie, po ustabilizowaniu API zastąpić widoki stronami renderowanymi na serwerze, zaczynając od ustawień. | Porównać te same scenariusze użytkownika w obu wersjach. Sprawdzić dostępność z klawiatury, lokalizację i różnicę między milisekundami klienta a czasem serwera. |
