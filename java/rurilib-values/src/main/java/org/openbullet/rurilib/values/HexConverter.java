@@ -16,8 +16,8 @@ public final class HexConverter {
 
     public static byte[] toByteArray(String text, boolean addPadding) {
         String digits = text.replace(" ", "").replace("0x", "");
-        if (addPadding && digits.length() % 2 != 0) {
-            digits = "0" + digits;
+        if (addPadding) {
+            digits = StringExtensions.padLeftToNearestMultiple(digits, 2);
         }
         return HexFormat.of().parseHex(digits);
     }

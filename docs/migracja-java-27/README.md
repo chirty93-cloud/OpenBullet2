@@ -1,6 +1,6 @@
 # Plan migracji do Javy 27
 
-**Pierwszy moduł działa na JDK 27.** [rurilib-values](../../java/rurilib-values) zawiera konwersję rozmiarów i czasu, kodowanie bajtów oraz kompresję GZip. Spośród 48 testów 16 korzysta z [kontrakty.json](kontrakty.json), 11 sprawdza dodatkowe przypadki rozmiarów i czasu, 15 dotyczy kodowania bajtów, a 6 kompresji. Biblioteka korzysta wyłącznie z `java.base`. JUnit i Gson służą do testów.
+**Pierwszy moduł działa na JDK 27.** [rurilib-values](../../java/rurilib-values) zawiera konwersję rozmiarów, czasu i typów prostych, operacje tekstowe, kodowanie bajtów oraz kompresję GZip. Zestaw 88 testów obejmuje 27 przypadków rozmiarów i czasu (w tym 16 z [kontrakty.json](kontrakty.json)), 21 przypadków kodowania bajtów i kompresji oraz 40 przypadków typów prostych, UTF-8 i operacji tekstowych. Biblioteka korzysta wyłącznie z `java.base`. JUnit i Gson służą do testów.
 
 ### Uruchomienie testów
 
@@ -61,11 +61,25 @@ Dla zapisu binarnego i szesnastkowego wywołanie `toByteArray(text, false)` odrz
 
 Podczas migracji sprawdzono wymianę danych w obu kierunkach między .NET 10 a JDK 27 na 515 próbkach. Zestaw obejmował pustą tablicę, tekst UTF-8, wszystkie wartości bajtu i 512 pseudolosowych tablic o długościach 1–512. Dla GZip porównano zawartość po rozpakowaniu. Stałe testy regresji to [ByteConverterTest](../../java/rurilib-values/src/test/java/org/openbullet/rurilib/values/ByteConverterTest.java) i [GZipTest](../../java/rurilib-values/src/test/java/org/openbullet/rurilib/values/GZipTest.java). Ten drugi zawiera strumień wygenerowany w .NET.
 
+### Typy proste, UTF-8 i operacje tekstowe
+
+| API w Javie | Odpowiednik C# | Zachowanie i testy |
+|---|---|---|
+| [PrimitiveConverter](../../java/rurilib-values/src/main/java/org/openbullet/rurilib/values/PrimitiveConverter.java) | `AsBytes` dla pięciu typów prostych i odczyt z [ByteArrayExtensions](../../RuriLib/Extensions/ByteArrayExtensions.cs) | [Testy](../../java/rurilib-values/src/test/java/org/openbullet/rurilib/values/PrimitiveConverterTest.java) obejmują wartości logiczne, `int`, `long`, `float` i `double`. Odczyt zaczyna się od pierwszego bajtu, ignoruje nadmiar i zgłasza `IllegalArgumentException` przy zbyt krótkim buforze. |
+| [Utf8Converter](../../java/rurilib-values/src/main/java/org/openbullet/rurilib/values/Utf8Converter.java) | `StringExtensions.AsBytes` i `ByteArrayExtensions.AsString` | [Testy](../../java/rurilib-values/src/test/java/org/openbullet/rurilib/values/Utf8ConverterTest.java) sprawdzają zachowanie BOM, prawidłowe pary surogatów i zastępowanie błędnych sekwencji znakiem U+FFFD. |
+| [StringExtensions](../../java/rurilib-values/src/main/java/org/openbullet/rurilib/values/StringExtensions.java) | Wybrane operacje z [StringExtensions.cs](../../RuriLib/Extensions/StringExtensions.cs) | [Testy](../../java/rurilib-values/src/test/java/org/openbullet/rurilib/values/StringExtensionsTest.java) obejmują dopełnianie, podział na części, końcówki, skracanie tekstu, liczenie wierszy i wystąpień, zamianę sekwencji specjalnych i formatowanie nazw. |
+
+**Kolejność bajtów.** Java jawnie stosuje little-endian, zgodnie z `BitConverter` na maszynach x64. Przykładowo `0x12345678` zapisuje jako `78 56 34 12`. Dane pochodzące z maszyn big-endian wymagają osobnej konwersji. Zapis liczb zmiennoprzecinkowych zachowuje bity ujemnego zera i rozróżnia warianty NaN.
+
+**Granice zgodności tekstu.** Długości i pozycje są wyrażone w jednostkach UTF-16. Podział lub skracanie tekstu może rozdzielić parę surogatów. Metoda `withEnding` pomija dopasowania zaczynające się wewnątrz pary i porównuje dokładne sekwencje znaków. Nie odtwarza reguł językowych .NET dla równoważnych zapisów akcentów. `countOccurrences` odrzuca pusty wzorzec, aby uniknąć nieskończonej pętli. Rozmiary grup muszą być dodatnie.
+
+W jednorazowym porównaniu z .NET 10 wykorzystano 4100 buforów wartości prostych, 1043 teksty i 73 728 buforów UTF-8. Ostatnia grupa obejmowała wszystkie 65 536 par bajtów i 8192 pseudolosowe tablice po 32 bajty. Stałe testy JUnit działają bez instalacji .NET.
+
 ## 2. Kolejność migracji pozostałych części
 
 | Etap | Zakres i zależności | Co sprawdzić przed przejściem dalej |
 |---|---|---|
-| 1. Biblioteka | Sklasyfikować pozostałe publiczne typy `RuriLib.*` i ich testy jako przenoszone, zastępowane przez JDK lub wycofywane. Następna partia obejmuje lokalne operacje tekstowe i konwersje liczb na bajty. | Każdy zachowany typ ma konsumenta i test. Dla liczb sprawdzić kolejność bajtów, zakres i obsługę krótkich buforów. |
+| 1. Biblioteka | Sklasyfikować pozostałe publiczne typy `RuriLib.*` i ich testy jako przenoszone, zastępowane przez JDK lub wycofywane. Do oceny pozostały m.in. parsowanie liczb i konwersje między typami prostymi. | Każdy zachowany typ ma konsumenta i test. Dla parsowania uwzględnić ustawienia regionalne, zaokrąglanie i przepełnienie. |
 | 2. Dane i konsola | [Core](../../OpenBullet2.Core/OpenBullet2.Core.csproj) używa EF Core i SQLite. Oddzielić model od dostępu do danych. Zaproponować JDBC z wersjonowaniem schematu. [Console](../../OpenBullet2.Console/OpenBullet2.Console.csproj) zależy bezpośrednio od RuriLib, więc lokalne operacje, np. prezentacja rozmiarów, można przetestować przed ukończeniem bazy. | Na syntetycznej kopii SQLite porównać klucze, liczby rekordów, wartości puste, Unicode i daty. Sprawdzić ponowny import i odtworzenie kopii. Dla konsoli porównać tekst, strumień błędów i kody wyjścia. |
 | 3. Serwer | [Web](../../OpenBullet2.Web/OpenBullet2.Web.csproj) zależy od Core. Zdefiniować kontrakty OpenAPI dla zachowanych funkcji, np. ustawień użytkownika. Osobno zinwentaryzować zdarzenia SignalR. Zwykły WebSocket nie gwarantuje zgodności z klientem SignalR. | Testy kontraktowe obejmują statusy HTTP, nazwy pól JSON, brak uprawnień, niezależność danych użytkowników i zgodność komunikatów z klientem. |
 | 4. Przeglądarka | [Angular 17](../../openbullet2-web-client/package.json) zachować w pierwszym wydaniu. Jeśli cały interfejs ma powstawać w Javie, po ustabilizowaniu API zastąpić widoki stronami renderowanymi na serwerze, zaczynając od ustawień. | Porównać te same scenariusze użytkownika w obu wersjach. Sprawdzić dostępność z klawiatury, lokalizację i różnicę między milisekundami klienta a czasem serwera. |

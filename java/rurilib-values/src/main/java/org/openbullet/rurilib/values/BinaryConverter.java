@@ -20,12 +20,10 @@ public final class BinaryConverter {
 
     public static byte[] toByteArray(String text, boolean addPadding) {
         String bits = text.replace(" ", "");
-        int remainder = bits.length() % 8;
-        if (remainder != 0) {
-            if (!addPadding) {
-                throw new IllegalArgumentException("Incomplete binary octet");
-            }
-            bits = "0".repeat(8 - remainder) + bits;
+        if (addPadding) {
+            bits = StringExtensions.padLeftToNearestMultiple(bits, 8);
+        } else if (bits.length() % 8 != 0) {
+            throw new IllegalArgumentException("Incomplete binary octet");
         }
         byte[] bytes = new byte[bits.length() / 8];
         for (int i = 0; i < bits.length(); i++) {
