@@ -21,9 +21,10 @@
 | Podział tekstu na argumenty | 5 |
 | Ustawienia wyglądu i widoki przeglądarkowe | 20 |
 | Zapis, kopia i przywracanie wyglądu | 9 |
-| **Razem** | **286** |
+| Szyfrowana kopia całego dokumentu | 8 |
+| **Razem** | **294** |
 
-Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 285 wykonywanych testów i jeden pomijany.
+Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 293 wykonywanych testów i jeden pomijany.
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
@@ -268,7 +269,7 @@ String limited = settings.limitedWebJson();
 
 [Trzy zestawy referencyjne](../../java/openbullet-settings/src/test/resources/appearance.json) powstały na .NET 10 z modelu Core i dwóch klas DTO. Do lokalnej serializacji użyto Newtonsoft.Json 13.0.4, a do widoków System.Text.Json z ustawieniami Web. [Testy](../../java/openbullet-settings/src/test/java/org/openbullet/settings/CustomizationSettingsTest.java) porównują strukturę JSON, w tym dokładne zestawy kluczy. Dodatkowo w jednorazowej próbie połączono trzy dokumenty z trzema zestawami zmian. Po odczycie w .NET wszystkie 216 porównań pól dało zgodne wyniki.
 
-Po kompilacji można sprawdzić odwołania do ośmiu metod modułu poleceniem `java tools/AuditApi.java openbullet-settings` w katalogu `java`. Bez argumentu narzędzie sprawdza `rurilib-values`.
+Po kompilacji można sprawdzić odwołania do jedenastu metod modułu poleceniem `java tools/AuditApi.java openbullet-settings` w katalogu `java`. Bez argumentu narzędzie sprawdza `rurilib-values`.
 
 ### Trwały zapis i cofanie zmian wyglądu
 
@@ -292,6 +293,22 @@ var restored = store.restore();
 **Granice gwarancji.** Instancje korzystające z tej samej klasy w JVM wykonują operacje kolejno. Inne procesy wymagają osobnej koordynacji. Przed zapisem program przygotowuje pliki tymczasowe w tym samym katalogu i wywołuje `force(true)`. System plików musi obsługiwać podmianę atomową. Kopia i dokument są podmieniane oddzielnie, w tej kolejności. Jeśli druga operacja się nie powiedzie, dokument nadal zawiera dotychczasowe dane, a kopia może już zawierać te same preferencje. Pełne odtworzenie pozostałych sekcji wymaga niezależnej kopii całego dokumentu.
 
 [Testy zapisu](../../java/openbullet-settings/src/test/java/org/openbullet/settings/CustomizationStoreTest.java) korzystają wyłącznie z katalogów tymczasowych. Obejmują awarię podmiany kopii, niepoprawne kodowanie, odczyt po ponownym otwarciu, równoczesne zmiany i wielokrotne przywracanie.
+
+### Pełna kopia lokalnego dokumentu
+
+[SettingsBackup](../../java/openbullet-settings/src/main/java/org/openbullet/settings/SettingsBackup.java) przechowuje jedną szyfrowaną kopię `OpenBulletSettings.json` w pliku `OpenBulletSettings.json.enc` w tym samym katalogu. Zapis kopii jest jawny. Edycja motywu nie zmienia tej kopii. Utrata katalogu oznacza utratę obu plików, dlatego przed migracją warto przenieść dodatkowy egzemplarz zweryfikowanej kopii na oddzielny nośnik.
+
+| Operacja | Skutek |
+|---|---|
+| `save(passphrase)` | Zastępuje poprzednią kopię po odczytaniu i sprawdzeniu istniejącego dokumentu. Zachowuje oryginalne bajty UTF-8, również formatowanie i nieznane sekcje. |
+| `verify(passphrase)` | Sprawdza hasło, integralność, składnię JSON i ustawienia wyglądu bez zapisu. Nie sprawdza reguł biznesowych innych sekcji. |
+| `restore(passphrase)` | Po tych samych kontrolach atomowo zastępuje **cały** dokument. Działa również po usunięciu lub uszkodzeniu dokumentu. Późniejsze zmiany we wszystkich sekcjach zostaną utracone. |
+
+Przywrócenie wymaga osobnego wywołania. Aby cofnąć tylko cztery preferencje przeglądarkowe, użyj `CustomizationStore.restore()`. Pełna kopia nie zawiera bazy danych, plików wskazanych przez ścieżki ani oddzielnej kopii preferencji przeglądarkowych. Odtworzony dokument pozostaje zwykłym lokalnym JSON. Obie klasy współdzielą blokadę w JVM i mechanizm atomowej podmiany pliku.
+
+Przekaż silne hasło jako `char[]` z zaufanego źródła i wyczyść tablicę po użyciu. Przechowuj hasło oddzielnie. Moduł nie zapisuje go i nie oferuje odzyskiwania hasła. Metody mogą zgłosić `IOException`, `GeneralSecurityException` lub `IllegalArgumentException`. Błąd uwierzytelnienia może oznaczać błędne hasło albo naruszenie integralności kopii.
+
+**Format wersji 1.** Nagłówek zawiera trzy bajty ASCII `OBS`, bajt wersji `01`, 16 losowych bajtów soli i 12 losowych bajtów nonce. PBKDF2-HMAC-SHA256 z 600 000 iteracji wyprowadza klucz 256-bitowy. AES-GCM uwierzytelnia cały nagłówek jako AAD. Po nagłówku następują szyfrogram i 16-bajtowy znacznik. To format modułu Java. [Testy](../../java/openbullet-settings/src/test/java/org/openbullet/settings/SettingsBackupTest.java) obejmują stałą próbkę wygenerowaną niezależnie w .NET 10. W osobnej próbie sprawdzono też odczyt kopii z Javy przez program testowy .NET 10.
 
 ## 2. Kolejność migracji pozostałych części
 
