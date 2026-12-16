@@ -11,9 +11,10 @@
 | Listy i słowniki tekstowe | 17 |
 | Iteratory, kopiowanie i tasowanie kolekcji | 12 |
 | Nazwy plików, ścieżki i liczenie wierszy | 31 |
-| **Razem** | **210** |
+| Współbieżny dostęp do plików i blokady kluczy | 15 |
+| **Razem** | **225** |
 
-Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 209 wykonywanych testów i jeden pomijany.
+Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 224 wykonywane testy i jeden pomijany.
 
 ### Uruchomienie testów
 
@@ -163,11 +164,34 @@ Wywołanie `throwIfNotInCwd` sprawdza stan systemu plików w chwili odczytu. Mi�
 
 W jednorazowym porównaniu z .NET 10 na Linuksie uzyskano zgodność dla 2048 nazw, 2048 ścieżek, 40 przypadków wyboru wolnej nazwy i 256 plików tekstowych. [FileUtilsTest](../../java/rurilib-values/src/test/java/org/openbullet/rurilib/values/FileUtilsTest.java) obejmuje też różnice platformowe, kolizje z katalogami oraz CRLF na granicy bufora.
 
+### Współbieżny dostęp do plików lokalnych
+
+[FileLocker](../../java/rurilib-values/src/main/java/org/openbullet/rurilib/values/FileLocker.java) zachowuje regułę z [FileLocker.cs](../../RuriLib/Functions/Files/FileLocker.cs). Tylko jedna operacja na danej ścieżce może trwać w tym samym czasie. Dotyczy to również dwóch odczytów. Różne ścieżki mają niezależne blokady.
+
+```java
+Path file = Path.of("report.txt");
+var handle = FileLocker.getHandle(file);
+try (var lease = handle.enterWriteLock()) {
+    Files.writeString(file, "gotowe");
+}
+try (var lease = handle.enterReadLock()) {
+    String report = Files.readString(file);
+}
+```
+
+Wszystkie współpracujące wątki muszą korzystać z tej samej klasy w JVM. Kluczem jest bezwzględna ścieżka po normalizacji leksykalnej. Na przykład `./report.txt` i `report.txt` współdzielą blokadę. Dowiązania i inne nazwy tego samego pliku mogą mieć różne klucze. Mechanizm nie koordynuje innych procesów. Samo wywołanie `getHandle` nie tworzy ani nie otwiera pliku.
+
+[KeyedLocker<K>](../../java/rurilib-values/src/main/java/org/openbullet/rurilib/values/KeyedLocker.java) odpowiada za blokady w obrębie jednej instancji. Dla pary klasa–metoda użyj `KeyedLocker.methodKey(Example.class, "save")` jako tekstowego klucza. Odpowiednik [AsyncLocker.cs](../../RuriLib/Helpers/AsyncLocker.cs) czeka na dostęp w wątku wywołującym, również wirtualnym. Przerwanie oczekiwania zgłasza `InterruptedException`. Blokady są nierekurencyjne. Przy operacji odczyt–modyfikacja–zapis należy od początku użyć jednej blokady zapisu.
+
+Blokadę zwalnia `close()` na obiekcie otrzymanym przy jej pobraniu. Konstrukcja `try-with-resources` wywołuje ją również po wyjątku. Ponowne zamknięcie tego samego obiektu jest bezpieczne. Ostatni właściciel lub oczekujący usuwa wpis z rejestru aktywnych kluczy.
+
+[FileLockerTest](../../java/rurilib-values/src/test/java/org/openbullet/rurilib/values/FileLockerTest.java) i [KeyedLockerTest](../../java/rurilib-values/src/test/java/org/openbullet/rurilib/values/KeyedLockerTest.java) sprawdzają m.in. przerwania, ponowne zamknięcie oraz 64 równoczesne aktualizacje pliku. W jednorazowej próbie na Linuksie 160 wątków wirtualnych wykonało 100 000 operacji na 13 kluczach bez nakładania się sekcji krytycznych dla tej samej ścieżki.
+
 ## 2. Kolejność migracji pozostałych części
 
 | Etap | Zakres i zależności | Co sprawdzić przed przejściem dalej |
 |---|---|---|
-| 1. Biblioteka | Sklasyfikować pozostałe publiczne typy `RuriLib.*` i ich testy jako przenoszone, zastępowane przez JDK lub wycofywane. Do oceny pozostaje m.in. koordynacja równoczesnego dostępu do plików lokalnych. | Każdy zachowany typ ma konsumenta i test. Przy dostępie do plików sprawdzić zwalnianie zasobów również po błędach. |
+| 1. Biblioteka | Sklasyfikować pozostałe publiczne typy `RuriLib.*` i ich testy jako przenoszone, zastępowane przez JDK lub wycofywane. Następnie zestawić publiczne metody C# z odpowiednikami i testami w `rurilib-values`. | Każdy zachowany typ ma konsumenta i test. Dla świadomych odstępstw wskazać powód oraz konsekwencje dla użytkownika. |
 | 2. Dane i konsola | [Core](../../OpenBullet2.Core/OpenBullet2.Core.csproj) używa EF Core i SQLite. Oddzielić model od dostępu do danych. Zaproponować JDBC z wersjonowaniem schematu. [Console](../../OpenBullet2.Console/OpenBullet2.Console.csproj) zależy bezpośrednio od RuriLib, więc lokalne operacje, np. prezentacja rozmiarów, można przetestować przed ukończeniem bazy. | Na syntetycznej kopii SQLite porównać klucze, liczby rekordów, wartości puste, Unicode i daty. Sprawdzić ponowny import i odtworzenie kopii. Dla konsoli porównać tekst, strumień błędów i kody wyjścia. |
 | 3. Serwer | [Web](../../OpenBullet2.Web/OpenBullet2.Web.csproj) zależy od Core. Zdefiniować kontrakty OpenAPI dla zachowanych funkcji, np. ustawień użytkownika. Osobno zinwentaryzować zdarzenia SignalR. Zwykły WebSocket nie gwarantuje zgodności z klientem SignalR. | Testy kontraktowe obejmują statusy HTTP, nazwy pól JSON, brak uprawnień, niezależność danych użytkowników i zgodność komunikatów z klientem. |
 | 4. Przeglądarka | [Angular 17](../../openbullet2-web-client/package.json) zachować w pierwszym wydaniu. Jeśli cały interfejs ma powstawać w Javie, po ustabilizowaniu API zastąpić widoki stronami renderowanymi na serwerze, zaczynając od ustawień. | Porównać te same scenariusze użytkownika w obu wersjach. Sprawdzić dostępność z klawiatury, lokalizację i różnicę między milisekundami klienta a czasem serwera. |
