@@ -1,8 +1,10 @@
 # Plan migracji do Javy 27
 
-**Dwa moduły działają na JDK 27.** [rurilib-values](../../java/rurilib-values) zawiera konwersję rozmiarów, czasu i typów prostych, operacje na tekście, kolekcjach i plikach lokalnych, kodowanie bajtów oraz kompresję GZip. Biblioteka korzysta wyłącznie z `java.base`. W tym module JUnit i Gson służą do testów.
+**Trzy moduły działają na JDK 27.** [rurilib-values](../../java/rurilib-values) zawiera konwersję rozmiarów, czasu i typów prostych, operacje na tekście, kolekcjach i plikach lokalnych, kodowanie bajtów oraz kompresję GZip. Biblioteka korzysta wyłącznie z `java.base`. W tym module JUnit i Gson służą do testów.
 
 [openbullet-settings](../../java/openbullet-settings) obsługuje ustawienia wyglądu w lokalnym JSON i oba widoki dla klienta przeglądarkowego. Do odczytu i zapisu JSON używa Gson 2.15.0.
+
+[openbullet-database](../../java/openbullet-database) tworzy, sprawdza i odtwarza kopie SQLite przez sterownik Xerial SQLite JDBC 3.55.0.0.
 
 | Zakres | Liczba testów |
 |---|---:|
@@ -22,9 +24,10 @@
 | Ustawienia wyglądu i widoki przeglądarkowe | 20 |
 | Zapis, kopia i przywracanie wyglądu | 9 |
 | Szyfrowana kopia całego dokumentu | 8 |
-| **Razem** | **294** |
+| Kopie i odtwarzanie SQLite | 14 |
+| **Razem** | **308** |
 
-Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 293 wykonywanych testów i jeden pomijany.
+Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 307 wykonywanych testów i jeden pomijany.
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
@@ -310,12 +313,42 @@ Przekaż silne hasło jako `char[]` z zaufanego źródła i wyczyść tablicę p
 
 **Format wersji 1.** Nagłówek zawiera trzy bajty ASCII `OBS`, bajt wersji `01`, 16 losowych bajtów soli i 12 losowych bajtów nonce. PBKDF2-HMAC-SHA256 z 600 000 iteracji wyprowadza klucz 256-bitowy. AES-GCM uwierzytelnia cały nagłówek jako AAD. Po nagłówku następują szyfrogram i 16-bajtowy znacznik. To format modułu Java. [Testy](../../java/openbullet-settings/src/test/java/org/openbullet/settings/SettingsBackupTest.java) obejmują stałą próbkę wygenerowaną niezależnie w .NET 10. W osobnej próbie sprawdzono też odczyt kopii z Javy przez program testowy .NET 10.
 
+### Kopie zapasowe i odtwarzanie SQLite
+
+[DatabaseBackup](../../java/openbullet-database/src/main/java/org/openbullet/database/DatabaseBackup.java) obsługuje lokalne bazy SQLite. [ApplicationDbContextFactory](../../OpenBullet2.Core/ApplicationDbContextFactory.cs) wskazuje `UserData/OpenBullet.db`. W działającej instalacji należy użyć ścieżki z jej konfiguracji. Moduł jest biblioteką Javy. Nie uruchamia automatycznych kopii ani migracji schematu.
+
+**Kopia jest zwykłym, niezaszyfrowanym plikiem SQLite.** Przechowuj ją i pliki sprzed odtworzenia w prywatnym katalogu na chronionym nośniku. Katalogi muszą istnieć. Każda kopia wymaga nowej nazwy. Zwróconą sumę SHA-256 zachowaj oddzielnie w zaufanym miejscu wraz z identyfikatorem bazy, wersją aplikacji i datą. Sama suma nie potwierdza pochodzenia pliku, jeśli ktoś może zmienić również zapis sumy.
+
+```java
+Path database = Path.of("UserData", "OpenBullet.db");
+Path snapshot = Path.of("backups", "before-migration.db");
+String digest = DatabaseBackup.save(database, snapshot);
+DatabaseBackup.verify(snapshot, digest);
+```
+
+`save` korzysta z mechanizmu SQLite Online Backup. Obejmuje zatwierdzone strony z WAL. Pozwala na otwarte połączenia ze źródłem. Długotrwałe blokady mogą przerwać kopiowanie. Po sprawdzeniu kopii moduł publikuje ją pod nową nazwą za pomocą dowiązania twardego i usuwa nazwę tymczasową. System plików musi obsługiwać dowiązania twarde. Gdy docelowa nazwa jest już zajęta, operacja kończy się błędem.
+
+**Przywracanie wykonuj po zatrzymaniu wszystkich użytkowników docelowej bazy.** Brak plików dziennika nie dowodzi zamknięcia połączeń. Moduł odmawia podmiany przy obecności `-wal`, `-shm` lub `-journal`. Jeśli pozostały po awarii, zachowaj cały zestaw i wykonaj odzyskiwanie SQLite przed ponowną próbą. Ręczne usunięcie dziennika może zniszczyć zatwierdzone zmiany.
+
+```java
+// snapshot i digest pochodzą z wybranej, zaufanej kopii.
+Optional<Path> previous = DatabaseBackup.restore(snapshot, digest, database);
+```
+
+1. Wykonaj próbę, wskazując nową ścieżkę docelową. Moduł weryfikuje sumę skopiowanych bajtów, `PRAGMA integrity_check`, `PRAGMA foreign_key_check` i obecność tabeli użytkownika. Osobno potwierdź zgodność schematu z wersją aplikacji i oczekiwane dane.
+2. Przy właściwym odtworzeniu istniejący plik trafia do osobnego `before-restore-*.db` w katalogu docelowym. Metoda zwraca jego ścieżkę. Zachowuje również plik uszkodzony lub pusty, który może nie nadawać się do ponownego użycia. Podmiana wymaga przeniesienia atomowego. Gdy wcześniej pliku nie było, wynikiem jest `Optional.empty()`.
+3. Przed wznowieniem zapisów sprawdź odtworzoną bazę. Aby umożliwić powrót, przed operacją wykonaj oddzielną, zweryfikowaną kopię bieżącej sprawnej bazy i zachowaj jej sumę. W razie potrzeby przywróć ją tą samą metodą.
+
+Metody zgłaszają `IOException` lub `SQLException`. Korzystają z plików tymczasowych obok celu. Zapewnij miejsce na kopię odtwarzaną i dotychczasową bazę. Dla sterownika na classpath uruchamiaj JVM z `--enable-native-access=ALL-UNNAMED`. Maven dodaje tę opcję do testów modułu.
+
+[Testy SQLite](../../java/openbullet-database/src/test/java/org/openbullet/database/DatabaseBackupTest.java) korzystają z baz tymczasowych. Obejmują WAL, otwartą transakcję, indeksy, `rowid`, wersję schematu, Unicode, wartości NULL, BLOB, uszkodzenia oraz powrót do poprzedniego pliku. W osobnej próbie SQLite 3.53.1 w Pythonie utworzył 10 000 wierszy z datami i danymi binarnymi. Po wykonaniu kopii i przywróceniu przez Javę wszystkie wiersze zgadzały się z ostatnim zatwierdzonym stanem.
+
 ## 2. Kolejność migracji pozostałych części
 
 | Etap | Zakres i zależności | Co sprawdzić przed przejściem dalej |
 |---|---|---|
 | 1. Biblioteka | Sklasyfikować pozostałe publiczne typy `RuriLib.*` i ich testy jako przenoszone, zastępowane przez JDK lub wycofywane. Rozszerzać [mapę metod i testów](API.md) o kolejne typy. | Każdy zachowany typ ma konsumenta i test. Dla świadomych odstępstw wskazać powód oraz konsekwencje dla użytkownika. |
-| 2. Dane i konsola | [Core](../../OpenBullet2.Core/OpenBullet2.Core.csproj) używa EF Core i SQLite. Oddzielić model od dostępu do danych. Zaproponować JDBC z wersjonowaniem schematu. [Console](../../OpenBullet2.Console/OpenBullet2.Console.csproj) zależy bezpośrednio od RuriLib, więc lokalne operacje, np. prezentacja rozmiarów, można przetestować przed ukończeniem bazy. | Na syntetycznej kopii SQLite porównać klucze, liczby rekordów, wartości puste, Unicode i daty. Sprawdzić ponowny import i odtworzenie kopii. Dla konsoli porównać tekst, strumień błędów i kody wyjścia. |
+| 2. Dane i konsola | [Core](../../OpenBullet2.Core/OpenBullet2.Core.csproj) używa EF Core i SQLite. Oddzielić model od dostępu do danych. Kopie SQLite korzystają już z JDBC. Pozostaje wersjonowanie schematu i migracja modeli danych. [Console](../../OpenBullet2.Console/OpenBullet2.Console.csproj) zależy bezpośrednio od RuriLib, więc lokalne operacje, np. prezentacja rozmiarów, można przetestować przed ukończeniem bazy. | Na syntetycznej kopii SQLite porównać klucze, liczby rekordów, wartości puste, Unicode i daty. Sprawdzić ponowny import i odtworzenie kopii. Dla konsoli porównać tekst, strumień błędów i kody wyjścia. |
 | 3. Serwer | [Web](../../OpenBullet2.Web/OpenBullet2.Web.csproj) zależy od Core. Zdefiniować kontrakty OpenAPI dla zachowanych funkcji, np. ustawień użytkownika. Osobno zinwentaryzować zdarzenia SignalR. Zwykły WebSocket nie gwarantuje zgodności z klientem SignalR. | Testy kontraktowe obejmują statusy HTTP, nazwy pól JSON, brak uprawnień, niezależność danych użytkowników i zgodność komunikatów z klientem. |
 | 4. Przeglądarka | [Angular 17](../../openbullet2-web-client/package.json) zachować w pierwszym wydaniu. Jeśli cały interfejs ma powstawać w Javie, po ustabilizowaniu API zastąpić widoki stronami renderowanymi na serwerze, zaczynając od ustawień. | Porównać te same scenariusze użytkownika w obu wersjach. Sprawdzić dostępność z klawiatury, lokalizację i różnicę między milisekundami klienta a czasem serwera. |
 | 5. Pulpit | [Native](../../OpenBullet2.Native/OpenBullet2.Native.csproj) to WPF na Windows. Zaprojektować widoki JavaFX współdzielące model z Core. Zacząć od jednego ekranu ustawień. | Na Windows sprawdzić zapis i odczyt ustawień, skalowanie, nawigację klawiaturą i uruchomienie pakietu na czystym systemie. |
