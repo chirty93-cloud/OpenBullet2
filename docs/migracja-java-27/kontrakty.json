@@ -1,0 +1,120 @@
+{
+  "schemaVersion": 1,
+  "source": "6b244ac7",
+  "sizes": [
+    {
+      "id": "S01",
+      "bytes": 4123456789,
+      "bits": false,
+      "binary": false,
+      "places": 2,
+      "expected": "4.12 GB"
+    },
+    {
+      "id": "S02",
+      "bytes": 4123456789,
+      "bits": false,
+      "binary": true,
+      "places": 1,
+      "expected": "3.8 GiB"
+    },
+    {
+      "id": "S03",
+      "bytes": 4123456789,
+      "bits": true,
+      "binary": false,
+      "places": 2,
+      "expected": "32.98 Gbit"
+    },
+    {
+      "id": "S04",
+      "bytes": 4123456789,
+      "bits": true,
+      "binary": true,
+      "places": 3,
+      "expected": "30.722 Gibit"
+    },
+    {
+      "id": "S05",
+      "bytes": 0,
+      "bits": true,
+      "binary": false,
+      "places": 2,
+      "expected": "0 bit"
+    },
+    {
+      "id": "S06",
+      "bytes": 1000,
+      "bits": false,
+      "binary": false,
+      "places": 2,
+      "expected": "1.00 KB"
+    },
+    {
+      "id": "S07",
+      "bytes": 1024,
+      "bits": false,
+      "binary": true,
+      "places": 2,
+      "expected": "1.00 KiB"
+    },
+    {
+      "id": "S08",
+      "bytes": -1536,
+      "bits": false,
+      "binary": true,
+      "places": 2,
+      "expected": "-1.50 KiB"
+    }
+  ],
+  "times": [
+    {
+      "id": "T01",
+      "operation": "toSeconds",
+      "input": "2020-04-18T00:00:00.000Z",
+      "expected": 1587168000
+    },
+    {
+      "id": "T02",
+      "operation": "toMillis",
+      "input": "2020-04-18T00:00:00.000Z",
+      "expected": 1587168000000
+    },
+    {
+      "id": "T03",
+      "operation": "fromSeconds",
+      "input": 1587168000,
+      "expected": "2020-04-18T00:00:00.000Z"
+    },
+    {
+      "id": "T04",
+      "operation": "fromMillis",
+      "input": 1587168000000,
+      "expected": "2020-04-18T00:00:00.000Z"
+    },
+    {
+      "id": "T05",
+      "operation": "parseUtc",
+      "input": "2020-04-18T00:00:00.000Z",
+      "expected": "2020-04-18T00:00:00.000Z"
+    },
+    {
+      "id": "T06",
+      "operation": "formatUtc",
+      "input": "2020-04-18T00:00:00.000Z",
+      "expected": "2020-04-18T00:00:00.000Z"
+    },
+    {
+      "id": "T07",
+      "operation": "toSeconds",
+      "input": "1969-12-31T23:59:59.500Z",
+      "expected": 0
+    },
+    {
+      "id": "T08",
+      "operation": "fromMillis",
+      "input": -1,
+      "expected": "1969-12-31T23:59:59.999Z"
+    }
+  ]
+}
