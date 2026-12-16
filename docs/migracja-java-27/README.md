@@ -1,6 +1,15 @@
 # Plan migracji do Javy 27
 
-**Pierwszy moduł działa na JDK 27.** [rurilib-values](../../java/rurilib-values) zawiera konwersję rozmiarów, czasu i typów prostych, operacje tekstowe, kodowanie bajtów oraz kompresję GZip. Zestaw 150 testów obejmuje 27 przypadków rozmiarów i czasu (w tym 16 z [kontrakty.json](kontrakty.json)), 21 przypadków kodowania bajtów i kompresji, 40 przypadków konwersji bajtów, UTF-8 i operacji tekstowych oraz 62 przypadki parsowania i konwersji między typami prostymi. Biblioteka korzysta wyłącznie z `java.base`. JUnit i Gson służą do testów.
+**Pierwszy moduł działa na JDK 27.** [rurilib-values](../../java/rurilib-values) zawiera konwersję rozmiarów, czasu i typów prostych, operacje na tekście i kolekcjach, kodowanie bajtów oraz kompresję GZip. Biblioteka korzysta wyłącznie z `java.base`. JUnit i Gson służą do testów.
+
+| Zakres | Liczba testów |
+|---|---:|
+| Rozmiary i czas, w tym 16 przypadków z [kontrakty.json](kontrakty.json) | 27 |
+| Kodowanie bajtów i kompresja | 21 |
+| Konwersje bajtów, UTF-8 i operacje tekstowe | 40 |
+| Parsowanie i konwersje między typami prostymi | 62 |
+| Listy i słowniki tekstowe | 17 |
+| **Razem** | **167** |
 
 ### Uruchomienie testów
 
@@ -92,11 +101,28 @@ W jednorazowym porównaniu z .NET 10 wykorzystano 4100 buforów wartości prosty
 
 W jednorazowym porównaniu z .NET 10 sprawdzono 6027 wartości liczbowych i 2918 tekstów w każdej z dwóch konfiguracji regionalnych. Wyniki i kategorie błędów były zgodne dla tych próbek. Testy regresji w CI znajdują się w [ScalarConverterTest](../../java/rurilib-values/src/test/java/org/openbullet/rurilib/values/ScalarConverterTest.java) i [ScalarParserTest](../../java/rurilib-values/src/test/java/org/openbullet/rurilib/values/ScalarParserTest.java).
 
+### Listy i słowniki tekstowe
+
+[StringCollections](../../java/rurilib-values/src/main/java/org/openbullet/rurilib/values/StringCollections.java) łączy operacje z [ListOfStringsExtensions.cs](../../RuriLib/Extensions/ListOfStringsExtensions.cs) i [DictionaryOfStringsExtensions.cs](../../RuriLib/Extensions/DictionaryOfStringsExtensions.cs). Zwracane kolekcje można modyfikować niezależnie od danych wejściowych.
+
+| Operacja | Reguła |
+|---|---|
+| Lista → liczba, wartość logiczna lub bajty UTF-8 | Odczytywany jest wyłącznie pierwszy element. Pusta lista daje zero, `false` lub pustą tablicę. Lista z jednym pustym napisem powoduje błąd parsowania liczby lub wartości logicznej. |
+| Lista → słownik | `toDictionary` zachowuje kolejność kluczy i przypisuje im puste napisy. Rozróżnia wielkość liter. Duplikat powoduje `IllegalArgumentException`, a klucz `null` powoduje `NullPointerException`. |
+| Słownik → lista | `toList` zwraca napisy w postaci `klucz, wartość` w kolejności iteracji mapy. Aby zachować kolejność wstawiania, użyj `LinkedHashMap`. |
+| Pojedyncza wartość → kolekcja | Liczby i wartości logiczne korzystają z `ScalarConverter.format`. Dla `byte[]` oryginalny kod zapisuje nazwę typu `System.Byte[]`. Aby uzyskać treść UTF-8, najpierw użyj `Utf8Converter.fromByteArray`. |
+
+Metoda `format` służy do wyświetlania danych. Nie zabezpiecza przecinków ani nawiasów i pokazuje wartość `null` jako pusty napis. Konwersja listy do słownika, a potem z powrotem do listy, zwraca pary z pustymi wartościami. Przykładowo z `["a", "b"]` powstaje `["a, ", "b, "]`.
+
+W Javie zachowanie obiektu tego samego typu wymaga tylko przekazania referencji. Pominięto metody tożsamościowe oraz niedozwolone w C# konwersje słownika na liczby, wartość logiczną i bajty. Sygnatury metod pozwalają wykryć takie wywołania przy kompilacji.
+
+W jednorazowym porównaniu z .NET 10 sprawdzono 2048 list i 2048 słowników dla `en-US` i `pl-PL`. Wyniki oraz kategorie błędów były zgodne dla tych próbek. [StringCollectionsTest](../../java/rurilib-values/src/test/java/org/openbullet/rurilib/values/StringCollectionsTest.java) zawiera stałe testy regresji.
+
 ## 2. Kolejność migracji pozostałych części
 
 | Etap | Zakres i zależności | Co sprawdzić przed przejściem dalej |
 |---|---|---|
-| 1. Biblioteka | Sklasyfikować pozostałe publiczne typy `RuriLib.*` i ich testy jako przenoszone, zastępowane przez JDK lub wycofywane. Do oceny pozostały m.in. operacje na listach i słownikach tekstowych. | Każdy zachowany typ ma konsumenta i test. Dla kolekcji sprawdzić kolejność, duplikaty oraz puste dane. |
+| 1. Biblioteka | Sklasyfikować pozostałe publiczne typy `RuriLib.*` i ich testy jako przenoszone, zastępowane przez JDK lub wycofywane. Do oceny pozostały m.in. operacje na iteratorach i kopiowanie kolekcji. | Każdy zachowany typ ma konsumenta i test. Przy kopiowaniu kolekcji sprawdzić niezależność kopii od oryginału. |
 | 2. Dane i konsola | [Core](../../OpenBullet2.Core/OpenBullet2.Core.csproj) używa EF Core i SQLite. Oddzielić model od dostępu do danych. Zaproponować JDBC z wersjonowaniem schematu. [Console](../../OpenBullet2.Console/OpenBullet2.Console.csproj) zależy bezpośrednio od RuriLib, więc lokalne operacje, np. prezentacja rozmiarów, można przetestować przed ukończeniem bazy. | Na syntetycznej kopii SQLite porównać klucze, liczby rekordów, wartości puste, Unicode i daty. Sprawdzić ponowny import i odtworzenie kopii. Dla konsoli porównać tekst, strumień błędów i kody wyjścia. |
 | 3. Serwer | [Web](../../OpenBullet2.Web/OpenBullet2.Web.csproj) zależy od Core. Zdefiniować kontrakty OpenAPI dla zachowanych funkcji, np. ustawień użytkownika. Osobno zinwentaryzować zdarzenia SignalR. Zwykły WebSocket nie gwarantuje zgodności z klientem SignalR. | Testy kontraktowe obejmują statusy HTTP, nazwy pól JSON, brak uprawnień, niezależność danych użytkowników i zgodność komunikatów z klientem. |
 | 4. Przeglądarka | [Angular 17](../../openbullet2-web-client/package.json) zachować w pierwszym wydaniu. Jeśli cały interfejs ma powstawać w Javie, po ustabilizowaniu API zastąpić widoki stronami renderowanymi na serwerze, zaczynając od ustawień. | Porównać te same scenariusze użytkownika w obu wersjach. Sprawdzić dostępność z klawiatury, lokalizację i różnicę między milisekundami klienta a czasem serwera. |
