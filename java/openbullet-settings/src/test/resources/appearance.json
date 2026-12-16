@@ -1,0 +1,116 @@
+[
+  {
+    "disk": {
+      "Theme": "Default",
+      "MonacoTheme": "vs-dark",
+      "WordWrap": false,
+      "BackgroundMain": "#222",
+      "BackgroundInput": "#282828",
+      "BackgroundSecondary": "#111",
+      "ForegroundMain": "#DCDCDC",
+      "ForegroundInput": "#DCDCDC",
+      "ForegroundGood": "#ADFF2F",
+      "ForegroundBad": "#FF6347",
+      "ForegroundCustom": "#FF8C00",
+      "ForegroundRetry": "#FFFF00",
+      "ForegroundBanned": "#DDA0DD",
+      "ForegroundToCheck": "#7FFFD4",
+      "ForegroundMenuSelected": "#1E90FF",
+      "SuccessButton": "#2f5738",
+      "PrimaryButton": "#3b3a63",
+      "WarningButton": "#7a552a",
+      "DangerButton": "#693838",
+      "ForegroundButton": "#DCDCDC",
+      "BackgroundButton": "#282828",
+      "BackgroundImagePath": "",
+      "BackgroundOpacity": 100.0,
+      "PlaySoundOnHit": false
+    },
+    "web": {
+      "theme": "Default",
+      "monacoTheme": "vs-dark",
+      "wordWrap": false,
+      "playSoundOnHit": false
+    },
+    "limited": {
+      "playSoundOnHit": false,
+      "wordWrap": false
+    }
+  },
+  {
+    "disk": {
+      "Theme": "\u0141\u0105ka",
+      "MonacoTheme": "vs",
+      "WordWrap": true,
+      "BackgroundMain": "#101010",
+      "BackgroundInput": "#282828",
+      "BackgroundSecondary": "#111",
+      "ForegroundMain": "#DCDCDC",
+      "ForegroundInput": "#DCDCDC",
+      "ForegroundGood": "#ADFF2F",
+      "ForegroundBad": "#FF6347",
+      "ForegroundCustom": "#FF8C00",
+      "ForegroundRetry": "#FFFF00",
+      "ForegroundBanned": "#DDA0DD",
+      "ForegroundToCheck": "#7FFFD4",
+      "ForegroundMenuSelected": "#1E90FF",
+      "SuccessButton": "#2f5738",
+      "PrimaryButton": "#3b3a63",
+      "WarningButton": "#7a552a",
+      "DangerButton": "#693838",
+      "ForegroundButton": "#DCDCDC",
+      "BackgroundButton": "#282828",
+      "BackgroundImagePath": "test/\u0142\u0105ka.png",
+      "BackgroundOpacity": 42.5,
+      "PlaySoundOnHit": true
+    },
+    "web": {
+      "theme": "\u0141\u0105ka",
+      "monacoTheme": "vs",
+      "wordWrap": true,
+      "playSoundOnHit": true
+    },
+    "limited": {
+      "playSoundOnHit": true,
+      "wordWrap": true
+    }
+  },
+  {
+    "disk": {
+      "Theme": "Light",
+      "MonacoTheme": "vs-dark",
+      "WordWrap": true,
+      "BackgroundMain": "#222",
+      "BackgroundInput": "#282828",
+      "BackgroundSecondary": "#111",
+      "ForegroundMain": "#DCDCDC",
+      "ForegroundInput": "#DCDCDC",
+      "ForegroundGood": "#ADFF2F",
+      "ForegroundBad": "#FF6347",
+      "ForegroundCustom": "#FF8C00",
+      "ForegroundRetry": "#FFFF00",
+      "ForegroundBanned": "#DDA0DD",
+      "ForegroundToCheck": "#7FFFD4",
+      "ForegroundMenuSelected": "#1E90FF",
+      "SuccessButton": "#2f5738",
+      "PrimaryButton": "#3b3a63",
+      "WarningButton": "#7a552a",
+      "DangerButton": "#693838",
+      "ForegroundButton": "#DCDCDC",
+      "BackgroundButton": "#282828",
+      "BackgroundImagePath": "",
+      "BackgroundOpacity": 0.0,
+      "PlaySoundOnHit": false
+    },
+    "web": {
+      "theme": "Light",
+      "monacoTheme": "vs-dark",
+      "wordWrap": true,
+      "playSoundOnHit": false
+    },
+    "limited": {
+      "playSoundOnHit": false,
+      "wordWrap": true
+    }
+  }
+]

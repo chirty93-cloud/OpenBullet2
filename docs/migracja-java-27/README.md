@@ -1,6 +1,8 @@
 # Plan migracji do Javy 27
 
-**Pierwszy moduł działa na JDK 27.** [rurilib-values](../../java/rurilib-values) zawiera konwersję rozmiarów, czasu i typów prostych, operacje na tekście, kolekcjach i plikach lokalnych, kodowanie bajtów oraz kompresję GZip. Biblioteka korzysta wyłącznie z `java.base`. JUnit i Gson służą do testów.
+**Dwa moduły działają na JDK 27.** [rurilib-values](../../java/rurilib-values) zawiera konwersję rozmiarów, czasu i typów prostych, operacje na tekście, kolekcjach i plikach lokalnych, kodowanie bajtów oraz kompresję GZip. Biblioteka korzysta wyłącznie z `java.base`. W tym module JUnit i Gson służą do testów.
+
+[openbullet-settings](../../java/openbullet-settings) obsługuje ustawienia wyglądu w lokalnym JSON i oba widoki dla klienta przeglądarkowego. Do odczytu i zapisu JSON używa Gson 2.15.0.
 
 | Zakres | Liczba testów |
 |---|---:|
@@ -17,11 +19,12 @@
 | Głębokie kopiowanie obiektów | 9 |
 | Formatowanie czasu trwania i nazw | 6 |
 | Podział tekstu na argumenty | 5 |
-| **Razem** | **257** |
+| Ustawienia wyglądu i widoki przeglądarkowe | 20 |
+| **Razem** | **277** |
 
-Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 256 wykonywanych testów i jeden pomijany.
+Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 276 wykonywanych testów i jeden pomijany.
 
-[Audyt API](API.md) zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
+[Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
 ### Uruchomienie testów
 
@@ -32,7 +35,7 @@ cd java
 ./mvnw -B clean verify
 ```
 
-Przy pierwszym uruchomieniu wrapper pobiera Maven 3.10.3, sprawdza jego SHA-256, a Maven pobiera zależności z Maven Central. W systemie Linux potrzebne jest narzędzie `unzip` do rozpakowania zweryfikowanego pliku ZIP. Po zapełnieniu pamięci podręcznej można użyć `./mvnw -o clean verify`. Plik JAR trafia do `rurilib-values/target/`, a raporty XML do `rurilib-values/target/surefire-reports/`.
+Przy pierwszym uruchomieniu wrapper pobiera Maven 3.10.3, sprawdza jego SHA-256, a Maven pobiera zależności z Maven Central. W systemie Linux potrzebne jest narzędzie `unzip` do rozpakowania zweryfikowanego pliku ZIP. Po zapełnieniu pamięci podręcznej można użyć `./mvnw -o clean verify`. Każdy moduł zapisuje własny plik JAR w `target/` i raporty XML w `target/surefire-reports/`.
 
 ### Zakres planu
 
@@ -241,6 +244,30 @@ Wszystkie współpracujące wątki muszą korzystać z tej samej klasy w JVM. Kl
 Blokadę zwalnia `close()` na obiekcie otrzymanym przy jej pobraniu. Konstrukcja `try-with-resources` wywołuje ją również po wyjątku. Ponowne zamknięcie tego samego obiektu jest bezpieczne. Ostatni właściciel lub oczekujący usuwa wpis z rejestru aktywnych kluczy.
 
 [FileLockerTest](../../java/rurilib-values/src/test/java/org/openbullet/rurilib/values/FileLockerTest.java) i [KeyedLockerTest](../../java/rurilib-values/src/test/java/org/openbullet/rurilib/values/KeyedLockerTest.java) sprawdzają m.in. przerwania, ponowne zamknięcie oraz 64 równoczesne aktualizacje pliku. W jednorazowej próbie na Linuksie 160 wątków wirtualnych wykonało 100 000 operacji na 13 kluczach bez nakładania się sekcji krytycznych dla tej samej ścieżki.
+
+### Ustawienia wyglądu z Core i Web
+
+[CustomizationSettings](../../java/openbullet-settings/src/main/java/org/openbullet/settings/CustomizationSettings.java) przetwarza tekst dokumentu `OpenBulletSettings.json` w pamięci. Kod wywołujący odpowiada za odczyt pliku, uprawnienia, wybór widoku i zapis. Pozostałe sekcje dokumentu mogą zawierać dane prywatne. Do odpowiedzi HTTP używaj wyłącznie odpowiedniego widoku.
+
+| Źródło C# | Metody Javy | Zakres |
+|---|---|---|
+| [CustomizationSettings](../../OpenBullet2.Core/Models/Settings/CustomizationSettings.cs) | `fromDocument`, `sectionJson` | 24 pola lokalne w PascalCase. Brakujące wartości otrzymują domyślne ustawienia C#. Dodatkowe pola pozostają w sekcji lokalnej. |
+| [OBCustomizationSettingsDto](../../OpenBullet2.Web/Dtos/Settings/OBCustomizationSettingsDto.cs) | `webJson` | Wyłącznie `theme`, `monacoTheme`, `wordWrap` i `playSoundOnHit`. |
+| [SafeOBCustomizationSettingsDto](../../OpenBullet2.Web/Dtos/Settings/SafeOpenBulletSettingsDto.cs) | `limitedWebJson` | Wyłącznie `playSoundOnHit` i `wordWrap`. |
+
+```java
+String updated = CustomizationSettings.updateDocument("{}", """
+        {"theme":"Łąka","wordWrap":true}
+        """);
+var settings = CustomizationSettings.fromDocument(updated);
+String limited = settings.limitedWebJson();
+```
+
+`updateDocument` przyjmuje częściową zmianę czterech dozwolonych pól i zwraca cały dokument lokalny. Pola pominięte w zmianie zachowują poprzednie wartości. Wymagany jest standardowy JSON z unikalnymi kluczami. Zapis może zmienić formatowanie. Java odrzuca błędną wielkość liter znanych nazw lokalnych, niedozwolone pola zmiany, niezgodne typy oraz przezroczystość poza zakresem 0–100. To dodatkowa walidacja względem prostych właściwości C#. Błąd danych powoduje `IllegalArgumentException`.
+
+[Trzy zestawy referencyjne](../../java/openbullet-settings/src/test/resources/appearance.json) powstały na .NET 10 z modelu Core i dwóch klas DTO. Do lokalnej serializacji użyto Newtonsoft.Json 13.0.4, a do widoków System.Text.Json z ustawieniami Web. [Testy](../../java/openbullet-settings/src/test/java/org/openbullet/settings/CustomizationSettingsTest.java) porównują strukturę JSON, w tym dokładne zestawy kluczy. Dodatkowo w jednorazowej próbie połączono trzy dokumenty z trzema zestawami zmian. Po odczycie w .NET wszystkie 216 porównań pól dało zgodne wyniki.
+
+Po kompilacji można sprawdzić odwołania do pięciu metod modułu poleceniem `java tools/AuditApi.java openbullet-settings` w katalogu `java`. Bez argumentu narzędzie sprawdza `rurilib-values`.
 
 ## 2. Kolejność migracji pozostałych części
 

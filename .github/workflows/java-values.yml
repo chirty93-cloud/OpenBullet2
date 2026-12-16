@@ -33,7 +33,7 @@ jobs:
           java-version: '27'
           cache: maven
           cache-dependency-path: 'java/**/pom.xml'
-      - name: Verify conversions
+      - name: Verify Java modules
         working-directory: java
         run: >-
           ${{ runner.os == 'Windows' && './mvnw.cmd' || './mvnw' }}

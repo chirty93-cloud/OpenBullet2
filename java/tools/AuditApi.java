@@ -26,8 +26,8 @@ public class AuditApi {
         return internalName.substring(internalName.lastIndexOf('/') + 1).replace('$', '.');
     }
 
-    private static Iterable<ClassModel> classes(String directory) throws IOException {
-        var target = Path.of("rurilib-values", "target", directory);
+    private static Iterable<ClassModel> classes(String module, String directory) throws IOException {
+        var target = Path.of(module, "target", directory);
         var parser = ClassFile.of();
         var models = new java.util.ArrayList<ClassModel>();
         try (var files = Files.walk(target)) {
@@ -39,8 +39,9 @@ public class AuditApi {
     }
 
     public static void main(String[] args) throws IOException {
+        String module = args.length == 0 ? "rurilib-values" : args[0];
         var references = new HashMap<Method, Set<String>>();
-        for (var type : classes("classes")) {
+        for (var type : classes(module, "classes")) {
             if (!type.flags().has(AccessFlag.PUBLIC)) continue;
             for (var method : type.methods()) {
                 var name = method.methodName().stringValue();
@@ -52,7 +53,7 @@ public class AuditApi {
         }
         if (references.isEmpty()) throw new IllegalStateException("No public methods found");
 
-        for (var test : classes("test-classes")) {
+        for (var test : classes(module, "test-classes")) {
             var caller = simpleName(test.thisClass().asInternalName());
             for (var method : test.methods()) {
                 method.code().ifPresent(code -> code.forEach(element -> {
