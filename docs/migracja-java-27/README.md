@@ -20,9 +20,10 @@
 | Formatowanie czasu trwania i nazw | 6 |
 | Podział tekstu na argumenty | 5 |
 | Ustawienia wyglądu i widoki przeglądarkowe | 20 |
-| **Razem** | **277** |
+| Zapis, kopia i przywracanie wyglądu | 9 |
+| **Razem** | **286** |
 
-Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 276 wykonywanych testów i jeden pomijany.
+Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 285 wykonywanych testów i jeden pomijany.
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
@@ -247,7 +248,7 @@ Blokadę zwalnia `close()` na obiekcie otrzymanym przy jej pobraniu. Konstrukcja
 
 ### Ustawienia wyglądu z Core i Web
 
-[CustomizationSettings](../../java/openbullet-settings/src/main/java/org/openbullet/settings/CustomizationSettings.java) przetwarza tekst dokumentu `OpenBulletSettings.json` w pamięci. Kod wywołujący odpowiada za odczyt pliku, uprawnienia, wybór widoku i zapis. Pozostałe sekcje dokumentu mogą zawierać dane prywatne. Do odpowiedzi HTTP używaj wyłącznie odpowiedniego widoku.
+[CustomizationSettings](../../java/openbullet-settings/src/main/java/org/openbullet/settings/CustomizationSettings.java) przetwarza tekst dokumentu `OpenBulletSettings.json` w pamięci. Kod wywołujący odpowiada za uprawnienia i wybór widoku. Do obsługi plików służy opisana poniżej klasa `CustomizationStore`. Pozostałe sekcje dokumentu mogą zawierać dane prywatne. Do odpowiedzi HTTP używaj wyłącznie odpowiedniego widoku.
 
 | Źródło C# | Metody Javy | Zakres |
 |---|---|---|
@@ -267,7 +268,30 @@ String limited = settings.limitedWebJson();
 
 [Trzy zestawy referencyjne](../../java/openbullet-settings/src/test/resources/appearance.json) powstały na .NET 10 z modelu Core i dwóch klas DTO. Do lokalnej serializacji użyto Newtonsoft.Json 13.0.4, a do widoków System.Text.Json z ustawieniami Web. [Testy](../../java/openbullet-settings/src/test/java/org/openbullet/settings/CustomizationSettingsTest.java) porównują strukturę JSON, w tym dokładne zestawy kluczy. Dodatkowo w jednorazowej próbie połączono trzy dokumenty z trzema zestawami zmian. Po odczycie w .NET wszystkie 216 porównań pól dało zgodne wyniki.
 
-Po kompilacji można sprawdzić odwołania do pięciu metod modułu poleceniem `java tools/AuditApi.java openbullet-settings` w katalogu `java`. Bez argumentu narzędzie sprawdza `rurilib-values`.
+Po kompilacji można sprawdzić odwołania do ośmiu metod modułu poleceniem `java tools/AuditApi.java openbullet-settings` w katalogu `java`. Bez argumentu narzędzie sprawdza `rurilib-values`.
+
+### Trwały zapis i cofanie zmian wyglądu
+
+[CustomizationStore](../../java/openbullet-settings/src/main/java/org/openbullet/settings/CustomizationStore.java) obsługuje część funkcji [OpenBulletSettingsService](../../OpenBullet2.Core/Services/OpenBulletSettingsService.cs) dotyczącą wyglądu. Konstruktor przyjmuje zaufany katalog aplikacji. Poniższe wywołania wymagają obsługi `IOException`.
+
+```java
+var store = new CustomizationStore(Path.of("preferences"));
+var before = store.load();
+var after = store.update("""
+        {"theme":"Łąka","wordWrap":true}
+        """);
+var restored = store.restore();
+```
+
+- `load()` czyta `OpenBulletSettings.json` w UTF-8. Gdy pliku brakuje, zwraca ustawienia domyślne bez zapisu.
+- `update(patch)` ponownie czyta dokument i zmienia wyłącznie pola widoku przeglądarkowego. Przed zmianą zachowuje jedną poprzednią wersję tych czterech pól w `CustomizationSettings.web.bak.json`. Powtórzenie tej samej zmiany pozostawia oba pliki bez zmian.
+- `restore()` nakłada wszystkie cztery wartości z kopii na bieżący dokument. Zachowuje późniejsze ustawienia pulpitu oraz pozostałe sekcje. Kopia pozostaje dostępna. Po usunięciu dokumentu można odtworzyć jedynie zapisane preferencje wyglądu. Jeśli odpowiadają wartościom domyślnym, plik pozostaje nieutworzony.
+
+**Ochrona przed utratą danych.** Uszkodzony dokument, powtórzone klucze lub niekompletna kopia przy przywracaniu powodują błąd. Metody odmawiają pracy na dowiązaniach symbolicznych plików docelowych. Aplikacja powinna mieć własny katalog z ograniczonym dostępem. Podmiana pliku może zmienić jego uprawnienia.
+
+**Granice gwarancji.** Instancje korzystające z tej samej klasy w JVM wykonują operacje kolejno. Inne procesy wymagają osobnej koordynacji. Przed zapisem program przygotowuje pliki tymczasowe w tym samym katalogu i wywołuje `force(true)`. System plików musi obsługiwać podmianę atomową. Kopia i dokument są podmieniane oddzielnie, w tej kolejności. Jeśli druga operacja się nie powiedzie, dokument nadal zawiera dotychczasowe dane, a kopia może już zawierać te same preferencje. Pełne odtworzenie pozostałych sekcji wymaga niezależnej kopii całego dokumentu.
+
+[Testy zapisu](../../java/openbullet-settings/src/test/java/org/openbullet/settings/CustomizationStoreTest.java) korzystają wyłącznie z katalogów tymczasowych. Obejmują awarię podmiany kopii, niepoprawne kodowanie, odczyt po ponownym otwarciu, równoczesne zmiany i wielokrotne przywracanie.
 
 ## 2. Kolejność migracji pozostałych części
 

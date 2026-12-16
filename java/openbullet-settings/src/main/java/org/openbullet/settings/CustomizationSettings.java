@@ -5,7 +5,12 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.Strictness;
+import com.google.gson.stream.JsonToken;
 
+import java.io.IOException;
+import java.io.StringReader;
+import java.util.ArrayDeque;
+import java.util.HashSet;
 import java.util.Map;
 
 /** Immutable appearance section of a local OpenBulletSettings.json document. */
@@ -73,11 +78,39 @@ public final class CustomizationSettings {
 
     private static JsonObject object(String json) {
         try {
+            checkKeys(json);
             var result = JSON.fromJson(json, JsonObject.class);
             if (result == null) throw new IllegalArgumentException("Expected a JSON object");
             return result;
-        } catch (JsonParseException ex) {
+        } catch (JsonParseException | IOException ex) {
             throw new IllegalArgumentException("Expected a valid JSON object", ex);
+        }
+    }
+
+    // Gson's tree parser otherwise silently replaces duplicate members, even in unrelated sections.
+    private static void checkKeys(String json) throws IOException {
+        var objects = new ArrayDeque<HashSet<String>>();
+        try (var reader = JSON.newJsonReader(new StringReader(json))) {
+            while (reader.peek() != JsonToken.END_DOCUMENT) {
+                switch (reader.peek()) {
+                    case BEGIN_OBJECT -> {
+                        reader.beginObject();
+                        objects.push(new HashSet<>());
+                    }
+                    case END_OBJECT -> {
+                        reader.endObject();
+                        objects.pop();
+                    }
+                    case BEGIN_ARRAY -> reader.beginArray();
+                    case END_ARRAY -> reader.endArray();
+                    case NAME -> {
+                        if (!objects.element().add(reader.nextName())) {
+                            throw new IllegalArgumentException("Duplicate JSON field");
+                        }
+                    }
+                    default -> reader.skipValue();
+                }
+            }
         }
     }
 
@@ -122,9 +155,21 @@ public final class CustomizationSettings {
      * which must never be used as a web response. No file is written.
      */
     public static String updateDocument(String document, String webPatch) {
+        return apply(document, object(webPatch));
+    }
+
+    static String restoreDocument(String document, String backup) {
+        var patch = object(backup);
+        if (!patch.keySet().equals(WEB_FIELDS.keySet())) {
+            throw new IllegalArgumentException("Expected a complete web appearance backup");
+        }
+        return apply(document, patch);
+    }
+
+    private static String apply(String document, JsonObject patch) {
         var root = object(document);
         var section = sectionOf(root);
-        for (var entry : object(webPatch).entrySet()) {
+        for (var entry : patch.entrySet()) {
             String key = WEB_FIELDS.get(entry.getKey());
             if (key == null) throw new IllegalArgumentException("Unknown web field: " + entry.getKey());
             section.add(key, entry.getValue());
