@@ -150,7 +150,7 @@ public final class MigrationRehearsal {
         }
     }
 
-    private record Workspace(Path directory) implements AutoCloseable {
+    record Workspace(Path directory) implements AutoCloseable {
         static Workspace create(Path parent) throws IOException {
             return new Workspace(Files.createTempDirectory(parent, ".rehearsal-"));
         }

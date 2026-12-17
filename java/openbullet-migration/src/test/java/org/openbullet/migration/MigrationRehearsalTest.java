@@ -16,6 +16,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.SignatureException;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.List;
@@ -71,6 +74,98 @@ class MigrationRehearsalTest {
 
     private MigrationRehearsal.ThemeReport withThemes(Path themes) throws Exception {
         return MigrationRehearsal.runWithThemes(settings, database, reference, themes, work);
+    }
+
+    @Nested
+    class SignedSession {
+        private KeyPair keys;
+        private final char[] jsonKey = "test-settings".toCharArray();
+        private final char[] dbKey = "test-database".toCharArray();
+        private final char[] cssKey = "test-themes".toCharArray();
+        private Path source, destination;
+
+        @BeforeEach void setupSource() throws Exception {
+            keys = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+            source = Files.createDirectory(root.resolve("source"));
+            destination = root.resolve("backup");
+            Files.copy(settings, source.resolve("OpenBulletSettings.json"));
+            Files.copy(database, source.resolve("OpenBullet.db"));
+            Files.writeString(Files.createDirectory(source.resolve("Themes")).resolve("Default.css"), "body {}");
+        }
+
+        private BackupSession create(Path path) throws Exception {
+            return BackupSession.create(source, path, keys.getPrivate(), jsonKey, dbKey, cssKey);
+        }
+
+        private MigrationRehearsal.ThemeReport check(BackupSession session) throws Exception {
+            return session.rehearse(keys.getPublic(), reference, work, jsonKey, dbKey, cssKey);
+        }
+
+        @Test void verifiesMovedSetAndLeavesExistingSnapshotUntouched() throws Exception {
+            var previous = Files.writeString(source.resolve("OpenBulletSettings.json.enc"), "keep");
+            var session = create(destination);
+            var moved = Files.move(destination, root.resolve("moved"));
+            var report = check(new BackupSession(moved, session.id()));
+            assertEquals(rehearse(), report.database());
+            assertEquals(1, report.themeCount());
+            assertEquals(Selection.PRESENT, report.selection());
+            assertEquals("keep", Files.readString(previous));
+            try (var files = Files.list(moved)) {
+                assertEquals(List.of("OpenBullet.db.enc", "OpenBulletSettings.json.enc", "Themes.obt", "session.obm"),
+                        files.map(p -> p.getFileName().toString()).sorted().toList());
+            }
+        }
+
+        @Test void rejectsEachForeignArchiveEvenWithSamePasswordsAndSource() throws Exception {
+            var first = create(destination);
+            var second = create(root.resolve("other"));
+            assertNotEquals(first.id(), second.id());
+            for (var file : List.of("OpenBulletSettings.json.enc", "OpenBullet.db.enc", "Themes.obt")) {
+                var path = destination.resolve(file);
+                byte[] original = Files.readAllBytes(path);
+                Files.write(path, Files.readAllBytes(second.directory().resolve(file)));
+                var error = assertThrows(IOException.class, () -> check(first));
+                assertTrue(error.getMessage().contains(file));
+                Files.write(path, original);
+            }
+            assertThrows(IOException.class, () -> check(new BackupSession(second.directory(), first.id())));
+        }
+
+        @Test void rejectsUntrustedKeyAndTamperedManifest() throws Exception {
+            var session = create(destination);
+            var other = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+            assertThrows(SignatureException.class, () -> session.rehearse(other.getPublic(), reference, work,
+                    jsonKey, dbKey, cssKey));
+            var path = destination.resolve("session.obm");
+            var bytes = Files.readAllBytes(path);
+            bytes[20] ^= 1;
+            Files.write(path, bytes);
+            assertThrows(SignatureException.class, () -> check(session));
+            Files.write(path, new byte[3]);
+            assertThrows(IOException.class, () -> check(session));
+            Files.delete(path);
+            assertThrows(IOException.class, () -> check(session));
+        }
+
+        @Test void failureOnLastArchiveRemovesIncompleteSet() throws Exception {
+            assertThrows(IllegalArgumentException.class, () ->
+                    BackupSession.create(source, destination, keys.getPrivate(), jsonKey, dbKey, new char[0]));
+            assertFalse(Files.exists(destination));
+            assertFalse(Files.exists(source.resolve("OpenBulletSettings.json.enc")));
+            assertEquals(-1L, Files.mismatch(database, source.resolve("OpenBullet.db")));
+        }
+
+        @Test void refusesExistingDestination() throws Exception {
+            var marker = Files.writeString(Files.createDirectory(destination).resolve("session.obm"), "keep");
+            assertThrows(java.nio.file.FileAlreadyExistsException.class, () -> create(destination));
+            assertEquals("keep", Files.readString(marker));
+        }
+
+        @Test void wrongPasswordStillFailsAfterSignatureCheck() throws Exception {
+            var session = create(destination);
+            cssKey[0] = 'X';
+            assertThrows(GeneralSecurityException.class, () -> check(session));
+        }
     }
 
     @Nested

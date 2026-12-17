@@ -1,6 +1,7 @@
 package org.openbullet.settings;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
@@ -21,13 +22,27 @@ public final class SettingsBackup {
     /** Explicitly replaces the previous snapshot, preserving the original UTF-8 bytes. */
     public void save(char[] passphrase) throws IOException, GeneralSecurityException {
         synchronized (SettingsFiles.LOCK) {
-            byte[] plaintext = SettingsFiles.read(document);
-            try {
-                validate(plaintext);
-                SettingsFiles.replace(snapshot, SettingsCipher.DOCUMENT.encrypt(plaintext, passphrase));
-            } finally {
-                Arrays.fill(plaintext, (byte) 0);
+            SettingsFiles.replace(snapshot, encryptedDocument(passphrase));
+        }
+    }
+
+    /** Create a separate snapshot without modifying the source directory or replacing an existing backup. */
+    public void saveNew(Path destination, char[] passphrase) throws IOException, GeneralSecurityException {
+        synchronized (SettingsFiles.LOCK) {
+            var bytes = ByteBuffer.wrap(encryptedDocument(passphrase));
+            try (var pending = new SettingsFiles.PendingFile(destination.toAbsolutePath(), bytes)) {
+                pending.publishNew();
             }
+        }
+    }
+
+    private byte[] encryptedDocument(char[] passphrase) throws IOException, GeneralSecurityException {
+        byte[] plaintext = SettingsFiles.read(document);
+        try {
+            validate(plaintext);
+            return SettingsCipher.DOCUMENT.encrypt(plaintext, passphrase);
+        } finally {
+            Arrays.fill(plaintext, (byte) 0);
         }
     }
 

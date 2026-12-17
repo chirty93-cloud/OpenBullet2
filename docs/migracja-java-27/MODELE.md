@@ -56,6 +56,30 @@ Próba odczytuje wybór motywu po ponownym imporcie JSON, kopiuje arkusze do kat
 
 Wszystkie cztery stany pozwalają dokończyć próbę. Brak wskazanego katalogu, niedozwolona nazwa lub błąd kopiowania przerywa próbę. Po sukcesie lub wyjątku metoda usuwa również roboczy katalog arkuszy. Do trwałego przeniesienia plików służy [plan E](#e-motywy-css).
 
+### Podpisana sesja kopii
+
+[BackupSession](../../java/openbullet-migration/src/main/java/org/openbullet/migration/BackupSession.java) tworzy trzy zaszyfrowane archiwa w nowym katalogu i podpisuje manifest kluczem prywatnym Ed25519. Wstrzymaj zapisy na czas całej operacji. Pliki powstają kolejno, więc podpis nie gwarantuje wspólnej transakcji JSON, SQLite i CSS.
+
+Użyj prywatnego katalogu docelowego poza źródłem. Potrzebne są `OpenBulletSettings.json`, `OpenBullet.db` i katalog `Themes` (może być pusty). Katalog nadrzędny kopii musi istnieć, a system plików musi obsługiwać dowiązania twarde. W katalogu bazy SQLite powstaje tymczasowy jawny plik. Istniejąca kopia ustawień w katalogu źródłowym pozostaje bez zmian.
+
+```java
+var session = BackupSession.create(source, newDirectory, signingKey,
+        settingsPassword, databasePassword, themesPassword);
+UUID expectedId = session.id();
+```
+
+Zapisz `expectedId` w zaufanym rejestrze poza zestawem. Klucz prywatny przechowuj osobno. Przy odtwarzaniu pobierz oczekiwany identyfikator z rejestru i klucz publiczny Ed25519 z zaufanego źródła. Nie przyjmuj tych wartości z katalogu, który weryfikujesz. Po każdym użyciu wyczyść tablice haseł w bloku `finally`, jak w przykładzie poniżej.
+
+```java
+var selected = new BackupSession(directoryAfterTransfer, expectedId);
+var report = selected.rehearse(trustedPublicKey, trustedReference, privateWorkDirectory,
+        settingsPassword, databasePassword, themesPassword);
+```
+
+- Manifest `session.obm` powstaje na końcu. Zawiera nagłówek `OBM` z bajtem wersji 1, 16 bajtów UUID i trzy 32-bajtowe sumy SHA-256 szyfrogramów w kolejności `OpenBulletSettings.json.enc`, `OpenBullet.db.enc`, `Themes.obt`. Podpis Ed25519 obejmuje pierwsze 116 bajtów i zajmuje ostatnie 64 bajty.
+- Próba sprawdza podpis i identyfikator, następnie kopiuje archiwa do prywatnego katalogu i porównuje sumy. Odszyfrowuje tylko sprawdzone kopie robocze. Zarezerwuj dodatkowo miejsce na cały zaszyfrowany zestaw. Po błędzie tworzenia sesji metoda próbuje usunąć nowy katalog. Po przerwaniu procesu odrzuć zestaw bez prawidłowego manifestu.
+- Weryfikacja wykrywa również zamianę całego zestawu na inną poprawnie podpisaną sesję, o ile identyfikator pochodzi z niezależnego rejestru. Wcześniejsze zestawy bez manifestu obsługuje osobna metoda poniżej.
+
 ### Próba z szyfrowanych kopii
 
 `MigrationRehearsal.runEncrypted` odtwarza dane w katalogu roboczym i wykonuje plany A–E. Przygotuj pełną kopię dokumentu ustawień (`OBS`), kopię SQLite (`OBD`), archiwum motywów (`OBT`) oraz oddzielną, zamkniętą bazę wzorcową. Nazwy plików w przykładzie są umowne. Każde hasło aplikacja przekazuje w osobnej tablicy `char[]`.
@@ -78,7 +102,7 @@ try {
 
 Procedura sprawdza schemat bazy przy odtwarzaniu i porównuje liczbę odtworzonych motywów z wynikiem próby. Raport ma ten sam format co w `runWithThemes`. Stan `MISSING` lub `CASE_MISMATCH` wymaga sprawdzenia wyboru motywu. Kopie częściowe `OBA` i `OBP` nie zastępują pełnej kopii ustawień.
 
-**Spójność zestawu.** Uwierzytelnienie każdego archiwum potwierdza jego integralność. Trzy poprawne archiwa mogą pochodzić z różnych instalacji lub chwil. Przed próbą porównaj ich sumy z zaufanym rejestrem jednej sesji tworzenia kopii przy wstrzymanych zapisach.
+**Spójność zestawu bez manifestu.** Metoda `runEncrypted` nie sprawdza podpisu sesji. Uwierzytelnienie każdego archiwum potwierdza jego integralność. Trzy poprawne archiwa mogą pochodzić z różnych instalacji lub chwil. Przed próbą porównaj ich sumy z zaufanym rejestrem jednej sesji tworzenia kopii przy wstrzymanych zapisach.
 
 **Dane tymczasowe.** Użyj prywatnego katalogu na chronionym nośniku z miejscem na odszyfrowane pliki oraz ich kopie migracyjne. Metoda usuwa swój katalog roboczy po sukcesie i przy wyjątku. Po awarii procesu lub błędzie usuwania sprawdź pozostałości `.rehearsal-*`. Aktywna instalacja nie jest potrzebna. [Testy](../../java/openbullet-migration/src/test/java/org/openbullet/migration/MigrationRehearsalTest.java) porównują raport z próbą na plikach źródłowych i sprawdzają sprzątanie po błędach odtwarzania i walidacji.
 
