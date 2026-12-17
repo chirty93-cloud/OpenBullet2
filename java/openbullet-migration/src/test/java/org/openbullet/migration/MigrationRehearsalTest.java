@@ -4,6 +4,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.openbullet.settings.ThemeStore.Selection;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -59,6 +62,60 @@ class MigrationRehearsalTest {
 
     private MigrationRehearsal.Report rehearse() throws Exception {
         return MigrationRehearsal.run(settings, database, reference, work);
+    }
+
+    private MigrationRehearsal.ThemeReport withThemes(Path themes) throws Exception {
+        return MigrationRehearsal.runWithThemes(settings, database, reference, themes, work);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Łąka,PRESENT", "łąka,CASE_MISMATCH", "Other,MISSING", "'',UNSET"})
+    void checksPortableSelectionWithoutDisclosingNames(String name, Selection expected) throws Exception {
+        var themes = Files.createDirectory(root.resolve("Themes"));
+        var css = Files.write(themes.resolve("Łąka.css"), new byte[]{0, -1, 42});
+        Files.createFile(themes.resolve("Noc.2.css"));
+        Files.writeString(themes.resolve("other.txt"), "keep");
+        Files.writeString(settings, """
+                {"CustomizationSettings":{"Theme":"%s"}}
+                """.formatted(name));
+        var json = Files.readAllBytes(settings);
+        var report = withThemes(themes);
+        assertEquals(rehearse(), report.database());
+        assertEquals(2, report.themeCount());
+        assertEquals(expected, report.selection());
+        assertFalse(report.toString().contains("Łąka"));
+        assertArrayEquals(json, Files.readAllBytes(settings));
+        assertArrayEquals(new byte[]{0, -1, 42}, Files.readAllBytes(css));
+        assertEquals("keep", Files.readString(themes.resolve("other.txt")));
+    }
+
+    @Test void distinguishesMissingDirectoryFromEmptyAndEmptyStylesheet() throws Exception {
+        var themes = root.resolve("Themes");
+        assertThrows(IOException.class, () -> withThemes(themes));
+        assertFalse(Files.exists(themes));
+        Files.createDirectory(themes);
+        var empty = withThemes(themes);
+        assertEquals(0, empty.themeCount());
+        assertEquals(Selection.MISSING, empty.selection());
+        Files.createFile(themes.resolve("Default.css"));
+        assertEquals(Selection.PRESENT, withThemes(themes).selection());
+    }
+
+    @Test void cleansUpCopiedThemesWhenDatabaseFails() throws Exception {
+        var themes = Files.createDirectory(root.resolve("Themes"));
+        var css = Files.writeString(themes.resolve("Default.css"), "body {}");
+        execute(database, "CREATE INDEX unexpected ON empty_table(id)");
+        assertThrows(SQLException.class, () -> withThemes(themes));
+        assertEquals("body {}", Files.readString(css));
+    }
+
+    @Test void rejectsUnsafeSelectionOnlyWhenCheckingThemes() throws Exception {
+        var themes = Files.createDirectory(root.resolve("Themes"));
+        Files.writeString(settings, """
+                {"CustomizationSettings":{"Theme":"../outside"}}
+                """);
+        assertThrows(IllegalArgumentException.class, () -> withThemes(themes));
+        assertEquals(3, rehearse().tableCount());
     }
 
     @Test void repeatableAndLeavesAllInputsUnchanged() throws Exception {

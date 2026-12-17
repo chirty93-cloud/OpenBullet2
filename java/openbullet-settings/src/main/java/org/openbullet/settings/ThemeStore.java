@@ -59,6 +59,19 @@ public final class ThemeStore {
         return List.copyOf(names);
     }
 
+    public enum Selection { PRESENT, MISSING, CASE_MISMATCH, UNSET }
+
+    /** Check portability without loading CSS or relying on filesystem case sensitivity. */
+    public Selection selection(String name) throws IOException {
+        if (name.isBlank()) return Selection.UNSET;
+        validate(name);
+        for (String candidate : names()) {
+            if (candidate.equals(name)) return Selection.PRESENT;
+            if (candidate.equalsIgnoreCase(name)) return Selection.CASE_MISMATCH;
+        }
+        return Selection.MISSING;
+    }
+
     /** The administrative ThemeDto list contains names only. */
     public String webJson() throws IOException {
         var result = new JsonArray();

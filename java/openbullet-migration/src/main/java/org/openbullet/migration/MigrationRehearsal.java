@@ -3,6 +3,7 @@ package org.openbullet.migration;
 import org.openbullet.database.DatabaseBackup;
 import org.openbullet.database.DatabaseMigration;
 import org.openbullet.settings.SettingsMigration;
+import org.openbullet.settings.ThemeStore;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -12,6 +13,7 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /** Offline check of the Core files. Keep all inputs closed and the work directory private. */
@@ -21,35 +23,59 @@ public final class MigrationRehearsal {
     /** Includes EF history, excludes SQLite internal tables. */
     public record Report(int tableCount, long rowCount) {}
 
+    public record ThemeReport(Report database, int themeCount, ThemeStore.Selection selection) {}
+
     public static Report run(Path settings, Path database, Path trustedReference, Path privateWorkDirectory)
             throws IOException, SQLException {
-        if (!Files.isRegularFile(settings, LinkOption.NOFOLLOW_LINKS)) {
-            throw new IOException("Expected a regular settings file");
-        }
-        if (Files.isSameFile(database, trustedReference)) {
-            throw new IOException("An independent reference database is required");
-        }
-        var document = SettingsMigration.prepare(Files.readString(settings));
-        var expected = DatabaseBackup.inspectSchema(trustedReference);
-        var transfer = DatabaseMigration.forCurrentCore(expected);
-
-        try (var work = new Workspace(Files.createTempDirectory(privateWorkDirectory, ".rehearsal-"))) {
-            checkSettings(document, work.directory());
-            if (!expected.equals(DatabaseBackup.inspectSchema(database))) {
-                throw new SQLException("Source schema differs from reference");
-            }
-            var before = counts(database);
-            var snapshot = work.directory().resolve("snapshot.db");
-            String digest = transfer.migrate(database, snapshot);
-            DatabaseBackup.verify(snapshot, digest);
-            if (!before.equals(counts(snapshot))) {
-                throw new SQLException("Table row counts changed during transfer");
-            }
-            return new Report(before.size(), before.values().stream().reduce(0L, Math::addExact));
+        try (var work = Workspace.create(privateWorkDirectory)) {
+            checkSettings(settings, work.directory());
+            return checkDatabase(database, trustedReference, work.directory());
         }
     }
 
-    private static void checkSettings(SettingsMigration document, Path directory) throws IOException {
+    /** Rehearse a separate Themes directory alongside the local settings and database. */
+    public static ThemeReport runWithThemes(Path settings, Path database, Path trustedReference,
+                                            Path themes, Path privateWorkDirectory) throws IOException, SQLException {
+        var source = new ThemeStore(themes);
+        try (var work = Workspace.create(privateWorkDirectory)) {
+            String selected = checkSettings(settings, work.directory());
+            var copy = source.copyTo(work.directory().resolve("Themes"));
+            var names = copy.names();
+            if (!names.equals(source.names()) || !copy.webJson().equals(source.webJson())) {
+                throw new IOException("Theme list changed during transfer");
+            }
+            var selection = copy.selection(selected);
+            var report = checkDatabase(database, trustedReference, work.directory());
+            return new ThemeReport(report, names.size(), selection);
+        }
+    }
+
+    private static Report checkDatabase(Path database, Path trustedReference, Path directory)
+            throws IOException, SQLException {
+        if (Files.isSameFile(database, trustedReference)) {
+            throw new IOException("An independent reference database is required");
+        }
+        var expected = DatabaseBackup.inspectSchema(trustedReference);
+        var transfer = DatabaseMigration.forCurrentCore(expected);
+
+        if (!expected.equals(DatabaseBackup.inspectSchema(database))) {
+            throw new SQLException("Source schema differs from reference");
+        }
+        var before = counts(database);
+        var snapshot = directory.resolve("snapshot.db");
+        String digest = transfer.migrate(database, snapshot);
+        DatabaseBackup.verify(snapshot, digest);
+        if (!before.equals(counts(snapshot))) {
+            throw new SQLException("Table row counts changed during transfer");
+        }
+        return new Report(before.size(), before.values().stream().reduce(0L, Math::addExact));
+    }
+
+    private static String checkSettings(Path settings, Path directory) throws IOException {
+        if (!Files.isRegularFile(settings, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Expected a regular settings file");
+        }
+        var document = SettingsMigration.prepare(Files.readString(settings));
         var first = directory.resolve("first.json");
         var second = directory.resolve("second.json");
         document.publish(first);
@@ -60,6 +86,7 @@ public final class MigrationRehearsal {
                 || !document.limitedWebJson().equals(imported.limitedWebJson())) {
             throw new IOException("Settings changed on reimport");
         }
+        return imported.theme();
     }
 
     private static Map<String, Long> counts(Path file) throws SQLException {
@@ -85,11 +112,26 @@ public final class MigrationRehearsal {
     }
 
     private record Workspace(Path directory) implements AutoCloseable {
+        static Workspace create(Path parent) throws IOException {
+            return new Workspace(Files.createTempDirectory(parent, ".rehearsal-"));
+        }
+
         @Override public void close() throws IOException {
-            try (var files = Files.list(directory)) {
-                for (Path file : files.toList()) Files.delete(file);
+            // Files.walk does not follow symbolic links. Close directory handles before deleting.
+            List<Path> paths;
+            try (var files = Files.walk(directory)) {
+                paths = files.toList();
             }
-            Files.delete(directory);
+            IOException failure = null;
+            for (var path : paths.reversed()) {
+                try {
+                    Files.deleteIfExists(path);
+                } catch (IOException error) {
+                    if (failure == null) failure = error;
+                    else failure.addSuppressed(error);
+                }
+            }
+            if (failure != null) throw failure;
         }
     }
 }

@@ -32,6 +32,30 @@ Próba porównuje dwa kolejne zapisy JSON bajt po bajcie i oba widoki Web przed 
 
 Pliki robocze są jawne. Metoda usuwa swój podkatalog po próbie, również przy wyjątku. Po przerwaniu procesu lub błędzie usuwania sprawdź prywatny katalog pod kątem pozostałości `.rehearsal-*`. [Testy integracyjne](../../java/openbullet-migration/src/test/java/org/openbullet/migration/MigrationRehearsalTest.java) korzystają z syntetycznej bazy.
 
+### Próba z motywami
+
+Gdy instalacja zawiera katalog `Themes`, użyj `runWithThemes`, aby objąć próbą plany A–E. Wstrzymaj też edycję arkuszy. Dla instalacji bez tego katalogu zachowaj wywołanie `run` z poprzedniego przykładu.
+
+```java
+var result = org.openbullet.migration.MigrationRehearsal.runWithThemes(
+        source.resolve("OpenBulletSettings.json"),
+        source.resolve("OpenBullet.db"),
+        trustedReference,
+        source.resolve("Themes"),
+        privateWorkDirectory);
+```
+
+Próba odczytuje wybór motywu po ponownym imporcie JSON, kopiuje arkusze do katalogu roboczego i sprawdza ich zawartość bajt po bajcie. Porównuje też listę nazw oraz JSON dla administratora. Wynik zawiera raport SQLite w `database()`, liczbę arkuszy w `themeCount()` i stan wyboru w `selection()`. Nazwy i treść arkuszy pozostają poza raportem.
+
+| Stan | Znaczenie |
+|---|---|
+| `PRESENT` | Nazwa jest zgodna co do znaku. Pusty plik również liczy się jako obecny. |
+| `MISSING` | Brak wskazanego pliku. Przy braku pola w JSON sprawdzana jest nazwa `Default`. |
+| `CASE_MISMATCH` | Różnica wielkości liter może zmienić wynik po przeniesieniu na inny system plików. Uzgodnij pisownię przed przełączeniem. |
+| `UNSET` | Nazwa jest pusta lub zawiera tylko białe znaki. |
+
+Wszystkie cztery stany pozwalają dokończyć próbę. Brak wskazanego katalogu, niedozwolona nazwa lub błąd kopiowania przerywa próbę. Po sukcesie lub wyjątku metoda usuwa również roboczy katalog arkuszy. Do trwałego przeniesienia plików służy [plan E](#e-motywy-css).
+
 ### Test z EF Core
 
 [Generator testowy](../../java/tools/EmptyCore) wykonuje pięć migracji z repozytorium niezależnie dla dwóch pustych plików SQLite. Używa EF Core 10.0.7 i minimalnego kontekstu bez usług aplikacji. [EmptyCoreTest](../../java/openbullet-migration/src/test/java/org/openbullet/migration/EmptyCoreTest.java) porównuje schematy, wykonuje próbę na kopiach, sprawdza 9 tabel i 5 wierszy historii EF, a następnie porównuje pliki wejściowe z oryginałami bajt po bajcie.
@@ -115,7 +139,7 @@ Osobny test wymaga odrzucenia starszego archiwum przy wskazaniu nowego wzorca. K
 
 ## E. Motywy CSS
 
-[ThemeStore](../../java/openbullet-settings/src/main/java/org/openbullet/settings/ThemeStore.java) przenosi lokalne arkusze obsługiwane przez [ThemeService](../../OpenBullet2.Web/Services/ThemeService.cs). Plan E wykonaj osobno, gdy instalacja ma katalog `Themes`. Próba łączna A–D i kopie JSON oraz SQLite nie obejmują plików CSS.
+[ThemeStore](../../java/openbullet-settings/src/main/java/org/openbullet/settings/ThemeStore.java) przenosi lokalne arkusze obsługiwane przez [ThemeService](../../OpenBullet2.Web/Services/ThemeService.cs). Przed przeniesieniem możesz wykonać [próbę z motywami](#próba-z-motywami). Kopie JSON i SQLite nie obejmują plików CSS.
 
 ```java
 var themes = new ThemeStore(source.resolve("Themes"));

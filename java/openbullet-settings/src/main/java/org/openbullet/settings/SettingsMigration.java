@@ -82,6 +82,11 @@ public final class SettingsMigration {
         }
     }
 
+    /** Local theme name after applying the Core defaults. */
+    public String theme() {
+        return appearance.theme();
+    }
+
     /** Only the four appearance fields of OBCustomizationSettingsDto. */
     public String customizationWebJson() {
         return appearance.webJson();
