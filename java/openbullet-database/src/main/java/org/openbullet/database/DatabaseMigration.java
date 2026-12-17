@@ -2,7 +2,6 @@ package org.openbullet.database;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.HashSet;
 import java.util.List;
@@ -77,12 +76,8 @@ public final class DatabaseMigration {
     }
 
     void applyTo(Path snapshot) throws SQLException {
-        String url = "jdbc:sqlite:" + snapshot.toUri().toASCIIString() + "?mode=rw";
-        try (var db = DriverManager.getConnection(url); var sql = db.createStatement()) {
-            sql.execute("PRAGMA trusted_schema=OFF");
-            sql.execute("PRAGMA foreign_keys=ON");
-            db.setAutoCommit(false);
-            try {
+        new SqliteDatabase(snapshot).transaction(db -> {
+            try (var sql = db.createStatement()) {
                 var current = DatabaseSchema.read(sql);
                 int start = 0;
                 while (start < steps.size() && !steps.get(start).before().equals(current)) start++;
@@ -93,15 +88,8 @@ public final class DatabaseMigration {
                     sql.execute("PRAGMA user_version=" + step.after().userVersion());
                     step.after().requireMatch(DatabaseSchema.read(sql));
                 }
-                db.commit();
-            } catch (SQLException | RuntimeException error) {
-                try {
-                    db.rollback();
-                } catch (SQLException rollbackError) {
-                    error.addSuppressed(rollbackError);
-                }
-                throw error;
             }
-        }
+            return null;
+        });
     }
 }

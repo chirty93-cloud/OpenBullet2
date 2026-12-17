@@ -11,7 +11,6 @@ import java.nio.file.Path;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.HexFormat;
 import java.util.List;
@@ -88,11 +87,12 @@ public final class DatabaseBackup {
 
     private static void snapshot(Path database, Path temp) throws IOException, SQLException {
         // The SQLite backup API includes committed WAL pages and preserves implicit row IDs.
-        try (var source = DriverManager.getConnection(url(database) + "?mode=ro")) {
+        new SqliteDatabase(database).read(source -> {
             int status = source.unwrap(SQLiteConnection.class).getDatabase()
                     .backup("main", temp.toString(), null);
             if (status != 0) throw new SQLException("SQLite backup returned status " + status);
-        }
+            return null;
+        });
         force(temp);
         checkDatabase(temp);
     }
@@ -105,11 +105,11 @@ public final class DatabaseBackup {
     }
 
     private static DatabaseSchema readSchema(Path reference) throws SQLException {
-        try (var db = DriverManager.getConnection(url(reference) + "?mode=ro&immutable=1");
-             var sql = db.createStatement()) {
-            sql.execute("PRAGMA trusted_schema=OFF");
-            return DatabaseSchema.read(sql);
-        }
+        return new SqliteDatabase(reference).readImmutable(db -> {
+            try (var sql = db.createStatement()) {
+                return DatabaseSchema.read(sql);
+            }
+        });
     }
 
     /** The digest must come from a trusted source separate from the backup. */
@@ -254,30 +254,27 @@ public final class DatabaseBackup {
         }
     }
 
-    private static String url(Path path) {
-        return "jdbc:sqlite:" + path.toAbsolutePath().toUri().toASCIIString();
-    }
-
     private static void checkDatabase(Path path) throws IOException, SQLException {
         requireStandalone(path);
-        try (var db = DriverManager.getConnection(url(path) + "?mode=ro&immutable=1");
-             var sql = db.createStatement()) {
-            sql.execute("PRAGMA trusted_schema=OFF");
-            try (var rows = sql.executeQuery("PRAGMA integrity_check")) {
-                if (!rows.next() || !"ok".equals(rows.getString(1)) || rows.next()) {
-                    throw new SQLException("SQLite integrity check failed");
+        new SqliteDatabase(path).readImmutable(db -> {
+            try (var sql = db.createStatement()) {
+                try (var rows = sql.executeQuery("PRAGMA integrity_check")) {
+                    if (!rows.next() || !"ok".equals(rows.getString(1)) || rows.next()) {
+                        throw new SQLException("SQLite integrity check failed");
+                    }
+                }
+                try (var rows = sql.executeQuery("PRAGMA foreign_key_check")) {
+                    if (rows.next()) throw new SQLException("SQLite foreign key violation");
+                }
+                try (var rows = sql.executeQuery("""
+                        SELECT 1 FROM sqlite_schema
+                        WHERE type='table' AND name NOT GLOB 'sqlite_*' LIMIT 1
+                        """)) {
+                    if (!rows.next()) throw new SQLException("No application tables found");
                 }
             }
-            try (var rows = sql.executeQuery("PRAGMA foreign_key_check")) {
-                if (rows.next()) throw new SQLException("SQLite foreign key violation");
-            }
-            try (var rows = sql.executeQuery("""
-                    SELECT 1 FROM sqlite_schema
-                    WHERE type='table' AND name NOT GLOB 'sqlite_*' LIMIT 1
-                    """)) {
-                if (!rows.next()) throw new SQLException("No application tables found");
-            }
-        }
+            return null;
+        });
     }
 
     private static String sha256(Path path) throws IOException {

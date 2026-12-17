@@ -85,6 +85,33 @@ Metody operują na ścieżkach systemu hosta bez odczytu plików, tworzenia kata
 
 `GuestEntity` dziedziczy po `Entity`, zawiera dane wrażliwe i kolekcję `ProxyGroupEntity`. Przegląd ochrony danych powinien określić minimalny zestaw pól dopuszczonych do widoku administracyjnego i wykluczyć automatyczną serializację relacji.
 
+### Połączenia i transakcje JDBC
+
+[SqliteDatabase](../../java/openbullet-database/src/main/java/org/openbullet/database/SqliteDatabase.java) otwiera osobne połączenie na czas operacji i zamyka je także po błędzie. Konstruktor przyjmuje ścieżkę istniejącego pliku i opcjonalny czas oczekiwania na blokadę w milisekundach. Domyślna wartość wynosi 3000 ms. Zero wyłącza oczekiwanie. Limit dotyczy blokady SQLite, a nie całkowitego czasu wykonywania zapytania. Połączenie włącza klucze obce i ustawia `trusted_schema=OFF`.
+
+- `read` otwiera bazę w trybie `ro`. Odczyt źródła kopii uwzględnia zatwierdzone strony WAL. Kolejne zapytania w tym trybie mogą widzieć różne wersje danych.
+- `transaction` używa trybu `rw`, wyłącza automatyczne zatwierdzanie i wywołuje `commit` po pomyślnym zakończeniu funkcji. Brak pliku powoduje błąd otwarcia w obu trybach.
+- Wewnętrzny `readImmutable` służy wyłącznie do sprawdzania samodzielnych, zamkniętych plików. [DatabaseBackup](../../java/openbullet-database/src/main/java/org/openbullet/database/DatabaseBackup.java) sprawdza obecność plików towarzyszących. [DatabaseMigration](../../java/openbullet-database/src/main/java/org/openbullet/database/DatabaseMigration.java) stosuje wszystkie kroki w jednej transakcji na kopii roboczej.
+
+Przykład zakłada istniejącą tabelę testową `notes` z kolumnami `id` i `title`.
+
+```java
+var database = new SqliteDatabase(path);
+int changed = database.transaction(db -> {
+    try (var sql = db.prepareStatement("UPDATE notes SET title = ? WHERE id = ?")) {
+        SqliteValues.bindText(sql, 1, title);
+        EntityIds.bind(sql, 2, id);
+        return sql.executeUpdate();
+    }
+});
+```
+
+Funkcja zamyka swoje instrukcje i wyniki. Zwraca dane niezależne od połączenia. Zarządzanie połączeniem, trybem automatycznego zatwierdzania i granicami transakcji należy do biblioteki. Aby wykonać kilka zmian atomowo, użyj tego samego przekazanego połączenia. Kolejne wywołanie `transaction` otworzy oddzielne połączenie.
+
+Po błędzie SQL, wyjątku aplikacji lub błędzie zatwierdzenia biblioteka próbuje wycofać transakcję. Pierwotny wyjątek trafia do wywołującego. Dodatkowe błędy JDBC podczas wycofywania lub zamykania połączenia można odczytać przez `getSuppressed()`. Awaria zamykania po udanym zatwierdzeniu nie cofa zapisu. Biblioteka nie ponawia funkcji automatycznie.
+
+`SqliteDatabase.classify(error)` rozpoznaje kody sterownika SQLite, w tym kody rozszerzone, i zwraca kategorie `BUSY`, `LOCKED`, `READ_ONLY`, `CONSTRAINT`, `CANNOT_OPEN`, `INVALID_DATABASE`, `IO` lub `FULL`. Wyjątki `SQLDataException` otrzymują kategorię `DATA`, pozostałe nierozpoznane błędy otrzymują `OTHER`. [Testy JDBC](../../java/openbullet-database/src/test/java/org/openbullet/database/SqliteDatabaseTest.java) obejmują blokadę zapisu, błąd odroczonego klucza obcego przy zatwierdzeniu i wcześniejsze wycofanie zmian przez sam silnik.
+
 ### Wartości skalarne SQLite
 
 [SqliteValues](../../java/openbullet-database/src/main/java/org/openbullet/database/SqliteValues.java) odczytuje kolumny i wiąże parametry JDBC od indeksu 1. Metody `readNullable…` i `bindNullable…` zachowują SQL NULL jako `null` w Javie. Warianty wymagane odrzucają brak wartości ze stanem SQL `22004`. Dla wymaganego `bool` argumentem jest prymitywny `boolean`.
