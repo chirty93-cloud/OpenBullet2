@@ -16,6 +16,7 @@ import java.sql.SQLException;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
@@ -86,6 +87,21 @@ public final class DatabaseBackup {
         checkDatabase(temp);
     }
 
+    /** Capture a trusted, standalone reference schema with no active database users. */
+    public static synchronized DatabaseSchema inspectSchema(Path reference) throws IOException, SQLException {
+        requireFile(reference);
+        checkDatabase(reference);
+        return readSchema(reference);
+    }
+
+    private static DatabaseSchema readSchema(Path reference) throws SQLException {
+        try (var db = DriverManager.getConnection(url(reference) + "?mode=ro&immutable=1");
+             var sql = db.createStatement()) {
+            sql.execute("PRAGMA trusted_schema=OFF");
+            return DatabaseSchema.read(sql);
+        }
+    }
+
     /** The digest must come from a trusted source separate from the backup. */
     public static synchronized void verify(Path backup, String expectedSha256) throws IOException, SQLException {
         requireFile(backup);
@@ -100,12 +116,24 @@ public final class DatabaseBackup {
      */
     public static synchronized Optional<Path> restore(Path backup, String expectedSha256, Path database)
             throws IOException, SQLException {
+        return restoreChecked(backup, expectedSha256, database, null);
+    }
+
+    /** Require the staged database to match the trusted schema before creating any rollback copy. */
+    public static synchronized Optional<Path> restore(Path backup, String expectedSha256, Path database,
+            DatabaseSchema expected) throws IOException, SQLException {
+        return restoreChecked(backup, expectedSha256, database, Objects.requireNonNull(expected));
+    }
+
+    private static Optional<Path> restoreChecked(Path backup, String expectedSha256, Path database,
+            DatabaseSchema expected) throws IOException, SQLException {
         boolean replacing = checkDestination(backup, database);
         Path temp = temporaryFile(database);
         try {
             copy(backup, temp);
             force(temp);
             verify(temp, expectedSha256);
+            if (expected != null) expected.requireMatch(readSchema(temp));
             return install(temp, database, replacing, ".db", DatabaseBackup::copy);
         } finally {
             Files.deleteIfExists(temp);
@@ -115,6 +143,17 @@ public final class DatabaseBackup {
     /** Offline restore. The previous database is encrypted with the same password before replacement. */
     public static synchronized Optional<Path> restoreEncrypted(Path backup, char[] password, Path database)
             throws IOException, SQLException {
+        return restoreEncryptedChecked(backup, password, database, null);
+    }
+
+    /** Require the staged database to match the trusted schema before creating any rollback copy. */
+    public static synchronized Optional<Path> restoreEncrypted(Path backup, char[] password, Path database,
+            DatabaseSchema expected) throws IOException, SQLException {
+        return restoreEncryptedChecked(backup, password, database, Objects.requireNonNull(expected));
+    }
+
+    private static Optional<Path> restoreEncryptedChecked(Path backup, char[] password, Path database,
+            DatabaseSchema expected) throws IOException, SQLException {
         boolean replacing = checkDestination(backup, database);
         Path temp = temporaryFile(database);
         try {
@@ -123,6 +162,7 @@ public final class DatabaseBackup {
             }
             force(temp);
             checkDatabase(temp);
+            if (expected != null) expected.requireMatch(readSchema(temp));
             return install(temp, database, replacing, ".db.enc",
                     (source, target) -> DatabaseCipher.encrypt(source, target, password));
         } finally {

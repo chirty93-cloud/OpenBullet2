@@ -26,9 +26,10 @@
 | Szyfrowana kopia całego dokumentu | 8 |
 | Kopie i odtwarzanie SQLite | 14 |
 | Szyfrowane kopie SQLite | 7 |
-| **Razem** | **315** |
+| Zgodność schematu SQLite i historii migracji | 11 |
+| **Razem** | **326** |
 
-Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 314 wykonywanych testów i jeden pomijany.
+Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 325 wykonywanych testów i jeden pomijany.
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
@@ -318,6 +319,26 @@ Przekaż silne hasło jako `char[]` z zaufanego źródła i wyczyść tablicę p
 
 [DatabaseBackup](../../java/openbullet-database/src/main/java/org/openbullet/database/DatabaseBackup.java) obsługuje lokalne bazy SQLite. [ApplicationDbContextFactory](../../OpenBullet2.Core/ApplicationDbContextFactory.cs) wskazuje `UserData/OpenBullet.db`. W działającej instalacji należy użyć ścieżki z jej konfiguracji. Moduł jest biblioteką Javy. Nie uruchamia automatycznych kopii ani migracji schematu.
 
+#### Kontrola schematu przed odtworzeniem
+
+Dla znanej wersji aplikacji przygotuj wzorzec z zamkniętej, sprawdzonej bazy referencyjnej tej wersji. Przechowuj go oddzielnie od kopii. Użycie samej przywracanej kopii jako wzorca uniemożliwi wykrycie pomyłki. [DatabaseSchema](../../java/openbullet-database/src/main/java/org/openbullet/database/DatabaseSchema.java) zawiera cztery elementy.
+
+| Element | Co jest porównywane |
+|---|---|
+| `applicationId` | Wartość SQLite `PRAGMA application_id`. Może być zerowa. |
+| `userVersion` | Wartość `PRAGMA user_version` ustawiana przez aplikację. |
+| `migrations` | Posortowana lista identyfikatorów `MigrationId` z tabeli `__EFMigrationsHistory`, o ile istnieje. Zmiana samego `ProductVersion` nie zmienia listy. |
+| `ddlSha256` | SHA-256 definicji tabel, indeksów, widoków i wyzwalaczy w `sqlite_schema`. Pomijane są obiekty wewnętrzne `sqlite_*`, numery stron i dane użytkownika. |
+
+```java
+DatabaseSchema expected = DatabaseBackup.inspectSchema(reference);
+Optional<Path> previous = DatabaseBackup.restoreEncrypted(archive, password, database, expected);
+```
+
+Dla zwykłej kopii użyj `DatabaseBackup.restore(snapshot, digest, database, expected)`. W obu wariantach niezgodność powoduje `SQLException` przed utworzeniem pliku powrotnego i przed podmianą bazy. Metody trzyargumentowe zachowują dotychczasowe działanie bez wzorca. Kontrola jest opcjonalna i nie aktualizuje schematu.
+
+Porównanie wymaga identycznego tekstu SQL zapisanego przez SQLite. Różnice w zapisie równoważnych definicji mogą zatrzymać odtwarzanie. Zgodność schematu nie identyfikuje konkretnej instalacji ani daty kopii. Sprawdź również sumę pliku z zaufanego rejestru. [Testy](../../java/openbullet-database/src/test/java/org/openbullet/database/DatabaseSchemaTest.java) obejmują m.in. niezależny skrót z Pythona, zmianę historii migracji i stabilność wzorca po `ANALYZE` i `VACUUM`.
+
 #### Szyfrowane kopie SQLite
 
 Do nowych kopii używaj `saveEncrypted`. Samo rozszerzenie `.enc` nie włącza szyfrowania. W przykładzie `password` jest niepustą tablicą `char[]` z silnym hasłem pobranym z zaufanego źródła. Przechowuj hasło oddzielnie od kopii. Biblioteka nie zapisuje go i nie oferuje odzyskiwania hasła.
@@ -377,7 +398,7 @@ Metody zgłaszają `IOException` lub `SQLException`. Korzystają z plików tymcz
 | Etap | Zakres i zależności | Co sprawdzić przed przejściem dalej |
 |---|---|---|
 | 1. Biblioteka | Sklasyfikować pozostałe publiczne typy `RuriLib.*` i ich testy jako przenoszone, zastępowane przez JDK lub wycofywane. Rozszerzać [mapę metod i testów](API.md) o kolejne typy. | Każdy zachowany typ ma konsumenta i test. Dla świadomych odstępstw wskazać powód oraz konsekwencje dla użytkownika. |
-| 2. Dane i konsola | [Core](../../OpenBullet2.Core/OpenBullet2.Core.csproj) używa EF Core i SQLite. Oddzielić model od dostępu do danych. Kopie SQLite korzystają już z JDBC. Pozostaje wersjonowanie schematu i migracja modeli danych. [Console](../../OpenBullet2.Console/OpenBullet2.Console.csproj) zależy bezpośrednio od RuriLib, więc lokalne operacje, np. prezentacja rozmiarów, można przetestować przed ukończeniem bazy. | Na syntetycznej kopii SQLite porównać klucze, liczby rekordów, wartości puste, Unicode i daty. Sprawdzić ponowny import i odtworzenie kopii. Dla konsoli porównać tekst, strumień błędów i kody wyjścia. |
+| 2. Dane i konsola | [Core](../../OpenBullet2.Core/OpenBullet2.Core.csproj) używa EF Core i SQLite. Oddzielić model od dostępu do danych. Kopie SQLite korzystają już z JDBC. Można wymagać zgodności schematu przy odtworzeniu. Pozostaje wykonywanie migracji schematu i przeniesienie modeli danych. [Console](../../OpenBullet2.Console/OpenBullet2.Console.csproj) zależy bezpośrednio od RuriLib, więc lokalne operacje, np. prezentacja rozmiarów, można przetestować przed ukończeniem bazy. | Na syntetycznej kopii SQLite porównać klucze, liczby rekordów, wartości puste, Unicode i daty. Sprawdzić ponowny import i odtworzenie kopii. Dla konsoli porównać tekst, strumień błędów i kody wyjścia. |
 | 3. Serwer | [Web](../../OpenBullet2.Web/OpenBullet2.Web.csproj) zależy od Core. Zdefiniować kontrakty OpenAPI dla zachowanych funkcji, np. ustawień użytkownika. Osobno zinwentaryzować zdarzenia SignalR. Zwykły WebSocket nie gwarantuje zgodności z klientem SignalR. | Testy kontraktowe obejmują statusy HTTP, nazwy pól JSON, brak uprawnień, niezależność danych użytkowników i zgodność komunikatów z klientem. |
 | 4. Przeglądarka | [Angular 17](../../openbullet2-web-client/package.json) zachować w pierwszym wydaniu. Jeśli cały interfejs ma powstawać w Javie, po ustabilizowaniu API zastąpić widoki stronami renderowanymi na serwerze, zaczynając od ustawień. | Porównać te same scenariusze użytkownika w obu wersjach. Sprawdzić dostępność z klawiatury, lokalizację i różnicę między milisekundami klienta a czasem serwera. |
 | 5. Pulpit | [Native](../../OpenBullet2.Native/OpenBullet2.Native.csproj) to WPF na Windows. Zaprojektować widoki JavaFX współdzielące model z Core. Zacząć od jednego ekranu ustawień. | Na Windows sprawdzić zapis i odczyt ustawień, skalowanie, nawigację klawiaturą i uruchomienie pakietu na czystym systemie. |
