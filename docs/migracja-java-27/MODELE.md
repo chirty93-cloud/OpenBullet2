@@ -33,7 +33,10 @@ Pliki robocze są jawne. Metoda usuwa swój podkatalog po próbie, również prz
 
 ### Test z EF Core
 
-[Generator testowy](../../java/tools/EmptyCore) wykonuje pięć migracji z repozytorium niezależnie dla dwóch pustych plików SQLite. Używa EF Core 10.0.7 i minimalnego kontekstu bez usług aplikacji. [EmptyCoreTest](../../java/openbullet-migration/src/test/java/org/openbullet/migration/EmptyCoreTest.java) porównuje schematy, wykonuje próbę na kopiach, sprawdza 9 tabel i 5 wierszy historii EF, a następnie porównuje pliki wejściowe z oryginałami bajt po bajcie. Test obejmuje strukturę świeżej instalacji. Zgodność danych użytkowników i baz aktualizowanych z wcześniejszych wydań wymaga osobnej weryfikacji.
+[Generator testowy](../../java/tools/EmptyCore) wykonuje pięć migracji z repozytorium niezależnie dla dwóch pustych plików SQLite. Używa EF Core 10.0.7 i minimalnego kontekstu bez usług aplikacji. [EmptyCoreTest](../../java/openbullet-migration/src/test/java/org/openbullet/migration/EmptyCoreTest.java) porównuje schematy, wykonuje próbę na kopiach, sprawdza 9 tabel i 5 wierszy historii EF, a następnie porównuje pliki wejściowe z oryginałami bajt po bajcie.
+Dla każdego z czterech wcześniejszych stanów schematu generator zatrzymuje się po odpowiednio 1, 2, 3 lub 4 migracjach. Zamyka połączenie, zachowuje bazę pośrednią i kończy aktualizację na jej kopii. Test sprawdza kolejno, czy Java odrzuca bazę pośrednią, usuwa pliki robocze i akceptuje kopię po aktualizacji przez EF. Schemat końcowy musi odpowiadać świeżej instalacji.
+
+Wszystkie etapy wykonuje EF Core 10.0.7. Próba nie odtwarza zachowania starszych wersji silnika ani danych użytkowników. Java nie uzupełnia brakujących migracji.
 
 CI wykonuje ten test w każdej konfiguracji. Lokalnie potrzebne są SDK .NET 10 i JDK 27. W Bash z katalogu głównego repozytorium uruchom poniższe polecenia. Generator odmawia nadpisania istniejących plików.
 
@@ -42,7 +45,7 @@ CI wykonuje ten test w każdej konfiguracji. Lokalnie potrzebne są SDK .NET 10 
   set -e
   export EMPTY_CORE_FIXTURES
   EMPTY_CORE_FIXTURES=$(mktemp -d)
-  trap 'rm -f "$EMPTY_CORE_FIXTURES"/{source,reference}.db && rmdir "$EMPTY_CORE_FIXTURES"' EXIT
+  trap 'rm -f "$EMPTY_CORE_FIXTURES"/{source,reference,stage-{1..4},resumed-{1..4}}.db && rmdir "$EMPTY_CORE_FIXTURES"' EXIT
   dotnet run --project java/tools/EmptyCore -- "$EMPTY_CORE_FIXTURES"
   cd java
   ./mvnw -B clean verify

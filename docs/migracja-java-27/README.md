@@ -36,9 +36,10 @@
 | Zgodność przenoszonej bazy Core | 2 |
 | Próba łączna ustawień i SQLite | 7 |
 | Próba na pustych bazach utworzonych przez EF Core | 1 |
-| **Razem** | **369** |
+| Wznowienie aktualizacji EF Core z czterech wersji pośrednich | 4 |
+| **Razem** | **373** |
 
-W CI Linux wykonuje 369 testów, a Windows 368 i pomija test dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [próbę na bazach EF Core](MODELE.md#test-z-ef-core).
+W CI Linux wykonuje 373 testy, a Windows 372 i pomija test dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
