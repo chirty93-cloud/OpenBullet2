@@ -48,3 +48,20 @@ jobs:
           ${{ runner.os == 'Windows' && './mvnw.cmd' || './mvnw' }}
           -B -ntp clean verify
           "-DargLine=-Duser.language=${{ matrix.locale.language }} -Duser.country=${{ matrix.locale.country }} -Duser.timezone=${{ matrix.locale.timezone }}"
+      - name: Identify failing Java tests
+        if: failure()
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          import xml.etree.ElementTree as ET
+
+          for report in Path("java").glob("*/target/surefire-reports/TEST-*.xml"):
+              for case in ET.parse(report).iter("testcase"):
+                  for issue in case:
+                      if issue.tag in {"failure", "error"}:
+                          name = case.get("name", "").split("(")[0].split("[")[0]
+                          label = f"{case.get('classname')}.{name} {issue.get('type')}"
+                          print("::error::" + re.sub(r"[^a-zA-Z0-9._$ ]", "", label)[:200])
+          PY

@@ -64,9 +64,11 @@ class VerifySessionTest {
 
     @Test void verifiesWithMigrationClassesOnly() throws Exception {
         var classes = Path.of(VerifySession.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-        var java = ProcessHandle.current().info().command().orElseThrow();
-        var process = new ProcessBuilder(java, "-cp", classes.toString(), VerifySession.class.getName(),
-                dir.toString(), id.toString(), keyFile.toString()).redirectErrorStream(true).start();
+        String executable = System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java";
+        var launcher = Path.of(System.getProperty("java.home"), "bin", executable);
+        // Keep the Unicode directory in the native working path instead of the launcher's argument encoding.
+        var process = new ProcessBuilder(launcher.toString(), "-cp", classes.toString(), VerifySession.class.getName(),
+                ".", id.toString(), "../trusted.der").directory(dir.toFile()).redirectErrorStream(true).start();
         String output = new String(process.getInputStream().readAllBytes());
         assertEquals(0, process.waitFor(), output);
         assertTrue(output.contains(id.toString()), output);
