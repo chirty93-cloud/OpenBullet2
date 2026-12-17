@@ -15,7 +15,8 @@ Każdy typ należy do jednej grupy. Liczymy obsługę danych przez kod Javy. Sam
 | Opcje katalogu danych | 1 | `UserDataSettingsOptions` |
 | Lokalny kanał aktualizacji | 1 | `UpdateChannel` |
 | Model bazowy i identyfikatory JDBC | 1 | `Entity` |
-| Wymagają osobnego przeglądu ochrony danych | 2 | `SecuritySettings`, `GuestEntity` |
+| Częściowe mapowanie administracyjne tabeli Guests | 1 | `GuestEntity` |
+| Wymaga osobnego przeglądu ochrony danych | 1 | `SecuritySettings` |
 | Zachowanie w lokalnym JSON bez interpretacji | 3 | `CustomSnippet`, `RemoteSettings`, `RemoteConfigsEndpoint` |
 | Poza zakresem migracji administracyjnej | 40 | Data (7), Hits (8), Jobs (6), Proxies wraz z Sources (11), Sharing (1), `ProxyCheckTarget` i sześć pozostałych encji |
 
@@ -66,7 +67,7 @@ Metody operują na ścieżkach systemu hosta bez odczytu plików, tworzenia kata
 
 ### 3. Granica warstwy danych
 
-[Entity](../../OpenBullet2.Core/Entities/Entity.cs) definiuje całkowite `Id`. [ApplicationDbContext](../../OpenBullet2.Core/ApplicationDbContext.cs) udostępnia siedem zbiorów encji. [Repozytoria](../../OpenBullet2.Core/Repositories) zależą od modelu encji, a implementacje bazodanowe od EF Core. [openbullet-database](../../java/openbullet-database) obsługuje kopie SQLite i weryfikację schematu. Java obsługuje model bazowy, jego klucz i wspólną warstwę repozytoriów. Mapowania konkretnych encji aplikacji pozostają poza tym etapem.
+[Entity](../../OpenBullet2.Core/Entities/Entity.cs) definiuje całkowite `Id`. [ApplicationDbContext](../../OpenBullet2.Core/ApplicationDbContext.cs) udostępnia siedem zbiorów encji. [Repozytoria](../../OpenBullet2.Core/Repositories) zależą od modelu encji, a implementacje bazodanowe od EF Core. [openbullet-database](../../java/openbullet-database) obsługuje kopie SQLite i weryfikację schematu. Java obsługuje model bazowy, jego klucz i wspólną warstwę repozytoriów. Pierwsze konkretne repozytorium obsługuje tabelę `Guests`.
 
 [Entity w Javie](../../java/openbullet-database/src/main/java/org/openbullet/database/Entity.java) zachowuje mutowalny `int` i domyślne `0` z C#. `getId()` i `setId(int)` obsługują cały zakres od −2147483648 do 2147483647. Dwa różne obiekty o tym samym kluczu zachowują odrębną tożsamość. Nadanie klucza po utworzeniu obiektu nie zmienia jego pozycji w kolekcji opartej na haszowaniu.
 
@@ -82,8 +83,6 @@ Metody operują na ścieżkach systemu hosta bez odczytu plików, tworzenia kata
 | `bind` i `bindNullable` | Wiążą parametr przez `setInt`. Druga metoda obsługuje również `null` przez `setNull` z typem INTEGER. |
 
 [Testy modelu](../../java/openbullet-database/src/test/java/org/openbullet/database/EntityTest.java) korzystają z SQLite w pamięci. [Test zgodności EF](../../java/openbullet-migration/src/test/java/org/openbullet/migration/EmptyCoreTest.java) sprawdza metadane kluczy na pustej bazie referencyjnej i pomija tabele techniczne EF.
-
-`GuestEntity` dziedziczy po `Entity`, zawiera dane wrażliwe i kolekcję `ProxyGroupEntity`. Przegląd ochrony danych powinien określić minimalny zestaw pól dopuszczonych do widoku administracyjnego i wykluczyć automatyczną serializację relacji.
 
 ### Repozytoria JDBC
 
@@ -101,6 +100,23 @@ Metody operują na ścieżkach systemu hosta bez odczytu plików, tworzenia kata
 Klasa pochodna podaje w konstruktorze nazwę tabeli i uporządkowaną listę kolumn poza `Id`. Nazwy pochodzą ze stałego mapowania aplikacji. `readFields` tworzy nowy obiekt, a `bindFields` wiąże parametry w tej samej kolejności od indeksu 1. Repozytorium obsługuje klucz osobno. [Testy z tabelą notes](../../java/openbullet-database/src/test/java/org/openbullet/database/DbRepositoryTest.java) zawierają kompletne przykładowe mapowanie.
 
 Zapisy tej samej instancji są serializowane. Jedna niepusta partia korzysta z jednej transakcji i jednej instrukcji parametryzowanej. Osobne wywołania mają niezależne transakcje. Podczas operacji nie modyfikuj przekazanych obiektów z innych wątków. Przerwanie wątku jest sprawdzane przed operacją, między wierszami i przed zakończeniem partii zapisu. Wykryte przerwanie powoduje `CancellationException` i wycofanie rozpoczętej partii. Trwające wywołanie sterownika może zakończyć się przed wykryciem przerwania.
+
+### Repozytorium gości
+
+[GuestEntity](../../java/openbullet-database/src/main/java/org/openbullet/database/GuestEntity.java) dziedziczy po `Entity`. [IGuestRepository](../../java/openbullet-database/src/main/java/org/openbullet/database/IGuestRepository.java) specjalizuje `IRepository<GuestEntity>`, a [DbGuestRepository](../../java/openbullet-database/src/main/java/org/openbullet/database/DbGuestRepository.java) korzysta ze wspólnych operacji na pojedynczych encjach i partiach. Podobnie jak [interfejs Core](../../OpenBullet2.Core/Repositories/IGuestRepository.cs), kontrakt nie dodaje własnych metod wyszukiwania.
+
+| Kolumna Guests | Kontrakt Javy |
+|---|---|
+| `Id` | Klucz Int32 dziedziczony z `Entity`. |
+| `Username` | Tekst opcjonalny. Pusty ciąg pozostaje odrębny od NULL. |
+| `AccessExpiration` | Wymagany `LocalDateTime` z precyzją 100 ns. Domyślna wartość odpowiada `DateTime.MinValue`. |
+| `PasswordHash`, `AllowedAddresses` | Opcjonalne pola tekstowe dostępne wewnątrz pakietu, tylko do odczytu z bazy. Przy dodawaniu w schemacie Core otrzymują NULL. Aktualizacja zachowuje ich bieżące wartości w SQLite. |
+
+`DbRepository` może przyjąć osobną listę kolumn tylko do odczytu. W wyniku zapytania występują one po polach zapisywalnych, przed identyfikatorem. Instrukcje INSERT i UPDATE pomijają je również przy edycji obiektu utworzonego poza repozytorium. Usunięcie rekordu usuwa cały wiersz i podlega ograniczeniom relacji w bazie.
+
+Do widoku administracyjnego przekazuj wyłącznie `GuestEntity.Summary`. Metoda `summary()` tworzy niezależny widok z identyfikatorem, nazwą użytkownika i terminem wygaśnięcia. Pełna encja zawiera dane poufne. Nie zapisuj jej w logach ani nie udostępniaj przez API. Repozytorium nie wykonuje uwierzytelniania i nie ładuje kolekcji `ProxyGroups`.
+
+[Testy JDBC](../../java/openbullet-database/src/test/java/org/openbullet/database/DbGuestRepositoryTest.java) obejmują wartości domyślne, zachowanie poufnych kolumn, pusty tekst, NULL, precyzję czasu i wycofanie partii. [Test zgodności EF](../../java/openbullet-migration/src/test/java/org/openbullet/migration/EmptyCoreTest.java) dodaje, odczytuje, aktualizuje i usuwa syntetyczny rekord na osobnej kopii pustej bazy po migracjach Core.
 
 ### Połączenia i transakcje JDBC
 

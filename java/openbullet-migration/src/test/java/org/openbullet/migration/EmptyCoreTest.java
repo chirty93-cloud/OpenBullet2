@@ -7,11 +7,15 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.openbullet.database.DatabaseBackup;
 import org.openbullet.database.DatabaseMigration;
+import org.openbullet.database.DbGuestRepository;
+import org.openbullet.database.GuestEntity;
+import org.openbullet.database.SqliteDatabase;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -19,6 +23,23 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfEnvironmentVariable(named = "EMPTY_CORE_FIXTURES", matches = ".+")
 class EmptyCoreTest {
     private final Path fixtures = Path.of(System.getenv("EMPTY_CORE_FIXTURES"));
+
+    @Test void guestRepositoryMatchesMigratedCoreTable(@TempDir Path root) throws Exception {
+        var copy = Files.copy(fixtures.resolve("reference.db"), root.resolve("guests.db"));
+        var guests = new DbGuestRepository(new SqliteDatabase(copy));
+        assertTrue(guests.getAll().isEmpty());
+        var guest = new GuestEntity();
+        guest.setUsername("Test Łódź");
+        guest.setAccessExpiration(LocalDateTime.of(2024, 2, 29, 0, 0, 0, 100));
+        guests.add(guest);
+        assertTrue(guest.getId() > 0);
+        assertEquals(guest.summary(), guests.get(guest.getId()).orElseThrow().summary());
+        guest.setUsername(null);
+        guests.update(guest);
+        assertNull(guests.get(guest.getId()).orElseThrow().getUsername());
+        guests.delete(guest);
+        assertTrue(guests.getAll().isEmpty());
+    }
 
     @Test void coreEntityKeysAreRequiredSqliteIntegers() throws SQLException {
         var url = "jdbc:sqlite:" + fixtures.resolve("reference.db").toUri().toASCIIString() + "?mode=ro&immutable=1";

@@ -20,10 +20,16 @@ public abstract class DbRepository<T extends Entity> implements IRepository<T> {
     private final String update;
     private final String delete;
     private final int keyIndex;
+    private final int resultKeyIndex;
 
     protected DbRepository(SqliteDatabase database, String table, String... columns) {
+        this(database, table, List.of(columns), List.of());
+    }
+
+    /** Read-only columns follow writable fields in results and never enter INSERT or UPDATE. */
+    protected DbRepository(SqliteDatabase database, String table, List<String> columns, List<String> readOnly) {
         this.database = Objects.requireNonNull(database);
-        if (columns.length == 0) throw new IllegalArgumentException("Expected mapped columns");
+        if (columns.isEmpty()) throw new IllegalArgumentException("Expected mapped columns");
         var names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         names.add("Id");
         var fields = new ArrayList<String>();
@@ -34,7 +40,13 @@ public abstract class DbRepository<T extends Entity> implements IRepository<T> {
         String target = identifier(table);
         String projection = String.join(", ", fields) + ", [Id]";
         keyIndex = fields.size() + 1;
-        select = "SELECT " + projection + " FROM " + target;
+        var selected = new ArrayList<>(fields);
+        for (String column : readOnly) {
+            if (!names.add(column)) throw new IllegalArgumentException("Duplicate or reserved column");
+            selected.add(identifier(column));
+        }
+        resultKeyIndex = selected.size() + 1;
+        select = "SELECT " + String.join(", ", selected) + ", [Id] FROM " + target;
         insert = "INSERT INTO " + target + " (" + projection + ") VALUES ("
                 + String.join(", ", Collections.nCopies(keyIndex, "?")) + ") RETURNING [Id]";
         update = "UPDATE " + target + " SET " + String.join("=?, ", fields) + "=? WHERE [Id]=?";
@@ -49,12 +61,12 @@ public abstract class DbRepository<T extends Entity> implements IRepository<T> {
     /** Return a fresh instance. Fields start at index 1 in constructor order. The base assigns Id. */
     protected abstract T readFields(ResultSet row) throws SQLException;
 
-    /** Bind all non-key parameters in constructor order starting at index 1. */
+    /** Bind all writable parameters in constructor order starting at index 1. */
     protected abstract void bindFields(PreparedStatement sql, T entity) throws SQLException;
 
     private T read(ResultSet row) throws SQLException {
         T entity = readFields(row);
-        entity.setId(EntityIds.read(row, keyIndex));
+        entity.setId(EntityIds.read(row, resultKeyIndex));
         return entity;
     }
 
