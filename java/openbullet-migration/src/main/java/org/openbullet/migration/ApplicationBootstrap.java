@@ -5,6 +5,10 @@ import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import com.google.gson.stream.MalformedJsonException;
 import org.openbullet.database.DatabaseSchema;
+import org.openbullet.migration.ApplicationDiagnostics.Code;
+import org.openbullet.migration.ApplicationDiagnostics.Event;
+import org.openbullet.migration.ApplicationDiagnostics.Level;
+import org.openbullet.migration.ApplicationDiagnostics.Stage;
 import org.openbullet.settings.UserDataDirectoryProvider;
 import org.openbullet.settings.UserDataSettingsOptions;
 
@@ -20,6 +24,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Consumer;
 
 /** Startup for the local read-only application service. No global working-directory changes. */
 public final class ApplicationBootstrap {
@@ -31,17 +36,47 @@ public final class ApplicationBootstrap {
     private static final String FOLDER = "Settings:UserDataFolder";
     private static final String CONNECTION = "ConnectionStrings:DefaultConnection";
 
+    private static final String LOGGING = "Logging:LogLevel:Default";
+    private static final String SERILOG = "Serilog:MinimumLevel:Default";
+
     private ApplicationBootstrap() {}
 
     public static Started start(Host host, Path base, DatabaseSchema expected) throws IOException, SQLException {
         return start(host, base, expected, System.getenv());
     }
 
-    /** Explicit environment for embedded hosts and tests. Only the two supported keys are retained. */
+    /** Explicit environment for embedded hosts and tests. Only supported keys are retained. */
     public static Started start(Host host, Path base, DatabaseSchema expected, Map<String, String> environment)
             throws IOException, SQLException {
-        Objects.requireNonNull(host);
-        Objects.requireNonNull(expected);
+        return start(host, base, expected, environment, ApplicationDiagnostics::log);
+    }
+
+    public static Started start(Host host, Path base, DatabaseSchema expected, Map<String, String> environment,
+                                Consumer<Event> sink) throws IOException, SQLException {
+        var diagnostics = new ApplicationDiagnostics(host, Level.INFORMATION, sink);
+        ApplicationService service;
+        try {
+            var values = configuration(host, base, environment);
+            String level = values.getOrDefault(LOGGING, values.get(SERILOG));
+            diagnostics = new ApplicationDiagnostics(host, Level.parse(level), sink);
+            var directories = directories(base, values.get(FOLDER));
+            var database = switch (host) {
+                case NATIVE -> directories.nativeDatabase();
+                case WEB -> directories.webDatabase(values.get(CONNECTION));
+            };
+            service = new ApplicationService(directories, database, expected, diagnostics);
+            diagnostics.emit(Stage.CONFIGURATION, Level.DEBUG, Code.CONFIGURED);
+        } catch (IOException | RuntimeException failure) {
+            diagnostics.failed(Stage.CONFIGURATION, failure);
+            throw failure;
+        }
+        var initial = service.load();
+        if (initial.administration().integrity().valid()) diagnostics.emit(Stage.STARTUP, Level.INFORMATION, Code.READY);
+        return new Started(service, initial);
+    }
+
+    private static Map<String, String> configuration(Host host, Path base, Map<String, String> environment)
+            throws IOException {
         Path root = base.toAbsolutePath();
         var values = new TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER);
         try {
@@ -54,22 +89,22 @@ public final class ApplicationBootstrap {
             String key = name.replace("__", ":");
             if (supported(key)) put(overrides, key, Objects.requireNonNull(value));
         });
+        if (overrides.containsKey(SERILOG)) values.remove(LOGGING);
         values.putAll(overrides);
-        UserDataDirectoryProvider directories;
+        return values;
+    }
+
+    private static UserDataDirectoryProvider directories(Path base, String folder) {
         try {
-            directories = new UserDataDirectoryProvider(root, new UserDataSettingsOptions(values.get(FOLDER)));
+            return new UserDataDirectoryProvider(base, new UserDataSettingsOptions(folder));
         } catch (InvalidPathException invalid) {
             throw new IllegalArgumentException("Invalid Settings:UserDataFolder");
         }
-        var service = switch (host) {
-            case NATIVE -> ApplicationService.forNative(directories, expected);
-            case WEB -> ApplicationService.forWeb(directories, values.get(CONNECTION), expected);
-        };
-        return new Started(service, service.load());
     }
 
     private static boolean supported(String key) {
-        return FOLDER.equalsIgnoreCase(key) || CONNECTION.equalsIgnoreCase(key);
+        return FOLDER.equalsIgnoreCase(key) || CONNECTION.equalsIgnoreCase(key)
+                || LOGGING.equalsIgnoreCase(key) || SERILOG.equalsIgnoreCase(key);
     }
 
     private static void put(Map<String, String> values, String key, String value) {
@@ -97,7 +132,9 @@ public final class ApplicationBootstrap {
             String name = json.nextName();
             if (!names.add(name)) throw new IllegalArgumentException("Duplicate configuration key");
             String key = prefix + name;
-            if (key.equalsIgnoreCase("Settings") || key.equalsIgnoreCase("ConnectionStrings")) {
+            if (key.equalsIgnoreCase("Settings") || key.equalsIgnoreCase("ConnectionStrings")
+                    || key.equalsIgnoreCase("Logging") || key.equalsIgnoreCase("Logging:LogLevel")
+                    || key.equalsIgnoreCase("Serilog") || key.equalsIgnoreCase("Serilog:MinimumLevel")) {
                 readObject(json, key + ":", values);
             } else if (supported(key)) {
                 if (json.peek() == JsonToken.NULL) {

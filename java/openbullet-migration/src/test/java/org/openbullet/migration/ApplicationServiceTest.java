@@ -6,6 +6,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.openbullet.migration.ApplicationBootstrap.Host;
+import org.openbullet.migration.ApplicationDiagnostics.Code;
+import org.openbullet.migration.ApplicationDiagnostics.Event;
+import org.openbullet.migration.ApplicationDiagnostics.Level;
+import org.openbullet.migration.ApplicationDiagnostics.Stage;
+import org.openbullet.database.SqliteDatabase;
 import org.junit.jupiter.api.io.TempDir;
 import org.openbullet.database.DatabaseBackup;
 import org.openbullet.database.DatabaseSchema;
@@ -16,6 +21,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -196,5 +202,96 @@ class ApplicationServiceTest {
         Files.writeString(work.resolve("appsettings.json"), "{}");
         assertThrows(SQLException.class, () -> ApplicationBootstrap.start(Host.NATIVE, work, schema, Map.of()));
         assertFalse(Files.exists(work.resolve("UserData")));
+    }
+
+    private final List<Event> events = new ArrayList<>();
+
+    private ApplicationBootstrap.Started startWithLogs(String json, Map<String, String> overrides) throws Exception {
+        Files.writeString(work.resolve("appsettings.json"), json);
+        var env = new java.util.HashMap<>(overrides);
+        env.put("Settings__UserDataFolder", "Dane Łódź");
+        return ApplicationBootstrap.start(Host.NATIVE, work, schema, env, events::add);
+    }
+
+    @Test void debugEventsIdentifyStagesWithoutApplicationData() throws Exception {
+        Files.writeString(document, """
+                {"GeneralSettings":{"Culture":"private-locale"},"SecuritySettings":{"AdminApiKey":"private-key"}}
+                """);
+        var started = startWithLogs("""
+                {"Logging":{"LogLevel":{"Default":"Debug"}},"Serilog":{"MinimumLevel":{"Default":"Error"}}}
+                """, Map.of());
+        assertEquals(List.of(Code.CONFIGURED, Code.SETTINGS_LOADED, Code.CHECKS_PASSED, Code.READY),
+                events.stream().map(Event::code).toList());
+        assertEquals(List.of(Stage.CONFIGURATION, Stage.SETTINGS, Stage.DATABASE, Stage.STARTUP),
+                events.stream().map(Event::stage).toList());
+        assertFalse(events.toString().contains("private"));
+        assertFalse(events.toString().contains("desktop-user"));
+        assertFalse(events.toString().contains("Łódź"));
+        events.clear();
+        started.service().load();
+        assertEquals(List.of(Code.SETTINGS_LOADED, Code.CHECKS_PASSED), events.stream().map(Event::code).toList());
+    }
+
+    @Test void environmentTakesPriorityAndNoneDisablesEventsWithoutHidingFailure() throws Exception {
+        var started = startWithLogs("{\"Logging:LogLevel:Default\":\"Debug\"}",
+                Map.of("Serilog__MinimumLevel__Default", "None"));
+        Files.writeString(document, "{");
+        assertThrows(IllegalArgumentException.class, started.service()::load);
+        assertTrue(events.isEmpty());
+    }
+
+    @Test void warningForInvalidKeysDoesNotAnnounceReadiness() throws Exception {
+        execute(paths.nativeDatabase(), "INSERT INTO Guests VALUES(2147483648,NULL,'invalid')");
+        var result = startWithLogs("{\"Serilog\":{\"MinimumLevel\":{\"Default\":\"Warning\"}}}", Map.of());
+        assertFalse(result.initial().administration().integrity().valid());
+        assertEquals(List.of(new Event(Host.NATIVE, Stage.DATABASE, Level.WARNING,
+                Code.INTEGRITY_VIOLATIONS, null)), events);
+    }
+
+    @Test void reportsInvalidLogLevelWithoutEchoingInput() {
+        var error = assertThrows(IllegalArgumentException.class,
+                () -> startWithLogs("{}", Map.of("Logging__LogLevel__Default", "private-key")));
+        assertFalse(error.getMessage().contains("private-key"));
+        assertEquals(List.of(new Event(Host.NATIVE, Stage.CONFIGURATION, Level.ERROR, Code.INVALID_INPUT, null)), events);
+    }
+
+    @Test void configurationFailureDoesNotExposeConnectionString() {
+        var env = Map.of("ConnectionStrings__DefaultConnection", CONNECTION + "Password=private-key");
+        assertThrows(IllegalArgumentException.class,
+                () -> ApplicationBootstrap.start(Host.WEB, work, schema, env, events::add));
+        assertEquals(List.of(new Event(Host.WEB, Stage.CONFIGURATION, Level.ERROR, Code.INVALID_INPUT, null)), events);
+    }
+
+    @Test void reportsMissingNativeFileWithoutPath() {
+        assertThrows(java.nio.file.NoSuchFileException.class,
+                () -> ApplicationBootstrap.start(Host.NATIVE, work, schema, Map.of(), events::add));
+        assertEquals(List.of(new Event(Host.NATIVE, Stage.CONFIGURATION, Level.ERROR, Code.MISSING_FILE, null)), events);
+    }
+
+    @Test void logsSettingsFailureOnceAfterSuccessfulStartup() throws Exception {
+        var started = startWithLogs("{}", Map.of());
+        assertEquals(List.of(new Event(Host.NATIVE, Stage.STARTUP, Level.INFORMATION, Code.READY, null)), events);
+        events.clear();
+        Files.writeString(document, "{\"GeneralSettings\":{\"Culture\":false}}");
+        assertThrows(IllegalArgumentException.class, started.service()::load);
+        assertEquals(List.of(new Event(Host.NATIVE, Stage.SETTINGS, Level.ERROR, Code.INVALID_INPUT, null)), events);
+    }
+
+    @Test void databaseFailureRetainsDriverClassification() throws Exception {
+        Files.delete(paths.nativeDatabase());
+        var error = assertThrows(SQLException.class, () -> startWithLogs("{}", Map.of()));
+        assertEquals(SqliteDatabase.Failure.CANNOT_OPEN, SqliteDatabase.classify(error));
+        assertEquals(List.of(new Event(Host.NATIVE, Stage.DATABASE, Level.ERROR, Code.DATABASE_ERROR,
+                SqliteDatabase.Failure.CANNOT_OPEN)), events);
+    }
+
+    @Test void brokenLogSinkDoesNotChangeOutcome() throws Exception {
+        var env = Map.of("ConnectionStrings__DefaultConnection", CONNECTION);
+        var started = ApplicationBootstrap.start(Host.WEB, work, schema, env, event -> {
+            throw new IllegalStateException("sink unavailable");
+        });
+        assertTrue(started.initial().administration().integrity().valid());
+        Files.delete(web);
+        assertThrows(SQLException.class, started.service()::load);
     }
 }

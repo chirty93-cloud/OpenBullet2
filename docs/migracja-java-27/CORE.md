@@ -184,12 +184,36 @@ Dla Web wybierz `ApplicationBootstrap.Host.WEB`. Trzeci argument jest wzorcem sc
 |---|---|---|
 | `Settings.UserDataFolder` | `Settings__UserDataFolder` | Oba warianty. Brak, null, pusta wartość i same białe znaki oznaczają `UserData`. Ścieżki względne są liczone od `baseDir`. |
 | `ConnectionStrings.DefaultConnection` | `ConnectionStrings__DefaultConnection` | Web wymaga pojedynczego `Data Source=ścieżka;`. Native zawsze wyznacza bazę jako `OpenBullet.db` w katalogu danych. |
+| `Logging.LogLevel.Default` | `Logging__LogLevel__Default` | Minimalny poziom zdarzeń aplikacji. Domyślnie `Information`. |
+| `Serilog.MinimumLevel.Default` | `Serilog__MinimumLevel__Default` | Alternatywny klucz poziomu w konfiguracjach .NET. |
 
-Native wymaga pliku. Web może korzystać wyłącznie ze środowiska. Parser Gson czyta ścisły JSON w UTF-8. Obsługuje zagnieżdżone obiekty i płaskie klucze z dwukropkiem. Nazwy są porównywane bez rozróżniania wielkości liter. Zduplikowane ustawienia w jednym źródle i błędne typy powodują błąd. Komentarze i końcowe przecinki są niedozwolone. Pozostałe wartości, w tym konfiguracja serwera i logowania, nie sterują tą usługą.
+Native wymaga pliku. Web może korzystać wyłącznie ze środowiska. Parser Gson czyta ścisły JSON w UTF-8. Obsługuje zagnieżdżone obiekty i płaskie klucze z dwukropkiem. Nazwy są porównywane bez rozróżniania wielkości liter. Zduplikowane ustawienia w jednym źródle i błędne typy powodują błąd. Komentarze i końcowe przecinki są niedozwolone. Pozostałe wartości, w tym konfiguracja serwera i miejsc zapisu Serilog, nie sterują tą usługą.
 
 `start` wykonuje pierwszy odczyt przed zwróceniem obiektu `Started`. Brak bazy, niezgodny schemat lub uszkodzony JSON przerywa start. Naruszenia kluczy pozostawiają dostęp do raportu bez listy gości. Sprawdź `initial.administration().integrity().valid()`. Brak `OpenBulletSettings.json` oznacza domyślne ustawienia w pamięci. Usługa nie zakłada katalogów, nie uruchamia serwera ani nie zmienia katalogu roboczego JVM.
 
 `service().load()` odświeża dane lokalne i SQLite. Zmiana konfiguracji startowej wymaga ponownego `start`. [Testy](../../java/openbullet-migration/src/test/java/org/openbullet/migration/ApplicationServiceTest.java) obejmują oba pliki aplikacji z repozytorium, nadpisania, błędne dane i brak bazy.
+
+### Logowanie i diagnostyka
+
+[ApplicationDiagnostics](../../java/openbullet-migration/src/main/java/org/openbullet/migration/ApplicationDiagnostics.java) obsługuje uruchomienie lokalnej usługi i kolejne odczyty. Środowisko ma pierwszeństwo przed plikiem. W tym samym źródle wygrywa `Logging:LogLevel:Default`. Obsługiwane poziomy to `Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical` i `None`. Nazwy `Verbose` i `Fatal` odpowiadają `Trace` i `Critical`. Wielkość liter nie ma znaczenia. `None` wyłącza zdarzenia po wczytaniu poprawnego poziomu. Wcześniejsze awarie konfiguracji są raportowane przy domyślnym progu.
+
+Domyślnym odbiorcą jest `System.Logger` o nazwie `org.openbullet.migration`. Filtry loggera JVM mogą dodatkowo ograniczyć widoczność komunikatów, w szczególności `Debug`. Usługa nie zmienia ustawień całej JVM ani nie tworzy plików. Własny odbiorca `Consumer<ApplicationDiagnostics.Event>` może przekazać zdarzenia do systemu logowania hosta.
+
+```java
+var started = ApplicationBootstrap.start(ApplicationBootstrap.Host.NATIVE, baseDir, expected,
+        System.getenv(), event -> System.err.println(event));
+```
+
+| Etap | Zdarzenia |
+|---|---|
+| `CONFIGURATION` | `CONFIGURED` po walidacji konfiguracji i utworzeniu usług. |
+| `SETTINGS` | `SETTINGS_LOADED` po odczycie lokalnych ustawień. |
+| `DATABASE` | `CHECKS_PASSED` po kontroli kluczy lub ostrzeżenie `INTEGRITY_VIOLATIONS` bez danych gości. |
+| `STARTUP` | `READY` tylko po poprawnym pierwszym odczycie i pozytywnej kontroli integralności. |
+
+Udane etapy pośrednie mają poziom `Debug`, a gotowość `Information`. Kategorie błędów obejmują brak pliku, odmowę dostępu, błąd wejścia lub wyjścia, niewłaściwe dane i błąd bazy z klasyfikacją SQLite. Nieoczekiwany wyjątek wykonania otrzymuje poziom `Critical`. Wyjątki są ponownie zgłaszane bez zmiany typu. Zdarzenie zawiera wyłącznie wartości wyliczeniowe i opcjonalną kategorię SQLite. Oryginalny wyjątek może zawierać ścieżki lub inne poufne dane, więc nie publikuj jego treści. Wyjątek `RuntimeException` odbiorcy nie przerywa operacji.
+
+[Testy diagnostyki](../../java/openbullet-migration/src/test/java/org/openbullet/migration/ApplicationServiceTest.java) sprawdzają kolejność zdarzeń, nadpisania środowiskowe, brak danych prywatnych, błędy pierwszego i kolejnych odczytów oraz awarię odbiorcy.
 
 ### Warstwa aplikacyjna Native i Web
 
