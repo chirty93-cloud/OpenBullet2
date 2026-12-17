@@ -80,6 +80,25 @@ var report = selected.rehearse(trustedPublicKey, trustedReference, privateWorkDi
 - Próba sprawdza podpis i identyfikator, następnie kopiuje archiwa do prywatnego katalogu i porównuje sumy. Odszyfrowuje tylko sprawdzone kopie robocze. Zarezerwuj dodatkowo miejsce na cały zaszyfrowany zestaw. Po błędzie tworzenia sesji metoda próbuje usunąć nowy katalog. Po przerwaniu procesu odrzuć zestaw bez prawidłowego manifestu.
 - Weryfikacja wykrywa również zamianę całego zestawu na inną poprawnie podpisaną sesję, o ile identyfikator pochodzi z niezależnego rejestru. Wcześniejsze zestawy bez manifestu obsługuje osobna metoda poniżej.
 
+### Weryfikacja bez odszyfrowania
+
+Po przeniesieniu zestawu wywołaj `selected.verify(trustedPublicKey)` albo użyj [VerifySession](../../java/openbullet-migration/src/main/java/org/openbullet/migration/VerifySession.java). Po zbudowaniu projektu wystarczą Java 27 i plik JAR modułu migracji. Przykład uruchomienia z katalogu `java` w Bash zakłada, że zmienne zawierają katalog kopii, identyfikator z niezależnego rejestru oraz ścieżkę do zaufanego klucza publicznego.
+
+```bash
+java -cp openbullet-migration/target/openbullet-migration-0.1.0-SNAPSHOT.jar \
+  org.openbullet.migration.VerifySession "$BACKUP_DIR" "$EXPECTED_UUID" "$PUBLIC_KEY_DER"
+```
+
+Podaj UUID w formacie `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`. Klucz publiczny Ed25519 ma być zapisany w formacie X.509 SubjectPublicKeyInfo (44 bajty DER, jak w `publicKey.getEncoded()`). Narzędzie odrzuca dowiązania symboliczne do plików klucza, manifestu i archiwów.
+
+| Kod wyjścia | Wynik |
+|---|---|
+| 0 | Podpis, identyfikator sesji i sumy trzech szyfrogramów są zgodne. |
+| 1 | Weryfikacja zestawu nie powiodła się lub pliku zestawu nie można odczytać. |
+| 2 | Błędne argumenty lub nieczytelny albo niepoprawny plik klucza. |
+
+Weryfikator strumieniowo oblicza sumy SHA-256 bez zapisu plików roboczych. Nie wymaga haseł, klucza prywatnego, bazy wzorcowej ani bibliotek SQLite. Kontrola obejmuje tylko manifest i trzy wskazane archiwa. Nie potwierdza możliwości odszyfrowania ani poprawności danych po odtworzeniu. W tym celu wykonaj `selected.rehearse(...)`, które ponownie sprawdzi podpis i sumy podczas kopiowania.
+
 ### Próba z szyfrowanych kopii
 
 `MigrationRehearsal.runEncrypted` odtwarza dane w katalogu roboczym i wykonuje plany A–E. Przygotuj pełną kopię dokumentu ustawień (`OBS`), kopię SQLite (`OBD`), archiwum motywów (`OBT`) oraz oddzielną, zamkniętą bazę wzorcową. Nazwy plików w przykładzie są umowne. Każde hasło aplikacja przekazuje w osobnej tablicy `char[]`.

@@ -82,6 +82,21 @@ public record BackupSession(Path directory, UUID id) {
         }
     }
 
+    /** Check the signed identity and each ciphertext without passwords, decryption or temporary files. */
+    public void verify(PublicKey trustedKey) throws IOException, GeneralSecurityException {
+        checkArchives(authenticate(trustedKey), null);
+    }
+
+    private void checkArchives(ByteBuffer manifest, Path destination) throws IOException, GeneralSecurityException {
+        for (String file : FILES) {
+            var expected = new byte[32];
+            manifest.get(expected);
+            Path copy = destination == null ? null : destination.resolve(file);
+            var actual = digest(directory.resolve(file), copy);
+            if (!MessageDigest.isEqual(expected, actual)) throw new IOException("Session mismatch for " + file);
+        }
+    }
+
     /** Verify each ciphertext as it is copied. Only the verified private copies are decrypted. */
     public MigrationRehearsal.ThemeReport rehearse(PublicKey trustedKey, Path trustedReference, Path privateWorkDirectory,
                                                    char[] settingsPassword, char[] databasePassword, char[] themesPassword)
@@ -89,12 +104,7 @@ public record BackupSession(Path directory, UUID id) {
         var manifest = authenticate(trustedKey);
         try (var work = MigrationRehearsal.Workspace.create(privateWorkDirectory)) {
             var dir = work.directory();
-            for (String file : FILES) {
-                var expected = new byte[32];
-                manifest.get(expected);
-                var actual = digest(directory.resolve(file), dir.resolve(file));
-                if (!MessageDigest.isEqual(expected, actual)) throw new IOException("Session mismatch for " + file);
-            }
+            checkArchives(manifest, dir);
             var backups = new MigrationRehearsal.EncryptedBackups(
                     dir.resolve(FILES.get(0)), dir.resolve(FILES.get(1)), dir.resolve(FILES.get(2)));
             return MigrationRehearsal.runEncrypted(backups, trustedReference, dir,

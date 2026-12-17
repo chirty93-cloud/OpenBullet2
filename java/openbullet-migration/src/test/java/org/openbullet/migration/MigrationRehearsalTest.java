@@ -105,6 +105,7 @@ class MigrationRehearsalTest {
             var previous = Files.writeString(source.resolve("OpenBulletSettings.json.enc"), "keep");
             var session = create(destination);
             var moved = Files.move(destination, root.resolve("moved"));
+            new BackupSession(moved, session.id()).verify(keys.getPublic());
             var report = check(new BackupSession(moved, session.id()));
             assertEquals(rehearse(), report.database());
             assertEquals(1, report.themeCount());
