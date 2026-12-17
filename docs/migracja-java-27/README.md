@@ -35,9 +35,10 @@
 | Przeniesienie preferencji i kontrakty Web | 24 |
 | Zgodność przenoszonej bazy Core | 2 |
 | Próba łączna ustawień i SQLite | 7 |
-| **Razem** | **368** |
+| Próba na pustych bazach utworzonych przez EF Core | 1 |
+| **Razem** | **369** |
 
-Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 367 wykonywanych testów i jeden pomijany.
+W CI Linux wykonuje 369 testów, a Windows 368 i pomija test dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [próbę na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 

@@ -31,6 +31,24 @@ Próba porównuje dwa kolejne zapisy JSON bajt po bajcie i oba widoki Web przed 
 
 Pliki robocze są jawne. Metoda usuwa swój podkatalog po próbie, również przy wyjątku. Po przerwaniu procesu lub błędzie usuwania sprawdź prywatny katalog pod kątem pozostałości `.rehearsal-*`. [Testy integracyjne](../../java/openbullet-migration/src/test/java/org/openbullet/migration/MigrationRehearsalTest.java) korzystają z syntetycznej bazy.
 
+### Test z EF Core
+
+[Generator testowy](../../java/tools/EmptyCore) wykonuje pięć migracji z repozytorium niezależnie dla dwóch pustych plików SQLite. Używa EF Core 10.0.7 i minimalnego kontekstu bez usług aplikacji. [EmptyCoreTest](../../java/openbullet-migration/src/test/java/org/openbullet/migration/EmptyCoreTest.java) porównuje schematy, wykonuje próbę na kopiach, sprawdza 9 tabel i 5 wierszy historii EF, a następnie porównuje pliki wejściowe z oryginałami bajt po bajcie. Test obejmuje strukturę świeżej instalacji. Zgodność danych użytkowników i baz aktualizowanych z wcześniejszych wydań wymaga osobnej weryfikacji.
+
+CI wykonuje ten test w każdej konfiguracji. Lokalnie potrzebne są SDK .NET 10 i JDK 27. W Bash z katalogu głównego repozytorium uruchom poniższe polecenia. Generator odmawia nadpisania istniejących plików.
+
+```bash
+(
+  set -e
+  export EMPTY_CORE_FIXTURES
+  EMPTY_CORE_FIXTURES=$(mktemp -d)
+  trap 'rm -f "$EMPTY_CORE_FIXTURES"/{source,reference}.db && rmdir "$EMPTY_CORE_FIXTURES"' EXIT
+  dotnet run --project java/tools/EmptyCore -- "$EMPTY_CORE_FIXTURES"
+  cd java
+  ./mvnw -B clean verify
+)
+```
+
 ## A–C. Dokument i widoki interfejsu
 
 [SettingsMigration](../../java/openbullet-settings/src/main/java/org/openbullet/settings/SettingsMigration.java) wymaga przynajmniej jednej rozpoznanej sekcji. Weryfikuje składnię, powtórzone klucze, wielkość liter i typy obsługiwanych pól. Brakujące właściwości wyglądu otrzymują 24 wartości domyślne modelu C#. W sekcji ogólnej uzupełniane są tylko trzy poniższe właściwości.

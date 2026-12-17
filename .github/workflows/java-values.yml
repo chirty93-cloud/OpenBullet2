@@ -4,11 +4,13 @@ on:
   push:
     paths:
       - 'java/**'
+      - 'OpenBullet2.Core/Migrations/**'
       - 'docs/migracja-java-27/kontrakty.json'
       - '.github/workflows/java-values.yml'
   pull_request:
     paths:
       - 'java/**'
+      - 'OpenBullet2.Core/Migrations/**'
       - 'docs/migracja-java-27/kontrakty.json'
       - '.github/workflows/java-values.yml'
 
@@ -33,7 +35,14 @@ jobs:
           java-version: '27'
           cache: maven
           cache-dependency-path: 'java/**/pom.xml'
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Create empty SQLite fixtures with EF Core
+        run: dotnet run --project java/tools/EmptyCore -- "${{ runner.temp }}/empty-core"
       - name: Verify Java modules
+        env:
+          EMPTY_CORE_FIXTURES: ${{ runner.temp }}/empty-core
         working-directory: java
         run: >-
           ${{ runner.os == 'Windows' && './mvnw.cmd' || './mvnw' }}
