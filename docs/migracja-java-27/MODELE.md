@@ -36,7 +36,20 @@ Pliki robocze są jawne. Metoda usuwa swój podkatalog po próbie, również prz
 [Generator testowy](../../java/tools/EmptyCore) wykonuje pięć migracji z repozytorium niezależnie dla dwóch pustych plików SQLite. Używa EF Core 10.0.7 i minimalnego kontekstu bez usług aplikacji. [EmptyCoreTest](../../java/openbullet-migration/src/test/java/org/openbullet/migration/EmptyCoreTest.java) porównuje schematy, wykonuje próbę na kopiach, sprawdza 9 tabel i 5 wierszy historii EF, a następnie porównuje pliki wejściowe z oryginałami bajt po bajcie.
 Dla każdego z czterech wcześniejszych stanów schematu generator zatrzymuje się po odpowiednio 1, 2, 3 lub 4 migracjach. Zamyka połączenie, zachowuje bazę pośrednią i kończy aktualizację na jej kopii. Test sprawdza kolejno, czy Java odrzuca bazę pośrednią, usuwa pliki robocze i akceptuje kopię po aktualizacji przez EF. Schemat końcowy musi odpowiadać świeżej instalacji.
 
-Wszystkie etapy wykonuje EF Core 10.0.7. Próba nie odtwarza zachowania starszych wersji silnika ani danych użytkowników. Java nie uzupełnia brakujących migracji.
+W CI wszystkie etapy wykonuje EF Core 10.0.7. Java nie uzupełnia brakujących migracji.
+
+**Próba z historycznymi wersjami EF Core.** W osobnym teście na Linuksie cztery procesy .NET 10 otwierały kolejno tę samą pustą bazę. Każdy projekt zawierał migracje z repozytorium do wskazanego etapu włącznie i wywoływał `Database.Migrate()`. Wersje pakietu `Microsoft.EntityFrameworkCore.Sqlite` dobrano według adnotacji `ProductVersion` w plikach projektanta.
+
+| Etap | Wersja EF Core | Liczba wpisów historii po etapie |
+|---|---|---:|
+| Pierwsza migracja | 5.0.8 | 1 |
+| Druga migracja | 6.0.6 | 2 |
+| Trzecia migracja | 8.0.6 | 3 |
+| Dwie ostatnie migracje | 10.0.7 | 5 |
+
+Końcowe definicje SQL były zgodne ze świeżą bazą, a kontrola integralności SQLite zakończyła się powodzeniem. Wszystkie procesy korzystały z `SQLitePCLRaw.bundle_e_sqlite3` 2.1.14. Dla EF Core 6 i 8 użyto odpowiednio `Microsoft.Extensions.Caching.Memory` 6.0.2 i 8.0.1. Próba nie obejmuje historycznych wersji natywnego SQLite, starszych środowisk .NET ani danych użytkowników.
+
+**Test regresji w CI.** Generator odtwarza pięć zaobserwowanych wartości `ProductVersion` tylko w tymczasowej kopii `history.db`. Test `preservesHistoricalEfVersions` sprawdza każdą parę identyfikatora i wersji przed przeniesieniem i po nim. Wersja biblioteki może się różnić między wpisami. Warunki zgodności schematu i kolejności identyfikatorów pozostają takie same. CI nie wymaga instalacji starych pakietów EF Core.
 
 CI wykonuje ten test w każdej konfiguracji. Lokalnie potrzebne są SDK .NET 10 i JDK 27. W Bash z katalogu głównego repozytorium uruchom poniższe polecenia. Generator odmawia nadpisania istniejących plików.
 
@@ -45,7 +58,7 @@ CI wykonuje ten test w każdej konfiguracji. Lokalnie potrzebne są SDK .NET 10 
   set -e
   export EMPTY_CORE_FIXTURES
   EMPTY_CORE_FIXTURES=$(mktemp -d)
-  trap 'rm -f "$EMPTY_CORE_FIXTURES"/{source,reference,stage-{1..4},resumed-{1..4}}.db && rmdir "$EMPTY_CORE_FIXTURES"' EXIT
+  trap 'rm -f "$EMPTY_CORE_FIXTURES"/{source,reference,history,stage-{1..4},resumed-{1..4}}.db && rmdir "$EMPTY_CORE_FIXTURES"' EXIT
   dotnet run --project java/tools/EmptyCore -- "$EMPTY_CORE_FIXTURES"
   cd java
   ./mvnw -B clean verify

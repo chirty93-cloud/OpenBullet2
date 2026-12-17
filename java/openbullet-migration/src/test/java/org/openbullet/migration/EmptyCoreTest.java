@@ -6,9 +6,11 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.openbullet.database.DatabaseBackup;
+import org.openbullet.database.DatabaseMigration;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.List;
 
@@ -20,6 +22,33 @@ class EmptyCoreTest {
 
     @Test void rehearsesTwoIndependentEfCoreDatabases(@TempDir Path root) throws Exception {
         checkCurrent(root, fixtures.resolve("source.db"));
+    }
+
+    @Test void preservesHistoricalEfVersions(@TempDir Path root) throws Exception {
+        var historical = fixtures.resolve("history.db");
+        checkCurrent(root, historical);
+        var schema = DatabaseBackup.inspectSchema(root.resolve("baseline.db"));
+        var output = root.resolve("transferred.db");
+        var digest = DatabaseMigration.forCurrentCore(schema).migrate(root.resolve("input.db"), output);
+        DatabaseBackup.verify(output, digest);
+        assertEquals(schema, DatabaseBackup.inspectSchema(output));
+
+        var expected = List.of("5.0.8", "6.0.6", "8.0.6", "10.0.7", "10.0.7");
+        for (var file : List.of(historical, output)) {
+            var url = "jdbc:sqlite:" + file.toUri().toASCIIString() + "?mode=ro&immutable=1";
+            try (var db = DriverManager.getConnection(url);
+                 var sql = db.createStatement();
+                 var rows = sql.executeQuery("""
+                         SELECT MigrationId, ProductVersion FROM __EFMigrationsHistory ORDER BY MigrationId
+                         """)) {
+                for (int i = 0; i < expected.size(); i++) {
+                    assertTrue(rows.next());
+                    assertEquals(schema.migrations().get(i), rows.getString(1));
+                    assertEquals(expected.get(i), rows.getString(2));
+                }
+                assertFalse(rows.next());
+            }
+        }
     }
 
     @ParameterizedTest

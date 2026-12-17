@@ -26,6 +26,21 @@ using (var reference = OpenDatabase("reference.db"))
 using (var source = OpenDatabase("source.db"))
     source.Database.Migrate();
 
+// Replay only the observed version metadata on a disposable copy for CI.
+File.Copy(Path.Combine(directory.FullName, "source.db"), Path.Combine(directory.FullName, "history.db"));
+using (var history = OpenDatabase("history.db", create: false))
+{
+    string[] versions = ["5.0.8", "6.0.6", "8.0.6", "10.0.7", "10.0.7"];
+    if (migrations.Length != versions.Length)
+        throw new InvalidOperationException("Review the historical fixture for the new migration list");
+    for (int i = 0; i < versions.Length; i++)
+    {
+        var changed = history.Database.ExecuteSqlInterpolated(
+            $"UPDATE __EFMigrationsHistory SET ProductVersion = {versions[i]} WHERE MigrationId = {migrations[i]}");
+        if (changed != 1) throw new InvalidOperationException("Missing migration history row");
+    }
+}
+
 // Preserve each intermediate state, then resume on a separate copy with a new connection.
 for (int i = 0; i < migrations.Length - 1; i++)
 {
