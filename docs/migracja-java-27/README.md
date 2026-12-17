@@ -31,6 +31,7 @@
 | Zapis, kopia i przywracanie wyglądu | 9 |
 | Szyfrowana kopia całego dokumentu | 8 |
 | Połączenia JDBC, transakcje i błędy SQLite | 10 |
+| Odzyskiwanie danych po przerwaniu procesu i uszkodzeniu pliku | 5 |
 | Model Entity i konwersja identyfikatorów JDBC | 12 |
 | DateTime, wartości logiczne, tekst i NULL w SQLite | 17 |
 | Zgodność kluczy z bazą EF Core | 1 |
@@ -59,9 +60,9 @@
 | Próba odtworzenia trzech szyfrowanych kopii | 6 |
 | Podpisany zestaw trzech szyfrowanych kopii | 6 |
 | Weryfikacja podpisanego zestawu bez odszyfrowania | 8 |
-| **Razem** | **562** |
+| **Razem** | **567** |
 
-Pełny zestaw na Linuksie obejmuje 562 testy. Na Windows oczekujemy 560 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+Pełny zestaw na Linuksie obejmuje 567 testów. Na Windows oczekujemy 565 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
@@ -452,6 +453,25 @@ Przywrócenie wymaga osobnego wywołania. Aby cofnąć tylko cztery preferencje 
 Przekaż silne hasło jako `char[]` z zaufanego źródła i wyczyść tablicę po użyciu. Przechowuj hasło oddzielnie. Moduł nie zapisuje go i nie oferuje odzyskiwania hasła. Metody mogą zgłosić `IOException`, `GeneralSecurityException` lub `IllegalArgumentException`. Błąd uwierzytelnienia może oznaczać błędne hasło albo naruszenie integralności kopii.
 
 **Format wersji 1.** Nagłówek zawiera trzy bajty ASCII `OBS`, bajt wersji `01`, 16 losowych bajtów soli i 12 losowych bajtów nonce. PBKDF2-HMAC-SHA256 z 600 000 iteracji wyprowadza klucz 256-bitowy. AES-GCM uwierzytelnia cały nagłówek jako AAD. Po nagłówku następują szyfrogram i 16-bajtowy znacznik. To format modułu Java. [Testy](../../java/openbullet-settings/src/test/java/org/openbullet/settings/SettingsBackupTest.java) obejmują stałą próbkę wygenerowaną niezależnie w .NET 10. W osobnej próbie sprawdzono też odczyt kopii z Javy przez program testowy .NET 10.
+
+### Testy odzyskiwania SQLite po awarii
+
+[DatabaseRecoveryTest](../../java/openbullet-database/src/test/java/org/openbullet/database/DatabaseRecoveryTest.java) tworzy prywatną bazę tymczasową z 200 rekordami, indeksem i kluczem obcym. [CrashWriter](../../java/openbullet-database/src/test/java/org/openbullet/database/CrashWriter.java) działa w osobnej JVM w katalogu testu. Zatrzymuje własny proces przez `Runtime.halt`, bez zamykania zasobów przez Javę. Proces nadrzędny sprawdza kod zakończenia i stan plików dziennika. Próby dotyczą awarii procesu. Nie symulują utraty zasilania ani awarii sprzętu.
+
+| Scenariusz | Warunek zaliczenia |
+|---|---|
+| Przerwanie zapisu przed zatwierdzeniem w trybie DELETE | Zmieniły się strony w głównym pliku. Po odtworzeniu z dziennika pozostaje 200 pierwotnych rekordów. |
+| Przerwanie zapisu przed zatwierdzeniem w trybie WAL | Plik WAL zawiera dane, ale po otwarciu widocznych jest tylko 200 pierwotnych rekordów. |
+| Zakończenie procesu po zatwierdzeniu w WAL | Główny plik pozostał identyczny. SQLite odczytuje z WAL wszystkie 201 zmienionych lub dodanych rekordów. |
+| Ucięcie połowy pliku albo uszkodzenie strony indeksu | W obu próbach odtworzenie z uszkodzonej kopii o zgodnej sumie SHA-256 zostaje odrzucone. Poprawna kopia przywraca dane i schemat, a uszkodzony plik pozostaje zachowany oddzielnie. |
+
+Po przerwaniu transakcji test sprawdza odmowę podmiany pliku z aktywnym dziennikiem. Otwiera bazę do odczytu i zapisu, aby SQLite mogło przeprowadzić odzyskiwanie. Nie usuwa ręcznie plików dziennika. Każda próba sprawdza `integrity_check`, `foreign_key_check`, identyfikatory, wersje i zawartość binarną rekordów, a następnie trwałość kolejnego zapisu po ponownym otwarciu.
+
+Uruchomienie samych testów awarii z katalogu `java` wymaga JDK 27 i możliwości uruchomienia procesu potomnego.
+
+```sh
+./mvnw -B -pl openbullet-database -Dtest=DatabaseRecoveryTest test
+```
 
 ### Kopie zapasowe i odtwarzanie SQLite
 
