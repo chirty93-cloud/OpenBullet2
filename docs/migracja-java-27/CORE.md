@@ -83,7 +83,25 @@ Metody operują na ścieżkach systemu hosta bez odczytu plików, tworzenia kata
 
 [Testy modelu](../../java/openbullet-database/src/test/java/org/openbullet/database/EntityTest.java) korzystają z SQLite w pamięci. [Test zgodności EF](../../java/openbullet-migration/src/test/java/org/openbullet/migration/EmptyCoreTest.java) sprawdza metadane kluczy na pustej bazie referencyjnej i pomija tabele techniczne EF.
 
-Dla pozostałych pól encji trzeba ustalić zasady obsługi wartości pustych i czasu. `GuestEntity` dziedziczy po `Entity`, zawiera dane wrażliwe i kolekcję `ProxyGroupEntity`. Przegląd ochrony danych powinien określić minimalny zestaw pól dopuszczonych do widoku administracyjnego i wykluczyć automatyczną serializację relacji.
+`GuestEntity` dziedziczy po `Entity`, zawiera dane wrażliwe i kolekcję `ProxyGroupEntity`. Przegląd ochrony danych powinien określić minimalny zestaw pól dopuszczonych do widoku administracyjnego i wykluczyć automatyczną serializację relacji.
+
+### Wartości skalarne SQLite
+
+[SqliteValues](../../java/openbullet-database/src/main/java/org/openbullet/database/SqliteValues.java) odczytuje kolumny i wiąże parametry JDBC od indeksu 1. Metody `readNullable…` i `bindNullable…` zachowują SQL NULL jako `null` w Javie. Warianty wymagane odrzucają brak wartości ze stanem SQL `22004`. Dla wymaganego `bool` argumentem jest prymitywny `boolean`.
+
+| C# | SQLite | Java | Metody dla wartości wymaganych |
+|---|---|---|---|
+| `DateTime` lub `DateTime?` | TEXT | `LocalDateTime` | `readDateTime`, `bindDateTime` |
+| `bool` lub `bool?` | INTEGER 0 albo 1 | `boolean` lub `Boolean` | `readBoolean`, `bindBoolean` |
+| `string` lub `string?` | TEXT | `String` | `readText`, `bindText` |
+
+Cztery właściwości `DateTime` w modelu EF mają typ TEXT. Sterownik Microsoft.Data.Sqlite zapisuje datę i godzinę w formacie `yyyy-MM-dd HH:mm:ss` z opcjonalnym ułamkiem sekundy po kropce. Java przyjmuje od jednej do siedmiu cyfr ułamka i pomija końcowe zera przy zapisie. Zakres lat wynosi 0001–9999. Zapis spoza zakresu lub z dokładnością większą niż 100 ns kończy się błędem `22008`. Niepoprawny tekst daty, w tym przesunięcie strefy, daje `22007`.
+
+SQLite nie zachowuje `DateTime.Kind`. Odczyt w .NET zwraca `Unspecified`. Java zachowuje godzinę zegarową bez konwersji strefy. Kontrakt nie obejmuje `DateTimeOffset` ani automatycznego przeliczania na UTC.
+
+Dla wartości logicznych obowiązuje ścisły zapis używany przez sterownik .NET. Inne liczby całkowite dają `22003`. Niezgodna klasa wartości SQLite, np. tekst `"1"` zamiast liczby, daje `22005`. Pusty tekst i `false` pozostają odrębne od NULL. Walidacja dotyczy wartości zwracanej przez SQLite po zastosowaniu reguł typu kolumny.
+
+[Testy JDBC](../../java/openbullet-database/src/test/java/org/openbullet/database/SqliteValuesTest.java) porównują zapis i odczyt z przykładami Microsoft.Data.Sqlite 10.0.7. W osobnej próbie na pięciu syntetycznych wierszach .NET 10 odczytał po ponownym zapisie przez Javę 27 identyczne liczby jednostek czasu (ticks), wartości logiczne, teksty i NULL. JVM używała strefy `Europe/Warsaw`.
 
 ## Spis deklaracji
 
