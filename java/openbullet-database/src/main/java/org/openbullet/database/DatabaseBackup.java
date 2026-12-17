@@ -30,12 +30,22 @@ public final class DatabaseBackup {
 
     /** Publishes a new standalone SQLite file and returns its SHA-256 in hexadecimal. */
     public static synchronized String save(Path database, Path backup) throws IOException, SQLException {
+        return publishSnapshot(database, backup, null);
+    }
+
+    static synchronized String publishSnapshot(Path database, Path backup, DatabaseMigration plan)
+            throws IOException, SQLException {
         requireFile(database);
         if (!Files.notExists(backup, NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(backup.toString());
         requireStandalone(backup);
         Path temp = temporaryFile(backup);
         try {
             snapshot(database, temp);
+            if (plan != null) {
+                plan.applyTo(temp);
+                force(temp);
+                checkDatabase(temp);
+            }
             String digest = sha256(temp);
             // Publish without a window in which another process's file could be overwritten.
             Files.createLink(backup, temp);

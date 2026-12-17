@@ -27,9 +27,10 @@
 | Kopie i odtwarzanie SQLite | 14 |
 | Szyfrowane kopie SQLite | 7 |
 | Zgodność schematu SQLite i historii migracji | 11 |
-| **Razem** | **326** |
+| Migracje schematu na kopii SQLite | 9 |
+| **Razem** | **335** |
 
-Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 325 wykonywanych testów i jeden pomijany.
+Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 334 wykonywanych testów i jeden pomijany.
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
@@ -339,6 +340,28 @@ Dla zwykłej kopii użyj `DatabaseBackup.restore(snapshot, digest, database, exp
 
 Porównanie wymaga identycznego tekstu SQL zapisanego przez SQLite. Różnice w zapisie równoważnych definicji mogą zatrzymać odtwarzanie. Zgodność schematu nie identyfikuje konkretnej instalacji ani daty kopii. Sprawdź również sumę pliku z zaufanego rejestru. [Testy](../../java/openbullet-database/src/test/java/org/openbullet/database/DatabaseSchemaTest.java) obejmują m.in. niezależny skrót z Pythona, zmianę historii migracji i stabilność wzorca po `ANALYZE` i `VACUUM`.
 
+#### Migracja schematu na osobnej kopii
+
+[DatabaseMigration](../../java/openbullet-database/src/main/java/org/openbullet/database/DatabaseMigration.java) wykonuje plan dostarczony przez aplikację. Każdy krok zawiera wzorce schematu przed zmianą i po niej oraz listę pojedynczych poleceń SQL. Przygotuj wzorce z zaufanych baz referencyjnych danej wersji. Przykład dotyczy syntetycznej tabeli preferencji z testów. Ustawienia wyglądu aplikacji nadal są przechowywane w JSON.
+
+```java
+var before = DatabaseBackup.inspectSchema(referenceV1);
+var after = DatabaseBackup.inspectSchema(referenceV2);
+var step = new DatabaseMigration.Step(before, after, List.of(
+        "ALTER TABLE preferences ADD COLUMN wrap INTEGER NOT NULL DEFAULT 0",
+        "UPDATE preferences SET wrap=1 WHERE theme='Łąka'"));
+var plan = new DatabaseMigration(List.of(step));
+String digest = plan.migrate(source, destination);
+DatabaseBackup.verify(destination, digest);
+```
+
+- **Zakres.** Używaj tylko sprawdzonego SQL z wydania aplikacji. Każdy wpis ma zawierać jedno polecenie dotyczące głównej bazy. Sterowanie transakcją, podłączanie innych plików i wykonywanie kodu od użytkownika są poza zakresem. Biblioteka nie interpretuje migracji C# i nie generuje wpisów EF Core. Jeżeli wzorzec wymaga nowego wpisu historii, jego dodanie należy do kroku SQL.
+- **Plan.** Schematy muszą tworzyć ciąg bez powtórzeń. Identyfikator aplikacji pozostaje stały, `user_version` nie może maleć, a lista migracji EF Core zachowuje dotychczasowe wpisy jako prefiks. Każda zmiana samych danych wymaga odróżnialnej wersji schematu. Biblioteka nadaje `user_version` z docelowego wzorca po wykonaniu poleceń kroku.
+- **Wykonanie.** Biblioteka rozpoznaje etap po schemacie kopii SQLite i wykonuje pozostałe kroki w jednej transakcji z włączonymi kluczami obcymi. Po każdym kroku porównuje schemat ze wzorcem. Nieznany schemat lub błąd polecenia przerywa migrację. Dla ostatniej wersji powstaje sprawdzona kopia bez ponownego wykonania poleceń.
+- **Odbiór.** Plik docelowy musi mieć nową nazwę. Po zatwierdzeniu transakcji moduł sprawdza integralność i klucze obce, publikuje plik i zwraca jego SHA-256. Wynik i plik roboczy są jawne. Użyj chronionego katalogu. Zatrzymaj zapisy przed ostatecznym przeniesieniem danych. Zmiany po pobraniu obrazu źródła nie przechodzą do kopii. Przed przełączeniem niezależnie porównaj dane, ponieważ zgodność schematu nie potwierdza poprawności ich przekształcenia.
+
+[Testy](../../java/openbullet-database/src/test/java/org/openbullet/database/DatabaseMigrationTest.java) obejmują wznowienie od wersji pośredniej, ponowienie, nieznany schemat, brak wpisu EF Core i awarię drugiego kroku. W osobnej próbie z Pythonem i SQLite 3.53.1 porównano 10 000 wierszy z Unicode, NULL i BLOB. Podczas tworzenia kopii w WAL trwała niezatwierdzona transakcja usuwająca dane. Wynik odpowiadał ostatniemu zatwierdzonemu stanowi po zastosowaniu planowanej zmiany.
+
 #### Szyfrowane kopie SQLite
 
 Do nowych kopii używaj `saveEncrypted`. Samo rozszerzenie `.enc` nie włącza szyfrowania. W przykładzie `password` jest niepustą tablicą `char[]` z silnym hasłem pobranym z zaufanego źródła. Przechowuj hasło oddzielnie od kopii. Biblioteka nie zapisuje go i nie oferuje odzyskiwania hasła.
@@ -398,7 +421,7 @@ Metody zgłaszają `IOException` lub `SQLException`. Korzystają z plików tymcz
 | Etap | Zakres i zależności | Co sprawdzić przed przejściem dalej |
 |---|---|---|
 | 1. Biblioteka | Sklasyfikować pozostałe publiczne typy `RuriLib.*` i ich testy jako przenoszone, zastępowane przez JDK lub wycofywane. Rozszerzać [mapę metod i testów](API.md) o kolejne typy. | Każdy zachowany typ ma konsumenta i test. Dla świadomych odstępstw wskazać powód oraz konsekwencje dla użytkownika. |
-| 2. Dane i konsola | [Core](../../OpenBullet2.Core/OpenBullet2.Core.csproj) używa EF Core i SQLite. Oddzielić model od dostępu do danych. Kopie SQLite korzystają już z JDBC. Można wymagać zgodności schematu przy odtworzeniu. Pozostaje wykonywanie migracji schematu i przeniesienie modeli danych. [Console](../../OpenBullet2.Console/OpenBullet2.Console.csproj) zależy bezpośrednio od RuriLib, więc lokalne operacje, np. prezentacja rozmiarów, można przetestować przed ukończeniem bazy. | Na syntetycznej kopii SQLite porównać klucze, liczby rekordów, wartości puste, Unicode i daty. Sprawdzić ponowny import i odtworzenie kopii. Dla konsoli porównać tekst, strumień błędów i kody wyjścia. |
+| 2. Dane i konsola | [Core](../../OpenBullet2.Core/OpenBullet2.Core.csproj) używa EF Core i SQLite. Oddzielić model od dostępu do danych. Kopie SQLite korzystają już z JDBC. Można wymagać zgodności schematu przy odtworzeniu. Można wykonać plan migracji na osobnej kopii. Pozostaje przygotowanie planów dla konkretnych wersji aplikacji i przeniesienie modeli danych. [Console](../../OpenBullet2.Console/OpenBullet2.Console.csproj) zależy bezpośrednio od RuriLib, więc lokalne operacje, np. prezentacja rozmiarów, można przetestować przed ukończeniem bazy. | Na syntetycznej kopii SQLite porównać klucze, liczby rekordów, wartości puste, Unicode i daty. Sprawdzić ponowny import i odtworzenie kopii. Dla konsoli porównać tekst, strumień błędów i kody wyjścia. |
 | 3. Serwer | [Web](../../OpenBullet2.Web/OpenBullet2.Web.csproj) zależy od Core. Zdefiniować kontrakty OpenAPI dla zachowanych funkcji, np. ustawień użytkownika. Osobno zinwentaryzować zdarzenia SignalR. Zwykły WebSocket nie gwarantuje zgodności z klientem SignalR. | Testy kontraktowe obejmują statusy HTTP, nazwy pól JSON, brak uprawnień, niezależność danych użytkowników i zgodność komunikatów z klientem. |
 | 4. Przeglądarka | [Angular 17](../../openbullet2-web-client/package.json) zachować w pierwszym wydaniu. Jeśli cały interfejs ma powstawać w Javie, po ustabilizowaniu API zastąpić widoki stronami renderowanymi na serwerze, zaczynając od ustawień. | Porównać te same scenariusze użytkownika w obu wersjach. Sprawdzić dostępność z klawiatury, lokalizację i różnicę między milisekundami klienta a czasem serwera. |
 | 5. Pulpit | [Native](../../OpenBullet2.Native/OpenBullet2.Native.csproj) to WPF na Windows. Zaprojektować widoki JavaFX współdzielące model z Core. Zacząć od jednego ekranu ustawień. | Na Windows sprawdzić zapis i odczyt ustawień, skalowanie, nawigację klawiaturą i uruchomienie pakietu na czystym systemie. |
