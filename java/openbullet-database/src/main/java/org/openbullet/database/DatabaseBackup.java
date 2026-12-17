@@ -34,14 +34,7 @@ public final class DatabaseBackup {
         requireStandalone(backup);
         Path temp = temporaryFile(backup);
         try {
-            // The SQLite backup API includes committed WAL pages and preserves implicit row IDs.
-            try (var source = DriverManager.getConnection(url(database) + "?mode=ro")) {
-                int status = source.unwrap(SQLiteConnection.class).getDatabase()
-                        .backup("main", temp.toString(), null);
-                if (status != 0) throw new SQLException("SQLite backup returned status " + status);
-            }
-            force(temp);
-            checkDatabase(temp);
+            snapshot(database, temp);
             String digest = sha256(temp);
             // Publish without a window in which another process's file could be overwritten.
             Files.createLink(backup, temp);
@@ -49,6 +42,48 @@ public final class DatabaseBackup {
         } finally {
             Files.deleteIfExists(temp);
         }
+    }
+
+    /** Returns the SHA-256 of the encrypted file. The SQLite staging file stays beside the source. */
+    public static synchronized String saveEncrypted(Path database, Path backup, char[] password)
+            throws IOException, SQLException {
+        requireFile(database);
+        if (!Files.notExists(backup, NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(backup.toString());
+        requireStandalone(backup);
+        Path plain = temporaryFile(database);
+        try {
+            snapshot(database, plain);
+            Path encrypted = temporaryFile(backup);
+            try {
+                DatabaseCipher.encrypt(plain, encrypted, password);
+                force(encrypted);
+                String digest = sha256(encrypted);
+                Files.createLink(backup, encrypted);
+                return digest;
+            } finally {
+                Files.deleteIfExists(encrypted);
+            }
+        } finally {
+            Files.deleteIfExists(plain);
+        }
+    }
+
+    /** Authenticate all encrypted segments without writing plaintext. SQL checks run on save and restore. */
+    public static synchronized void verifyEncrypted(Path backup, char[] password) throws IOException {
+        requireFile(backup);
+        requireStandalone(backup);
+        DatabaseCipher.decrypt(backup, OutputStream.nullOutputStream(), password);
+    }
+
+    private static void snapshot(Path database, Path temp) throws IOException, SQLException {
+        // The SQLite backup API includes committed WAL pages and preserves implicit row IDs.
+        try (var source = DriverManager.getConnection(url(database) + "?mode=ro")) {
+            int status = source.unwrap(SQLiteConnection.class).getDatabase()
+                    .backup("main", temp.toString(), null);
+            if (status != 0) throw new SQLException("SQLite backup returned status " + status);
+        }
+        force(temp);
+        checkDatabase(temp);
     }
 
     /** The digest must come from a trusted source separate from the backup. */
@@ -65,6 +100,37 @@ public final class DatabaseBackup {
      */
     public static synchronized Optional<Path> restore(Path backup, String expectedSha256, Path database)
             throws IOException, SQLException {
+        boolean replacing = checkDestination(backup, database);
+        Path temp = temporaryFile(database);
+        try {
+            copy(backup, temp);
+            force(temp);
+            verify(temp, expectedSha256);
+            return install(temp, database, replacing, ".db", DatabaseBackup::copy);
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+    }
+
+    /** Offline restore. The previous database is encrypted with the same password before replacement. */
+    public static synchronized Optional<Path> restoreEncrypted(Path backup, char[] password, Path database)
+            throws IOException, SQLException {
+        boolean replacing = checkDestination(backup, database);
+        Path temp = temporaryFile(database);
+        try {
+            try (var output = Files.newOutputStream(temp)) {
+                DatabaseCipher.decrypt(backup, output, password);
+            }
+            force(temp);
+            checkDatabase(temp);
+            return install(temp, database, replacing, ".db.enc",
+                    (source, target) -> DatabaseCipher.encrypt(source, target, password));
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+    }
+
+    private static boolean checkDestination(Path backup, Path database) throws IOException {
         requireFile(backup);
         requireStandalone(backup);
         requireStandalone(database);
@@ -75,31 +141,35 @@ public final class DatabaseBackup {
             }
             if (Files.isSameFile(backup, database)) throw new IOException("Backup and destination are identical");
         }
-        Path temp = temporaryFile(database);
-        try {
-            copy(backup, temp);
-            verify(temp, expectedSha256);
-            Optional<Path> previous = Optional.empty();
-            if (replacing) {
-                Path rollback = Files.createTempFile(temp.getParent(), "before-restore-", ".db");
-                try {
-                    copy(database, rollback);
-                } catch (IOException ex) {
-                    Files.deleteIfExists(rollback);
-                    throw ex;
-                }
-                previous = Optional.of(rollback);
+        return replacing;
+    }
+
+    @FunctionalInterface
+    private interface RollbackWriter {
+        void write(Path source, Path target) throws IOException;
+    }
+
+    private static Optional<Path> install(Path temp, Path database, boolean replacing, String suffix,
+                                          RollbackWriter writer) throws IOException {
+        Optional<Path> previous = Optional.empty();
+        if (replacing) {
+            Path rollback = Files.createTempFile(temp.getParent(), "before-restore-", suffix);
+            try {
+                writer.write(database, rollback);
+                force(rollback);
+            } catch (IOException | RuntimeException ex) {
+                Files.deleteIfExists(rollback);
+                throw ex;
             }
-            requireStandalone(database);
-            if (replacing) {
-                Files.move(temp, database, ATOMIC_MOVE, REPLACE_EXISTING);
-            } else {
-                Files.createLink(database, temp);
-            }
-            return previous;
-        } finally {
-            Files.deleteIfExists(temp);
+            previous = Optional.of(rollback);
         }
+        requireStandalone(database);
+        if (replacing) {
+            Files.move(temp, database, ATOMIC_MOVE, REPLACE_EXISTING);
+        } else {
+            Files.createLink(database, temp);
+        }
+        return previous;
     }
 
     private static Path temporaryFile(Path target) throws IOException {
@@ -110,7 +180,6 @@ public final class DatabaseBackup {
         try (var out = Files.newOutputStream(target)) {
             Files.copy(source, out);
         }
-        force(target);
     }
 
     private static void force(Path path) throws IOException {

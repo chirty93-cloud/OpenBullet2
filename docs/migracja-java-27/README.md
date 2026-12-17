@@ -4,7 +4,7 @@
 
 [openbullet-settings](../../java/openbullet-settings) obsługuje ustawienia wyglądu w lokalnym JSON i oba widoki dla klienta przeglądarkowego. Do odczytu i zapisu JSON używa Gson 2.15.0.
 
-[openbullet-database](../../java/openbullet-database) tworzy, sprawdza i odtwarza kopie SQLite przez sterownik Xerial SQLite JDBC 3.55.0.0.
+[openbullet-database](../../java/openbullet-database) tworzy, sprawdza i odtwarza kopie SQLite przez sterownik Xerial SQLite JDBC 3.55.0.0. Szyfrowanie strumieniowe zapewnia Google Tink 1.24.0.
 
 | Zakres | Liczba testów |
 |---|---:|
@@ -25,9 +25,10 @@
 | Zapis, kopia i przywracanie wyglądu | 9 |
 | Szyfrowana kopia całego dokumentu | 8 |
 | Kopie i odtwarzanie SQLite | 14 |
-| **Razem** | **308** |
+| Szyfrowane kopie SQLite | 7 |
+| **Razem** | **315** |
 
-Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 307 wykonywanych testów i jeden pomijany.
+Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 314 wykonywanych testów i jeden pomijany.
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
@@ -317,7 +318,35 @@ Przekaż silne hasło jako `char[]` z zaufanego źródła i wyczyść tablicę p
 
 [DatabaseBackup](../../java/openbullet-database/src/main/java/org/openbullet/database/DatabaseBackup.java) obsługuje lokalne bazy SQLite. [ApplicationDbContextFactory](../../OpenBullet2.Core/ApplicationDbContextFactory.cs) wskazuje `UserData/OpenBullet.db`. W działającej instalacji należy użyć ścieżki z jej konfiguracji. Moduł jest biblioteką Javy. Nie uruchamia automatycznych kopii ani migracji schematu.
 
-**Kopia jest zwykłym, niezaszyfrowanym plikiem SQLite.** Przechowuj ją i pliki sprzed odtworzenia w prywatnym katalogu na chronionym nośniku. Katalogi muszą istnieć. Każda kopia wymaga nowej nazwy. Zwróconą sumę SHA-256 zachowaj oddzielnie w zaufanym miejscu wraz z identyfikatorem bazy, wersją aplikacji i datą. Sama suma nie potwierdza pochodzenia pliku, jeśli ktoś może zmienić również zapis sumy.
+#### Szyfrowane kopie SQLite
+
+Do nowych kopii używaj `saveEncrypted`. Samo rozszerzenie `.enc` nie włącza szyfrowania. W przykładzie `password` jest niepustą tablicą `char[]` z silnym hasłem pobranym z zaufanego źródła. Przechowuj hasło oddzielnie od kopii. Biblioteka nie zapisuje go i nie oferuje odzyskiwania hasła.
+
+```java
+Path database = Path.of("UserData", "OpenBullet.db");
+Path archive = Path.of("backups", "before-migration.db.enc");
+try {
+    String digest = DatabaseBackup.saveEncrypted(database, archive, password);
+    DatabaseBackup.verifyEncrypted(archive, password);
+    // Zachowaj digest w zaufanym rejestrze razem z datą i nazwą bazy.
+} finally {
+    java.util.Arrays.fill(password, (char) 0);
+}
+```
+
+- `saveEncrypted` pobiera spójny obraz SQLite razem z zatwierdzonymi stronami WAL, sprawdza jego strukturę i klucze obce, po czym szyfruje go i publikuje pod nową nazwą. Zwraca SHA-256 zaszyfrowanego pliku. Istniejące kopie pozostają bez zmian. Aby zaszyfrować wcześniejszą samodzielną kopię SQLite, użyj jej jako źródła i wskaż nowy plik docelowy.
+- `verifyEncrypted` uwierzytelnia cały strumień bez zapisywania odszyfrowanych danych na dysku. Nie otwiera bazy. Przed przywróceniem porównaj SHA-256 z rejestrem, aby wykluczyć podstawienie innej poprawnej kopii chronionej tym samym hasłem.
+- Po zatrzymaniu wszystkich połączeń z docelową bazą pobierz hasło ponownie i wywołaj `DatabaseBackup.restoreEncrypted(archive, password, database)`. Po użyciu wyczyść tablicę. Metoda uwierzytelnia dane, weryfikuje SQLite i dopiero wtedy podmienia plik. Jeśli baza już istniała, zwraca `Optional<Path>` ze ścieżką do `before-restore-*.db.enc` zaszyfrowanego tym samym hasłem. Sprawną poprzednią bazę można odtworzyć przez `restoreEncrypted`. Uszkodzony plik zachowany przed podmianą może nie przejść kontroli SQLite.
+
+**Zakres ochrony.** Baza robocza pozostaje jawna. Tymczasowy obraz SQLite powstaje w katalogu źródła przy tworzeniu kopii i w katalogu docelowym przy odtwarzaniu. Oba katalogi wymagają prawa zapisu i ochrony przed innymi użytkownikami. Biblioteka usuwa pliki tymczasowe przy wyjściu z operacji, także po błędzie. Nagłe przerwanie procesu może pozostawić plik na dysku. Używaj chronionego, szyfrowanego nośnika. Kopii nie należy umieszczać w tym samym miejscu co jedyny egzemplarz bazy.
+
+**Format wersji 1.** Nagłówek zawiera trzy bajty ASCII `OBD`, bajt wersji `01` i losową 16-bajtową sól. PBKDF2-HMAC-SHA256 z 600 000 iteracji wyprowadza 256-bitowy klucz wejściowy dla Google Tink Streaming AEAD (`AES256_GCM_HKDF_1MB`). Tink wiąże nagłówek ze strumieniem jako dane uwierzytelniane. Format jest odrębny od kopii JSON ustawień.
+
+[Testy szyfrowania](../../java/openbullet-database/src/test/java/org/openbullet/database/EncryptedBackupTest.java) obejmują m.in. błędne hasło, ucięcie strumienia na granicy segmentu, zmianę ostatniego bajtu, cofnięcie odtworzenia i odrzucenie danych spoza SQLite. W osobnej próbie przy limicie sterty `-Xmx32m` zapisano, sprawdzono i odtworzono bazę o rozmiarze 67 207 168 bajtów. Python sprawdził integralność SQLite i zgodność sum SHA-256 dla 64 rekordów po 1 MiB.
+
+#### Kopie jawne i wspólne wymagania odtwarzania
+
+**Metoda `save` tworzy zwykły, niezaszyfrowany plik SQLite.** Przechowuj ją i pliki sprzed odtworzenia w prywatnym katalogu na chronionym nośniku. Katalogi muszą istnieć. Każda kopia wymaga nowej nazwy. Zwróconą sumę SHA-256 zachowaj oddzielnie w zaufanym miejscu wraz z identyfikatorem bazy, wersją aplikacji i datą. Sama suma nie potwierdza pochodzenia pliku, jeśli ktoś może zmienić również zapis sumy.
 
 ```java
 Path database = Path.of("UserData", "OpenBullet.db");
