@@ -1,0 +1,120 @@
+# Modele OpenBullet2.Core i ich zależności
+
+Inwentaryzację wykonano na podstawie wersji `8a0b0e8f`. Analiza obejmuje 53 typy w 47 plikach. Katalog `Models` zawiera 44 typy w 38 plikach, `Entities` osiem klas, a `Options` jedną klasę. Pozostałe 57 plików C# w Core obejmuje m.in. usługi, repozytoria i migracje EF. Uwzględniamy je jako zależności. Modele Web i RuriLib mają osobny zakres.
+
+**Najpierw warto ustalić katalog danych i ścieżkę SQLite.** W wersji Web zmiana katalogu danych może pozostawić bazę w dotychczasowym miejscu. Narzędzie uruchomione na nowym katalogu może wtedy odczytać inny plik o tej samej nazwie.
+
+## Pokrycie w Javie 27
+
+Każdy typ należy do jednej grupy. Liczymy obsługę danych przez kod Javy. Samo zachowanie obiektu w JSON lub tabeli w kopii SQLite nie oznacza obsługi modelu. Liczby nie mierzą pracochłonności migracji całej aplikacji.
+
+| Stan | Liczba | Typy lub zakres |
+|---|---:|---|
+| Wszystkie właściwości w lokalnym JSON | 1 | `CustomizationSettings` |
+| Częściowe mapowanie lub odczyt na potrzeby widoku | 4 | `OpenBulletSettings`, `GeneralSettings`, `ConfigSection`, `JobDisplayMode` |
+| Kandydaci do kolejnych prac | 3 | `UserDataSettingsOptions`, `UpdateChannel`, `Entity` |
+| Wymagają osobnego przeglądu ochrony danych | 2 | `SecuritySettings`, `GuestEntity` |
+| Zachowanie w lokalnym JSON bez interpretacji | 3 | `CustomSnippet`, `RemoteSettings`, `RemoteConfigsEndpoint` |
+| Poza zakresem migracji administracyjnej | 40 | Data (7), Hits (8), Jobs (6), Proxies wraz z Sources (11), Sharing (1), `ProxyCheckTarget` i sześć pozostałych encji |
+
+Ostatnia grupa obejmuje modele automatyzacji, testowania poświadczeń, obsługi proxy i udostępniania. Spis rejestruje ich obecność w źródłach. Nie planujemy przenoszenia tych mechanizmów.
+
+## Zależności i kolejność prac
+
+### 1. Katalog danych i wybór bazy
+
+[`UserDataSettingsOptions`](../../OpenBullet2.Core/Options/UserDataSettingsOptions.cs) dostarcza `Settings.UserDataFolder`. [UserDataDirectoryProvider](../../OpenBullet2.Core/Services/UserDataDirectoryProvider.cs) pobiera opcje przez `IOptions<T>`, zastępuje brak, pusty tekst lub same białe znaki wartością `UserData` i łączy segmenty przez `Path.Combine`. Java przyjmuje dziś ścieżki przekazane przez wywołującego.
+
+| Konsument | Skąd bierze ścieżkę SQLite |
+|---|---|
+| [Native](../../OpenBullet2.Native/App.xaml.cs#L57) | Przy starcie ustawia `DefaultConnection` na `OpenBullet.db` pod katalogiem danych. |
+| [Web](../../OpenBullet2.Web/Program.cs#L117) | Czyta `ConnectionStrings:DefaultConnection` niezależnie od [opcji katalogu](../../OpenBullet2.Web/Program.cs#L44). |
+| [Fabryka EF](../../OpenBullet2.Core/ApplicationDbContextFactory.cs) | Przy projektowaniu schematu używa stałej ścieżki `UserData/OpenBullet.db`. |
+| [BackupSession w Javie](../../java/openbullet-migration/src/main/java/org/openbullet/migration/BackupSession.java#L57) | Szuka `OpenBullet.db` bezpośrednio w przekazanym katalogu. |
+
+Pierwszy etap powinien zwracać osobno katalog danych i ścieżkę bazy, bez tworzenia katalogów ani otwierania SQLite. Dla Web przy braku jednoznacznej lokalizacji należy zgłosić problem bez ujawniania parametrów połączenia. Zachować możliwość podania jawnych ścieżek do prób offline.
+
+Warunki odbioru obejmują wartości domyślne, ścieżki względne wobec wskazanego katalogu roboczego, bezwzględne, spacje i Unicode. Kluczowy test używa dwóch różnych plików `OpenBullet.db`. Native ma wskazać plik pod zmienionym katalogiem, a Web plik wybrany w konfiguracji połączenia. Oba pliki muszą pozostać bez zmian.
+
+### 2. Ustawienia i ich konsumenci
+
+[OpenBulletSettingsService](../../OpenBullet2.Core/Services/OpenBulletSettingsService.cs) korzysta z katalogu danych i Newtonsoft.Json. W C# obsługuje również tworzenie domyślnego pliku i zapis. [SettingsMigration](../../java/openbullet-settings/src/main/java/org/openbullet/settings/SettingsMigration.java) używa Gson i jawnego wyboru pól. Zachować ten sposób odczytu bez tworzenia klas na podstawie metadanych JSON. Szczegóły kontraktów zawiera [plan modeli](MODELE.md).
+
+`OpenBulletSettings` łączy cztery sekcje.
+
+| Sekcja | Zależności i zakres obsługi |
+|---|---|
+| `CustomizationSettings` | [Model Javy](../../java/openbullet-settings/src/main/java/org/openbullet/settings/CustomizationSettings.java) obejmuje 24 właściwości lokalne. Widoki Web udostępniają tylko wybrane pola. |
+| `GeneralSettings` | Z 16 właściwości trzy trafiają do lokalnych preferencji (`Culture`, `WarnConfigNotSaved`, `WarnDangerousConfig`). Widok Web korzysta z `ConfigSectionOnLoad` (`ConfigSection`), `DefaultJobDisplayMode` (`JobDisplayMode`) i `JobManagerUpdateInterval`. Pozostałe dziesięć zachowujemy lokalnie, w tym listę `CustomSnippet`. |
+| `RemoteSettings` | Lista `RemoteConfigsEndpoint` zawiera adresy i klucze API. Zachować lokalnie bez publikacji i bez połączeń sieciowych. `Sharing.Endpoint` jest odrębnym typem. |
+| `SecuritySettings` | Dziewięć pól, w tym sekrety. Kod C# używa generatora kryptograficznego i BCrypt.Net. Wykluczyć wartości z logów i widoków Web. |
+
+Następny mały krok po ścieżkach to odczyt `GeneralSettings.UpdateChannel` jako preferencji lokalnej. Sprawdzić zgodność trzech wartości (`Release`, `Staging`, `Disabled`), domyślne `Release` przy braku pola i zachowanie nieznanej wartości przy zapisie. Zakres obejmuje wyłącznie dane. Później można połączyć odczyt ustawień i obsługę katalogu we wspólnej usłudze aplikacyjnej.
+
+### 3. Granica warstwy danych
+
+[Entity](../../OpenBullet2.Core/Entities/Entity.cs) definiuje całkowite `Id`. [ApplicationDbContext](../../OpenBullet2.Core/ApplicationDbContext.cs) udostępnia siedem zbiorów encji. [Repozytoria](../../OpenBullet2.Core/Repositories) zależą od modelu encji, a implementacje bazodanowe od EF Core. [openbullet-database](../../java/openbullet-database) obsługuje kopie SQLite i weryfikację schematu. W Javie brakuje mapowania encji i repozytoriów.
+
+Przed pierwszym odczytem encji ustalić zgodność typu identyfikatora oraz zasady obsługi wartości pustych i czasu. `GuestEntity` dziedziczy po `Entity`, zawiera dane wrażliwe i kolekcję `ProxyGroupEntity`. Przegląd ochrony danych powinien określić minimalny zestaw pól dopuszczonych do widoku administracyjnego i wykluczyć automatyczną serializację relacji.
+
+## Spis deklaracji
+
+Roslyn z SDK .NET 10.0.405 wykrył 49 klas i cztery wyliczenia. Linki prowadzą do deklaracji. Liczba właściwości obejmuje publiczne właściwości zadeklarowane bezpośrednio w typie. Przy wyliczeniach podano liczbę wartości w nawiasie. Ostatnia kolumna grupuje dyrektywy `using` całego pliku według pierwszego członu przestrzeni nazw. Nie uwzględnia odwołań kwalifikowanych, np. BCrypt.Net, ani typów z tej samej przestrzeni nazw.
+
+[Projekt Core](../../OpenBullet2.Core/OpenBullet2.Core.csproj) odwołuje się bezpośrednio do [RuriLib](../../RuriLib/RuriLib.csproj), skąd uzyskuje również Newtonsoft.Json. Zależności pakietowe Core obejmują EF Core i SQLite, Microsoft.Extensions, BCrypt.Net-Core, MaxMind.GeoIP2 i ImageSharp.
+
+| Typ | Katalog | Rodzaj | Właściwości | Importy pliku |
+|---|---|---|---:|---|
+| [`Entity`](../../OpenBullet2.Core/Entities/Entity.cs#L6) | Entities | klasa | 1 | — |
+| [`GuestEntity`](../../OpenBullet2.Core/Entities/GuestEntity.cs#L9) | Entities | klasa | 5 | System |
+| [`HitEntity`](../../OpenBullet2.Core/Entities/HitEntity.cs#L8) | Entities | klasa | 11 | System |
+| [`JobEntity`](../../OpenBullet2.Core/Entities/JobEntity.cs#L10) | Entities | klasa | 5 | OpenBullet2, RuriLib, System |
+| [`ProxyEntity`](../../OpenBullet2.Core/Entities/ProxyEntity.cs#L10) | Entities | klasa | 11 | RuriLib, System |
+| [`ProxyGroupEntity`](../../OpenBullet2.Core/Entities/ProxyGroupEntity.cs#L8) | Entities | klasa | 3 | System |
+| [`RecordEntity`](../../OpenBullet2.Core/Entities/RecordEntity.cs#L8) | Entities | klasa | 3 | — |
+| [`WordlistEntity`](../../OpenBullet2.Core/Entities/WordlistEntity.cs#L6) | Entities | klasa | 6 | — |
+| [`CombinationsDataPoolOptions`](../../OpenBullet2.Core/Models/Data/CombinationsDataPoolOptions.cs#L8) | Models/Data | klasa | 3 | RuriLib |
+| [`DataPoolOptions`](../../OpenBullet2.Core/Models/Data/DataPoolOptions.cs#L8) | Models/Data | abstrakcyjna | 0 | RuriLib |
+| [`FileDataPoolOptions`](../../OpenBullet2.Core/Models/Data/FileDataPoolOptions.cs#L9) | Models/Data | klasa | 2 | RuriLib, System |
+| [`InfiniteDataPoolOptions`](../../OpenBullet2.Core/Models/Data/InfiniteDataPoolOptions.cs#L8) | Models/Data | klasa | 1 | RuriLib |
+| [`RangeDataPoolOptions`](../../OpenBullet2.Core/Models/Data/RangeDataPoolOptions.cs#L8) | Models/Data | klasa | 5 | RuriLib |
+| [`WordlistDataPoolOptions`](../../OpenBullet2.Core/Models/Data/WordlistDataPoolOptions.cs#L8) | Models/Data | klasa | 1 | RuriLib |
+| [`WordlistFactory`](../../OpenBullet2.Core/Models/Data/WordlistFactory.cs#L13) | Models/Data | klasa | 0 | OpenBullet2, RuriLib, System |
+| [`CustomWebhookHitOutputOptions`](../../OpenBullet2.Core/Models/Hits/CustomWebhookHitOutputOptions.cs#L8) | Models/Hits | klasa | 3 | RuriLib |
+| [`DatabaseHitOutput`](../../OpenBullet2.Core/Models/Hits/DatabaseHitOutput.cs#L10) | Models/Hits | klasa | 0 | OpenBullet2, RuriLib, System |
+| [`DatabaseHitOutputOptions`](../../OpenBullet2.Core/Models/Hits/DatabaseHitOutputOptions.cs#L6) | Models/Hits | klasa | 0 | — |
+| [`DiscordWebhookHitOutputOptions`](../../OpenBullet2.Core/Models/Hits/DiscordWebhookHitOutputOptions.cs#L8) | Models/Hits | klasa | 4 | RuriLib |
+| [`FileSystemHitOutputOptions`](../../OpenBullet2.Core/Models/Hits/FileSystemHitOutputOptions.cs#L8) | Models/Hits | klasa | 1 | RuriLib |
+| [`HitOutputFactory`](../../OpenBullet2.Core/Models/Hits/HitOutputFactory.cs#L11) | Models/Hits | klasa | 0 | OpenBullet2, RuriLib, System |
+| [`HitOutputOptions`](../../OpenBullet2.Core/Models/Hits/HitOutputOptions.cs#L8) | Models/Hits | abstrakcyjna | 0 | RuriLib |
+| [`TelegramBotHitOutputOptions`](../../OpenBullet2.Core/Models/Hits/TelegramBotHitOutputOptions.cs#L8) | Models/Hits | klasa | 3 | RuriLib |
+| [`JobOptions`](../../OpenBullet2.Core/Models/Jobs/JobOptions.cs#L9) | Models/Jobs | abstrakcyjna | 2 | RuriLib |
+| [`JobOptionsFactory`](../../OpenBullet2.Core/Models/Jobs/JobOptionsFactory.cs#L13) | Models/Jobs | klasa | 0 | OpenBullet2, RuriLib, System |
+| [`JobOptionsWrapper`](../../OpenBullet2.Core/Models/Jobs/JobOptionsWrapper.cs#L7) | Models/Jobs | klasa | 1 | — |
+| [`JobType`](../../OpenBullet2.Core/Models/Jobs/JobType.cs#L6) | Models/Jobs | enum (5) | 0 | — |
+| [`MultiRunJobOptions`](../../OpenBullet2.Core/Models/Jobs/MultiRunJobOptions.cs#L13) | Models/Jobs | klasa | 17 | OpenBullet2, RuriLib, System |
+| [`ProxyCheckJobOptions`](../../OpenBullet2.Core/Models/Jobs/ProxyCheckJobOptions.cs#L10) | Models/Jobs | klasa | 7 | OpenBullet2, RuriLib |
+| [`DBIPProxyGeolocationProvider`](../../OpenBullet2.Core/Models/Proxies/DBIPProxyGeolocationProvider.cs#L13) | Models/Proxies | klasa | 0 | MaxMind, RuriLib, System |
+| [`DatabaseProxyCheckOutput`](../../OpenBullet2.Core/Models/Proxies/DatabaseProxyCheckOutput.cs#L15) | Models/Proxies | klasa | 0 | Microsoft, OpenBullet2, RuriLib, System |
+| [`DatabaseProxyCheckOutputOptions`](../../OpenBullet2.Core/Models/Proxies/DatabaseProxyCheckOutputOptions.cs#L6) | Models/Proxies | klasa | 0 | — |
+| [`FileProxySourceOptions`](../../OpenBullet2.Core/Models/Proxies/FileProxySourceOptions.cs#L9) | Models/Proxies | klasa | 2 | RuriLib |
+| [`GroupProxySourceOptions`](../../OpenBullet2.Core/Models/Proxies/GroupProxySourceOptions.cs#L9) | Models/Proxies | klasa | 1 | OpenBullet2 |
+| [`ProxyCheckOutputFactory`](../../OpenBullet2.Core/Models/Proxies/ProxyCheckOutputFactory.cs#L10) | Models/Proxies | klasa | 0 | Microsoft, RuriLib, System |
+| [`ProxyCheckOutputOptions`](../../OpenBullet2.Core/Models/Proxies/ProxyCheckOutputOptions.cs#L8) | Models/Proxies | abstrakcyjna | 0 | RuriLib |
+| [`ProxyFactory`](../../OpenBullet2.Core/Models/Proxies/ProxyFactory.cs#L9) | Models/Proxies | klasa | 0 | OpenBullet2, RuriLib |
+| [`ProxySourceOptions`](../../OpenBullet2.Core/Models/Proxies/ProxySourceOptions.cs#L8) | Models/Proxies | abstrakcyjna | 0 | RuriLib |
+| [`RemoteProxySourceOptions`](../../OpenBullet2.Core/Models/Proxies/RemoteProxySourceOptions.cs#L9) | Models/Proxies | klasa | 2 | RuriLib |
+| [`GroupProxySource`](../../OpenBullet2.Core/Models/Proxies/Sources/GroupProxySource.cs#L14) | Models/Proxies/Sources | klasa | 1 | OpenBullet2, RuriLib, System |
+| [`CustomizationSettings`](../../OpenBullet2.Core/Models/Settings/CustomizationSettings.cs#L6) | Models/Settings | klasa | 24 | — |
+| [`ConfigSection`](../../OpenBullet2.Core/Models/Settings/GeneralSettings.cs#L8) | Models/Settings | enum (7) | 0 | System |
+| [`JobDisplayMode`](../../OpenBullet2.Core/Models/Settings/GeneralSettings.cs#L22) | Models/Settings | enum (2) | 0 | System |
+| [`UpdateChannel`](../../OpenBullet2.Core/Models/Settings/GeneralSettings.cs#L31) | Models/Settings | enum (3) | 0 | System |
+| [`ProxyCheckTarget`](../../OpenBullet2.Core/Models/Settings/GeneralSettings.cs#L41) | Models/Settings | klasa | 2 | System |
+| [`CustomSnippet`](../../OpenBullet2.Core/Models/Settings/GeneralSettings.cs#L60) | Models/Settings | klasa | 3 | System |
+| [`GeneralSettings`](../../OpenBullet2.Core/Models/Settings/GeneralSettings.cs#L81) | Models/Settings | klasa | 16 | System |
+| [`OpenBulletSettings`](../../OpenBullet2.Core/Models/Settings/OpenBulletSettings.cs#L6) | Models/Settings | klasa | 4 | — |
+| [`RemoteConfigsEndpoint`](../../OpenBullet2.Core/Models/Settings/RemoteSettings.cs#L8) | Models/Settings | klasa | 2 | System |
+| [`RemoteSettings`](../../OpenBullet2.Core/Models/Settings/RemoteSettings.cs#L24) | Models/Settings | klasa | 1 | System |
+| [`SecuritySettings`](../../OpenBullet2.Core/Models/Settings/SecuritySettings.cs#L10) | Models/Settings | klasa | 9 | System |
+| [`Endpoint`](../../OpenBullet2.Core/Models/Sharing/Endpoint.cs#L9) | Models/Sharing | klasa | 3 | System |
+| [`UserDataSettingsOptions`](../../OpenBullet2.Core/Options/UserDataSettingsOptions.cs#L3) | Options | klasa | 1 | — |
