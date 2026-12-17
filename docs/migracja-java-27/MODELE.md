@@ -8,6 +8,7 @@ Wersja źródłowa to `6b244ac7`. Wynikiem osobnego wykonania planów A–D są 
 | B. Wygląd | [CustomizationSettings](../../OpenBullet2.Core/Models/Settings/CustomizationSettings.cs) | [OBCustomizationSettingsDto](../../OpenBullet2.Web/Dtos/Settings/OBCustomizationSettingsDto.cs) | Widok zawiera dokładnie cztery pola. |
 | C. Widok ograniczony | [GeneralSettings](../../OpenBullet2.Core/Models/Settings/GeneralSettings.cs) i wygląd | [SafeOpenBulletSettingsDto](../../OpenBullet2.Web/Dtos/Settings/SafeOpenBulletSettingsDto.cs) | Widok zawiera dwa obiekty i łącznie pięć pól skalarnych zgodnych z [klientem](../../openbullet2-web-client/src/app/main/dtos/settings/ob-settings.dto.ts). |
 | D. Istniejąca baza Core | SQLite po migracjach EF Core | Nowa, sprawdzona kopia z zachowanym schematem | Zgodność historii, definicji SQL, wersji i liczby wierszy w obsługiwanych tabelach. |
+| E. Motywy CSS | Katalog `Themes` i pole `CustomizationSettings.Theme` | Nowy katalog i lista [ThemeDto](../../OpenBullet2.Web/Dtos/Settings/ThemeDto.cs) | Nazwy są jednoznaczne, a pliki zgodne bajt po bajcie. |
 
 ## Przygotowanie
 
@@ -111,6 +112,28 @@ Plan porównuje schemat spójnej kopii z wzorcem przed publikacją. Różnice w 
 3. Sprawdza zaszyfrowaną kopię poprzedniego stanu zwróconą przez `restoreEncrypted`. Odtwarza ją do nowego pliku ze starym wzorcem i porównuje z oryginałem bajt po bajcie.
 
 Osobny test wymaga odrzucenia starszego archiwum przy wskazaniu nowego wzorca. Kontroluje sumę bazy docelowej i brak dodatkowych plików po odmowie. Te kontrole wartości dotyczą danych testowych. Raport `MigrationRehearsal` nadal porównuje liczebność tabel.
+
+## E. Motywy CSS
+
+[ThemeStore](../../java/openbullet-settings/src/main/java/org/openbullet/settings/ThemeStore.java) przenosi lokalne arkusze obsługiwane przez [ThemeService](../../OpenBullet2.Web/Services/ThemeService.cs). Plan E wykonaj osobno, gdy instalacja ma katalog `Themes`. Próba łączna A–D i kopie JSON oraz SQLite nie obejmują plików CSS.
+
+```java
+var themes = new ThemeStore(source.resolve("Themes"));
+var appearance = CustomizationSettings.fromDocument(
+        Files.readString(source.resolve("OpenBulletSettings.json")));
+var copy = themes.copyTo(staging.resolve("Themes"));
+String adminList = copy.webJson();
+byte[] selectedCss = copy.selected(appearance);
+```
+
+Użyj prywatnych katalogów i wstrzymaj zapisy na czas kopiowania. Katalog źródłowy musi istnieć, a docelowy musi być nowy. Metoda tworzy go bezpośrednio, więc w trakcie kopiowania może być widoczny częściowy wynik. Po błędzie próbuje usunąć utworzone pliki i katalog. Po przerwaniu procesu sprawdź pozostałości przed ponowieniem próby.
+
+- `names()` zwraca posortowane nazwy plików z końcówką `.css` z najwyższego poziomu katalogu. `webJson()` tworzy listę obiektów z samym polem `name`. Ograniczony widok ustawień pozostaje bez zmian.
+- `read` i `save` przyjmują nazwę bez rozszerzenia. Zapis zastępuje pojedynczy arkusz atomowo. `selected` odczytuje nazwę z ustawień (domyślnie `Default`). Dla pustej nazwy lub brakującego arkusza zwraca pustą tablicę bajtów. Błędy odczytu pozostają widoczne.
+- Java odrzuca m.in. dowiązania symboliczne do arkuszy, ścieżki, nazwy urządzeń Windows, kolizje wielkości liter przy zapisie i kopiowaniu oraz dodatkowy fragment `.css` w nazwie. W C# usunięcie takiego fragmentu może zmienić nazwę zwracaną przez listę.
+- Biblioteka kopiuje surowe bajty. Przed udostępnieniem w przeglądarce używaj tylko zaufanych arkuszy. Moduł nie uruchamia serwera HTTP ani nie sprawdza treści CSS.
+
+[Testy](../../java/openbullet-settings/src/test/java/org/openbullet/settings/ThemeStoreTest.java) porównują listę dla `Default`, `Noc.2` i `Łąka` z wynikiem osobnej próby w .NET 10 po posortowaniu nazw bez rozróżniania wielkości liter.
 
 ## Odbiór i powrót
 

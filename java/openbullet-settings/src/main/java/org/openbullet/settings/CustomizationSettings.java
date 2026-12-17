@@ -130,6 +130,10 @@ public final class CustomizationSettings {
         return root.getAsJsonObject(SECTION);
     }
 
+    public String theme() {
+        return values.get("Theme").getAsString();
+    }
+
     /** Local use only. Includes desktop settings and unknown fields. */
     public String sectionJson() {
         return JSON.toJson(values);

@@ -4,7 +4,7 @@
 
 **Cztery moduły działają na JDK 27.** [rurilib-values](../../java/rurilib-values) zawiera konwersję rozmiarów, czasu i typów prostych, operacje na tekście, kolekcjach i plikach lokalnych, kodowanie bajtów oraz kompresję GZip. Biblioteka korzysta wyłącznie z `java.base`. W tym module JUnit i Gson służą do testów.
 
-[openbullet-settings](../../java/openbullet-settings) obsługuje ustawienia wyglądu w lokalnym JSON i oba widoki dla klienta przeglądarkowego. Do odczytu i zapisu JSON używa Gson 2.15.0.
+[openbullet-settings](../../java/openbullet-settings) obsługuje ustawienia wyglądu w lokalnym JSON, [motywy CSS](MODELE.md#e-motywy-css) i oba widoki dla klienta przeglądarkowego. Do odczytu i zapisu JSON używa Gson 2.15.0.
 
 [openbullet-database](../../java/openbullet-database) tworzy, sprawdza i odtwarza kopie SQLite przez sterownik Xerial SQLite JDBC 3.55.0.0. Szyfrowanie strumieniowe zapewnia Google Tink 1.24.0.
 
@@ -39,9 +39,10 @@
 | Wznowienie aktualizacji EF Core z czterech wersji pośrednich | 4 |
 | Zachowanie wersji EF Core w historii migracji | 1 |
 | Odtwarzanie zaszyfrowanej kopii po migracji i powrót do poprzedniego schematu | 2 |
-| **Razem** | **376** |
+| Motywy CSS i lista ThemeDto | 20 |
+| **Razem** | **396** |
 
-W CI Linux wykonuje 376 testów, a Windows 375 i pomija test dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+W CI Linux wykonuje 396 testów, a Windows 394 i pomija dwa testy dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
