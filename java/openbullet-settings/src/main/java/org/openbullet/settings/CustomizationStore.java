@@ -4,16 +4,23 @@ import java.io.IOException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
+import java.util.function.Consumer;
 
 import org.openbullet.settings.SettingsFiles.PendingFile;
 
 /** Local UTF-8 appearance preferences in a trusted, application-owned directory. */
 public final class CustomizationStore {
+    private final Consumer<String> validateDocument;
     private final Path document;
     private final Path backup;
     private final EncryptedRollback<String> encrypted;
 
     public CustomizationStore(Path directory) {
+        this(directory, ignored -> {});
+    }
+
+    CustomizationStore(Path directory, Consumer<String> validateDocument) {
+        this.validateDocument = validateDocument;
         document = SettingsFiles.document(directory);
         backup = document.resolveSibling("CustomizationSettings.web.bak.json");
         encrypted = new EncryptedRollback<>(document.resolveSibling("CustomizationSettings.web.bak.json.enc"),
@@ -96,7 +103,9 @@ public final class CustomizationStore {
 
     private String currentDocument() throws IOException {
         try {
-            return SettingsFiles.readText(document);
+            String json = SettingsFiles.readText(document);
+            validateDocument.accept(json);
+            return json;
         } catch (NoSuchFileException missing) {
             return "{}";
         }

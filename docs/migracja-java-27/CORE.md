@@ -62,7 +62,7 @@ Metody operują na ścieżkach systemu hosta bez odczytu plików, tworzenia kata
 
 [UpdateChannel](../../java/openbullet-settings/src/main/java/org/openbullet/settings/UpdateChannel.java) odwzorowuje lokalną preferencję kanału aktualizacji. [Testy](../../java/openbullet-settings/src/test/java/org/openbullet/settings/UpdateChannelTest.java) obejmują wartości Core, nieznane kody, widoki Web oraz zgodność starszych kopii.
 
-[OpenBulletSettingsService w Javie](../../java/openbullet-settings/src/main/java/org/openbullet/settings/OpenBulletSettingsService.java) przyjmuje `UserDataDirectoryProvider`. Odczyt i walidację modelu interfejsu wykonuje `SettingsMigration`, a zapis i przywracanie czterech lokalnych preferencji obsługuje `LocalPreferencesStore`. [Przykład użycia](README.md#wspólna-usługa-ustawień) pokazuje wybór katalogu i ponowny odczyt po zmianie.
+[OpenBulletSettingsService w Javie](../../java/openbullet-settings/src/main/java/org/openbullet/settings/OpenBulletSettingsService.java) przyjmuje `UserDataDirectoryProvider`. Odczyt i walidację modelu interfejsu wykonuje `SettingsMigration`, a zapis i przywracanie czterech lokalnych preferencji obsługuje `LocalPreferencesStore`. `CustomizationStore` zapisuje cztery pola wyglądu i przechowuje ich osobną kopię. `ThemeStore` korzysta z podkatalogu `Themes` w tym samym katalogu danych. [Przykład użycia](README.md#wspólna-usługa-ustawień) pokazuje wybór katalogu i ponowny odczyt po zmianie.
 
 ### 3. Granica warstwy danych
 

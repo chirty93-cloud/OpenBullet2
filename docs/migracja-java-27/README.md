@@ -46,6 +46,7 @@
 | Katalog danych i wybór bazy Native i Web | 16 |
 | Kanał aktualizacji i zgodność kopii preferencji | 14 |
 | Wspólna usługa ustawień | 9 |
+| Wygląd i motywy we wspólnej usłudze | 7 |
 | Lokalny język interfejsu i ostrzeżenia | 14 |
 | Zapis i cofanie zmian języka i ostrzeżeń | 15 |
 | Szyfrowana kopia języka i ostrzeżeń | 7 |
@@ -54,9 +55,9 @@
 | Próba odtworzenia trzech szyfrowanych kopii | 6 |
 | Podpisany zestaw trzech szyfrowanych kopii | 6 |
 | Weryfikacja podpisanego zestawu bez odszyfrowania | 8 |
-| **Razem** | **515** |
+| **Razem** | **522** |
 
-Pełny zestaw na Linuksie obejmuje 515 testów. Na Windows oczekujemy 513 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+Pełny zestaw na Linuksie obejmuje 522 testy. Na Windows oczekujemy 520 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
@@ -349,7 +350,7 @@ try {
 
 ### Wspólna usługa ustawień
 
-[OpenBulletSettingsService](../../java/openbullet-settings/src/main/java/org/openbullet/settings/OpenBulletSettingsService.java) łączy odczyt ustawień i edycję lokalnych preferencji w jednym zaufanym katalogu. Host przekazuje katalog roboczy i wartość `Settings.UserDataFolder` po zastosowaniu nadpisań konfiguracji. Przykład wymaga obsługi `IOException`.
+[OpenBulletSettingsService](../../java/openbullet-settings/src/main/java/org/openbullet/settings/OpenBulletSettingsService.java) łączy odczyt ustawień, edycję preferencji i wyglądu oraz obsługę motywów CSS w jednym zaufanym katalogu. Host przekazuje katalog roboczy i wartość `Settings.UserDataFolder` po zastosowaniu nadpisań konfiguracji. Przykład wymaga obsługi `IOException`.
 
 ```java
 var paths = new UserDataDirectoryProvider(workDir, new UserDataSettingsOptions(userDataFolder));
@@ -366,9 +367,30 @@ String appearance = after.customizationWebJson();
 
 Każde `load()` zwraca osobny stan z chwili odczytu. Wcześniejszy obiekt `before` zachowuje poprzednie wartości. Do klienta Web przekazuj tylko odpowiedni widok JSON. Obiekt `SettingsMigration` przechowuje także pełny lokalny dokument na potrzeby `publish`.
 
-Gdy brak pliku, usługa zwraca domyślne ustawienia interfejsu w pamięci. Pierwsza rzeczywista zmiana tworzy katalog, częściowy dokument i kopię preferencji. Usługa nie inicjuje danych administratora ani sekcji zabezpieczeń. Istniejący dokument musi zawierać `GeneralSettings` lub `CustomizationSettings`. Wadliwy JSON lub niepoprawne obsługiwane pola blokują zapis i przywracanie.
+Gdy brak pliku, usługa zwraca domyślne ustawienia interfejsu w pamięci. Pierwsza rzeczywista zmiana tworzy katalog, częściowy dokument i kopię zmienianej grupy ustawień. Usługa nie inicjuje danych administratora ani sekcji zabezpieczeń. Istniejący dokument musi zawierać `GeneralSettings` lub `CustomizationSettings`. Wadliwy JSON lub niepoprawne obsługiwane pola blokują zapis i przywracanie.
 
 `restorePreferences()` przywraca ostatnią jawną kopię. Metody `updatePreferencesEncrypted`, `verifyPreferencesEncrypted` i `restorePreferencesEncrypted` korzystają z oddzielnej zaszyfrowanej kopii i przyjmują hasło jako ostatni argument typu `char[]`. Aktywny plik pozostaje jawny. Za wyczyszczenie hasła odpowiada wywołujący. [Testy usługi](../../java/openbullet-settings/src/test/java/org/openbullet/settings/OpenBulletSettingsServiceTest.java) obejmują też równoczesne zmiany w jednej JVM. Zapisy z innych procesów wymagają osobnej koordynacji.
+
+#### Wygląd i motywy CSS
+
+`updateAppearance` przyjmuje częściowy JSON z polami `theme`, `monacoTheme`, `wordWrap` i `playSoundOnHit`. Przed zmianą lub przywróceniem wyglądu usługa sprawdza także obsługiwane pola `GeneralSettings`. Zwykłe cofnięcie przez `restoreAppearance()` i operacje `updateAppearanceEncrypted`, `verifyAppearanceEncrypted`, `restoreAppearanceEncrypted` korzystają z kopii wyglądu niezależnych od kopii lokalnych preferencji. Cofnięcie wyboru motywu zachowuje treść arkuszy CSS.
+
+Przykład zakłada istniejący podkatalog `Themes` oraz tablicę bajtów `css` z zaufanego źródła.
+
+```java
+var themes = settings.themes();
+themes.save("Łąka", css);
+String names = themes.webJson();
+settings.updateAppearance("""
+        {"theme":"Łąka","wordWrap":true}
+        """);
+var status = settings.themeSelection();
+byte[] currentCss = settings.selectedThemeCss();
+```
+
+`themes()` otwiera [ThemeStore](../../java/openbullet-settings/src/main/java/org/openbullet/settings/ThemeStore.java) dopiero na żądanie. Brak katalogu powoduje `IOException` przy dostępie do motywów. Odczyt i edycja JSON działają również bez tego katalogu. Zapis CSS i zmiana wyboru są oddzielnymi operacjami.
+
+`themeSelection()` rozróżnia zgodność nazwy, różnicę wielkości liter, brak pliku i brak wyboru. `selectedThemeCss()` odczytuje bieżący wybór i arkusz pod wspólną blokadą JVM. Dla pustej nazwy lub brakującego pliku zwraca pustą tablicę. Przy różnicy wielkości liter odczyt zależy od systemu plików. [Testy integracyjne](../../java/openbullet-settings/src/test/java/org/openbullet/settings/SettingsAppearanceTest.java) obejmują też odmowę dostępu przez nieprawidłową nazwę i równoległą edycję obu grup ustawień.
 
 ### Zapis języka, ostrzeżeń i kanału aktualizacji
 
