@@ -43,9 +43,10 @@
 | Próba łączna z motywami CSS | 7 |
 | Lokalny język interfejsu i ostrzeżenia | 14 |
 | Zapis i cofanie zmian języka i ostrzeżeń | 15 |
-| **Razem** | **432** |
+| Szyfrowana kopia języka i ostrzeżeń | 7 |
+| **Razem** | **439** |
 
-W CI Linux wykonuje 432 testy, a Windows 430 i pomija dwa testy dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+W CI Linux wykonuje 439 testów, a Windows 437 i pomija dwa testy dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
@@ -334,9 +335,30 @@ var restored = local.restore();
 
 Oba mechanizmy edycji korzystają ze wspólnej blokady w obrębie JVM i osobnych kopii. Każdy plik jest podmieniany atomowo. Awaria pomiędzy zapisami może pozostawić nową kopię i stary dokument. Używaj prywatnego katalogu i koordynuj zapisy innych procesów. [Testy](../../java/openbullet-settings/src/test/java/org/openbullet/settings/LocalPreferencesStoreTest.java) obejmują równoczesną edycję, błędy zapisu i przywracanie po usunięciu dokumentu.
 
+### Szyfrowane cofanie zmian preferencji
+
+`LocalPreferencesStore.updateEncrypted(patch, passphrase)` zapisuje trzy poprzednie wartości w `LocalPreferences.bak.json.enc`. Poniższy przykład zakłada, że aplikacja przekazała hasło jako `char[]`. Po zmianie sprawdza kopię bez przywracania.
+
+```java
+var local = new LocalPreferencesStore(directory);
+try {
+    local.updateEncrypted("""
+            {"Culture":"pl-PL"}
+            """, passphrase);
+    local.verifyEncrypted(passphrase);
+} finally {
+    java.util.Arrays.fill(passphrase, '\0');
+}
+```
+
+- Przed zastąpieniem istniejącej kopii metoda sprawdza jej autentyczność i kompletność. Uszkodzenie pliku lub błędne hasło zatrzymuje zmianę. Gdy wartości pozostają takie same, metoda pomija zapis i weryfikację. Do niezależnej kontroli służy `verifyEncrypted`.
+- `restoreEncrypted(passphrase)` przywraca tylko język i dwa ostrzeżenia. Zachowuje pozostałe ustawienia i kopię. Przy błędzie metoda nie sięga po kopię jawną.
+- Aktywny dokument pozostaje jawny. Metody szyfrowane nie tworzą ani nie usuwają wcześniejszego pliku `LocalPreferences.bak.json`. Każdy tryb ma osobną historię jednej zmiany. Podmiana kopii i dokumentu odbywa się w dwóch krokach, tak samo jak przy jawnym zapisie.
+- [SettingsCipher](../../java/openbullet-settings/src/main/java/org/openbullet/settings/SettingsCipher.java) używa tego samego formatu AES-256-GCM i parametrów PBKDF2 co pełna kopia. Uwierzytelniony nagłówek `OBP` w wersji 1 odróżnia kopię trzech pól od pełnego dokumentu `OBS`. [Testy](../../java/openbullet-settings/src/test/java/org/openbullet/settings/EncryptedPreferencesTest.java) obejmują zamianę plików obu typów, nieprawidłowe hasło, uszkodzenia i przywracanie po zmianie wyglądu.
+
 ### Pełna kopia lokalnego dokumentu
 
-[SettingsBackup](../../java/openbullet-settings/src/main/java/org/openbullet/settings/SettingsBackup.java) przechowuje jedną szyfrowaną kopię `OpenBulletSettings.json` w pliku `OpenBulletSettings.json.enc` w tym samym katalogu. Zapis kopii jest jawny. Edycja motywu nie zmienia tej kopii. Utrata katalogu oznacza utratę obu plików, dlatego przed migracją warto przenieść dodatkowy egzemplarz zweryfikowanej kopii na oddzielny nośnik.
+[SettingsBackup](../../java/openbullet-settings/src/main/java/org/openbullet/settings/SettingsBackup.java) przechowuje jedną szyfrowaną kopię `OpenBulletSettings.json` w pliku `OpenBulletSettings.json.enc` w tym samym katalogu. Kopię tworzy wywołanie `save`. Edycja motywu nie zmienia tej kopii. Utrata katalogu oznacza utratę obu plików, dlatego przed migracją warto przenieść dodatkowy egzemplarz zweryfikowanej kopii na oddzielny nośnik.
 
 | Operacja | Skutek |
 |---|---|

@@ -42,10 +42,14 @@ final class SettingsFiles {
     }
 
     static void commitWithBackup(Path document, String edited, Path backup, String previousJson) throws IOException {
+        commitWithBackup(document, edited, backup, StandardCharsets.UTF_8.newEncoder().encode(CharBuffer.wrap(previousJson)));
+    }
+
+    static void commitWithBackup(Path document, String edited, Path backup, ByteBuffer previousBytes) throws IOException {
         Files.createDirectories(document.getParent());
         // Prepare both files before replacing either. Each move is individually atomic.
         try (var next = new PendingFile(document, edited);
-             var previous = new PendingFile(backup, previousJson)) {
+             var previous = new PendingFile(backup, previousBytes)) {
             previous.commit();
             next.commit();
         }
