@@ -20,6 +20,26 @@ import static org.junit.jupiter.api.Assertions.*;
 class EmptyCoreTest {
     private final Path fixtures = Path.of(System.getenv("EMPTY_CORE_FIXTURES"));
 
+    @Test void coreEntityKeysAreRequiredSqliteIntegers() throws SQLException {
+        var url = "jdbc:sqlite:" + fixtures.resolve("reference.db").toUri().toASCIIString() + "?mode=ro&immutable=1";
+        try (var db = DriverManager.getConnection(url);
+             var sql = db.createStatement();
+             var keys = sql.executeQuery("""
+                     SELECT col.type, col."notnull", col.pk
+                     FROM sqlite_schema AS tbl, pragma_table_info(tbl.name) AS col
+                     WHERE tbl.type = 'table' AND tbl.name NOT GLOB '__EF*' AND col.name = 'Id'
+                     """)) {
+            int count = 0;
+            while (keys.next()) {
+                assertEquals("INTEGER", keys.getString(1));
+                assertEquals(1, keys.getInt(2));
+                assertEquals(1, keys.getInt(3));
+                count++;
+            }
+            assertEquals(7, count);
+        }
+    }
+
     @Test void rehearsesTwoIndependentEfCoreDatabases(@TempDir Path root) throws Exception {
         checkCurrent(root, fixtures.resolve("source.db"));
     }

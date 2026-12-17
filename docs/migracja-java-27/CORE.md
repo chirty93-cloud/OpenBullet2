@@ -14,7 +14,7 @@ Każdy typ należy do jednej grupy. Liczymy obsługę danych przez kod Javy. Sam
 | Częściowe mapowanie lub odczyt na potrzeby widoku | 4 | `OpenBulletSettings`, `GeneralSettings`, `ConfigSection`, `JobDisplayMode` |
 | Opcje katalogu danych | 1 | `UserDataSettingsOptions` |
 | Lokalny kanał aktualizacji | 1 | `UpdateChannel` |
-| Kandydat do kolejnych prac | 1 | `Entity` |
+| Model bazowy i identyfikatory JDBC | 1 | `Entity` |
 | Wymagają osobnego przeglądu ochrony danych | 2 | `SecuritySettings`, `GuestEntity` |
 | Zachowanie w lokalnym JSON bez interpretacji | 3 | `CustomSnippet`, `RemoteSettings`, `RemoteConfigsEndpoint` |
 | Poza zakresem migracji administracyjnej | 40 | Data (7), Hits (8), Jobs (6), Proxies wraz z Sources (11), Sharing (1), `ProxyCheckTarget` i sześć pozostałych encji |
@@ -66,9 +66,24 @@ Metody operują na ścieżkach systemu hosta bez odczytu plików, tworzenia kata
 
 ### 3. Granica warstwy danych
 
-[Entity](../../OpenBullet2.Core/Entities/Entity.cs) definiuje całkowite `Id`. [ApplicationDbContext](../../OpenBullet2.Core/ApplicationDbContext.cs) udostępnia siedem zbiorów encji. [Repozytoria](../../OpenBullet2.Core/Repositories) zależą od modelu encji, a implementacje bazodanowe od EF Core. [openbullet-database](../../java/openbullet-database) obsługuje kopie SQLite i weryfikację schematu. W Javie brakuje mapowania encji i repozytoriów.
+[Entity](../../OpenBullet2.Core/Entities/Entity.cs) definiuje całkowite `Id`. [ApplicationDbContext](../../OpenBullet2.Core/ApplicationDbContext.cs) udostępnia siedem zbiorów encji. [Repozytoria](../../OpenBullet2.Core/Repositories) zależą od modelu encji, a implementacje bazodanowe od EF Core. [openbullet-database](../../java/openbullet-database) obsługuje kopie SQLite i weryfikację schematu. Java obsługuje model bazowy i jego klucz. Mapowanie konkretnych encji i implementacja repozytoriów pozostają poza tym etapem.
 
-Przed pierwszym odczytem encji ustalić zgodność typu identyfikatora oraz zasady obsługi wartości pustych i czasu. `GuestEntity` dziedziczy po `Entity`, zawiera dane wrażliwe i kolekcję `ProxyGroupEntity`. Przegląd ochrony danych powinien określić minimalny zestaw pól dopuszczonych do widoku administracyjnego i wykluczyć automatyczną serializację relacji.
+[Entity w Javie](../../java/openbullet-database/src/main/java/org/openbullet/database/Entity.java) zachowuje mutowalny `int` i domyślne `0` z C#. `getId()` i `setId(int)` obsługują cały zakres od −2147483648 do 2147483647. Dwa różne obiekty o tym samym kluczu zachowują odrębną tożsamość. Nadanie klucza po utworzeniu obiektu nie zmienia jego pozycji w kolekcji opartej na haszowaniu.
+
+[Model EF Core](../../OpenBullet2.Core/Migrations/ApplicationDbContextModelSnapshot.cs) oznacza siedem kluczy `Id` jako generowane przy dodaniu. W SQLite jawne wstawienie zera zapisuje zero. Aby baza wygenerowała klucz, należy pominąć kolumnę `Id` przy wstawianiu i odczytać wynik `RETURNING Id`. Samo zero w obiekcie nie rozstrzyga, czy rekord już istnieje.
+
+[EntityIds](../../java/openbullet-database/src/main/java/org/openbullet/database/EntityIds.java) obsługuje indeksy JDBC liczone od 1. Konwersja korzysta z typów zwracanych przez sterownik Xerial.
+
+| Operacja | Kontrakt |
+|---|---|
+| `read` | Wymaga liczby całkowitej typu SQLite INTEGER w zakresie Int32. SQL NULL powoduje `SQLDataException` ze stanem `22004`. |
+| `readNullable` | Dopuszcza także SQL NULL i zwraca wtedy `null`, np. dla brakującego wiersza w złączeniu zewnętrznym. |
+| Obie metody odczytu | Przekroczenie zakresu daje stan `22003`. TEXT, REAL i BLOB dają `22005`, nawet gdy wartość wygląda jak liczba. |
+| `bind` i `bindNullable` | Wiążą parametr przez `setInt`. Druga metoda obsługuje również `null` przez `setNull` z typem INTEGER. |
+
+[Testy modelu](../../java/openbullet-database/src/test/java/org/openbullet/database/EntityTest.java) korzystają z SQLite w pamięci. [Test zgodności EF](../../java/openbullet-migration/src/test/java/org/openbullet/migration/EmptyCoreTest.java) sprawdza metadane kluczy na pustej bazie referencyjnej i pomija tabele techniczne EF.
+
+Dla pozostałych pól encji trzeba ustalić zasady obsługi wartości pustych i czasu. `GuestEntity` dziedziczy po `Entity`, zawiera dane wrażliwe i kolekcję `ProxyGroupEntity`. Przegląd ochrony danych powinien określić minimalny zestaw pól dopuszczonych do widoku administracyjnego i wykluczyć automatyczną serializację relacji.
 
 ## Spis deklaracji
 

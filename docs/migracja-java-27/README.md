@@ -8,7 +8,7 @@
 
 [openbullet-settings](../../java/openbullet-settings) obsługuje ustawienia wyglądu w lokalnym JSON, [motywy CSS](MODELE.md#e-motywy-css) i oba widoki dla klienta przeglądarkowego. Do odczytu i zapisu JSON używa Gson 2.15.0.
 
-[openbullet-database](../../java/openbullet-database) tworzy, sprawdza i odtwarza kopie SQLite przez sterownik Xerial SQLite JDBC 3.55.0.0. Szyfrowanie strumieniowe zapewnia Google Tink 1.24.0.
+[openbullet-database](../../java/openbullet-database) tworzy, sprawdza i odtwarza kopie SQLite przez sterownik Xerial SQLite JDBC 3.55.0.0. Szyfrowanie strumieniowe zapewnia Google Tink 1.24.0. Moduł zawiera także [model Entity i kontrakty identyfikatorów JDBC](CORE.md#3-granica-warstwy-danych).
 
 [openbullet-migration](../../java/openbullet-migration) łączy kontrolę ustawień i bazy w [jedną próbę offline](MODELE.md#próba-łączna-a–d). Opcjonalnie obejmuje też [katalog motywów](MODELE.md#próba-z-motywami). [Próba odtworzenia](MODELE.md#próba-z-szyfrowanych-kopii) sprawdza te same dane bez dostępu do aktywnej instalacji. [Podpisana sesja](MODELE.md#podpisana-sesja-kopii) wykrywa zamianę plików między zestawami. [VerifySession](MODELE.md#weryfikacja-bez-odszyfrowania) sprawdza przeniesiony zestaw bez haseł.
 
@@ -30,6 +30,8 @@
 | Ustawienia wyglądu i widoki przeglądarkowe | 20 |
 | Zapis, kopia i przywracanie wyglądu | 9 |
 | Szyfrowana kopia całego dokumentu | 8 |
+| Model Entity i konwersja identyfikatorów JDBC | 12 |
+| Zgodność kluczy z bazą EF Core | 1 |
 | Kopie i odtwarzanie SQLite | 14 |
 | Szyfrowane kopie SQLite | 7 |
 | Zgodność schematu SQLite i historii migracji | 11 |
@@ -55,9 +57,9 @@
 | Próba odtworzenia trzech szyfrowanych kopii | 6 |
 | Podpisany zestaw trzech szyfrowanych kopii | 6 |
 | Weryfikacja podpisanego zestawu bez odszyfrowania | 8 |
-| **Razem** | **522** |
+| **Razem** | **535** |
 
-Pełny zestaw na Linuksie obejmuje 522 testy. Na Windows oczekujemy 520 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+Pełny zestaw na Linuksie obejmuje 535 testów. Na Windows oczekujemy 533 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
