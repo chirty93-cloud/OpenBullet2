@@ -32,7 +32,29 @@ public final class DatabaseMigration {
         }
     }
 
+    // EF Core migration IDs registered by the five .Designer.cs files at revision 6b244ac7.
+    private static final List<String> CORE_HISTORY = List.of(
+            "20201228145119_Initial",
+            "20240220175839_ProxyGroupDeleteRelationships",
+            "20260517130000_AddProxyQuality",
+            "20260525061437_AddJobLastRunOutcome",
+            "20260525135155_ChangeWordlistTotalToLong");
+
     private final List<Step> steps;
+    private final DatabaseSchema target;
+
+    /** Carry the current Core schema forward without inventing EF migrations for JSON models. */
+    public static DatabaseMigration forCurrentCore(DatabaseSchema trustedReference) {
+        if (!trustedReference.migrations().equals(CORE_HISTORY)) {
+            throw new IllegalArgumentException("Expected the complete Core migration history at 6b244ac7");
+        }
+        return new DatabaseMigration(trustedReference);
+    }
+
+    private DatabaseMigration(DatabaseSchema trustedReference) {
+        steps = List.of();
+        target = trustedReference;
+    }
 
     public DatabaseMigration(List<Step> steps) {
         this.steps = List.copyOf(steps);
@@ -46,6 +68,7 @@ public final class DatabaseMigration {
             }
             expected = step.after();
         }
+        target = expected;
     }
 
     /** Publishes a new plain SQLite database and returns its SHA-256. Already applied steps are skipped. */
@@ -63,7 +86,7 @@ public final class DatabaseMigration {
                 var current = DatabaseSchema.read(sql);
                 int start = 0;
                 while (start < steps.size() && !steps.get(start).before().equals(current)) start++;
-                if (start == steps.size()) steps.getLast().after().requireMatch(current);
+                if (start == steps.size()) target.requireMatch(current);
                 for (int i = start; i < steps.size(); i++) {
                     var step = steps.get(i);
                     for (String statement : step.statements()) sql.execute(statement);

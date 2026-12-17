@@ -1,0 +1,61 @@
+# Plany migracji modeli Core i Web
+
+Wersja źródłowa to `6b244ac7`. Wynikiem próby są dwa oddzielne pliki w prywatnym katalogu docelowym oraz dwa widoki JSON w pamięci. Kod nie przełącza działającej aplikacji. Ustawienia interfejsu nadal pochodzą z pliku [OpenBulletSettings.json](../../OpenBullet2.Core/Services/OpenBulletSettingsService.cs). Tabela `preferences` występuje jedynie w testach mechanizmu migracji.
+
+| Plan | Dane wejściowe | Wynik | Warunek odbioru |
+|---|---|---|---|
+| A. Ustawienia lokalne | [OpenBulletSettings](../../OpenBullet2.Core/Models/Settings/OpenBulletSettings.cs) | Nowy dokument UTF-8 | Ponowny import daje ten sam dokument, wartości spoza zakresu pozostają w pliku lokalnym. |
+| B. Wygląd | [CustomizationSettings](../../OpenBullet2.Core/Models/Settings/CustomizationSettings.cs) | [OBCustomizationSettingsDto](../../OpenBullet2.Web/Dtos/Settings/OBCustomizationSettingsDto.cs) | Widok zawiera dokładnie cztery pola. |
+| C. Widok ograniczony | [GeneralSettings](../../OpenBullet2.Core/Models/Settings/GeneralSettings.cs) i wygląd | [SafeOpenBulletSettingsDto](../../OpenBullet2.Web/Dtos/Settings/SafeOpenBulletSettingsDto.cs) | Widok zawiera dwa obiekty i łącznie pięć pól skalarnych zgodnych z [klientem](../../openbullet2-web-client/src/app/main/dtos/settings/ob-settings.dto.ts). |
+| D. Istniejąca baza Core | SQLite po migracjach EF Core | Nowa, sprawdzona kopia z zachowanym schematem | Zgodność historii, definicji SQL, wersji i liczby wierszy w obsługiwanych tabelach. |
+
+## Przygotowanie
+
+1. Przygotuj oddzielny prywatny katalog na chronionym nośniku z obsługą dowiązań twardych. Użyj nowych nazw plików. Wyniki lokalne są jawne i mogą zawierać prywatne dane.
+2. Przed przeniesieniem wykonaj [kopie ustawień i SQLite](README.md#pełna-kopia-lokalnego-dokumentu) przez `SettingsBackup.save` i `DatabaseBackup.saveEncrypted`. Sprawdź je przez `verify` i `verifyEncrypted`, a odtworzenie przećwicz w osobnym katalogu. Zapisz sumy, wersję aplikacji i datę w zaufanym rejestrze.
+3. Dla próby użyj syntetycznych danych. Przy ostatecznym przejściu wstrzymaj zapisy przed pobraniem obu plików. JSON i SQLite nie mają wspólnej transakcji.
+
+## A–C. Dokument i widoki interfejsu
+
+[SettingsMigration](../../java/openbullet-settings/src/main/java/org/openbullet/settings/SettingsMigration.java) wymaga przynajmniej jednej rozpoznanej sekcji. Weryfikuje składnię, powtórzone klucze, wielkość liter i typy obsługiwanych pól. Brakujące właściwości wyglądu otrzymują 24 wartości domyślne modelu C#. W sekcji ogólnej uzupełniane są tylko trzy poniższe właściwości.
+
+| Pole lokalne | Domyślna wartość | Pole w widoku ograniczonym |
+|---|---|---|
+| `GeneralSettings.ConfigSectionOnLoad` | 2 | `generalSettings.configSectionOnLoad` |
+| `GeneralSettings.DefaultJobDisplayMode` | 0 | `generalSettings.defaultJobDisplayMode` |
+| `GeneralSettings.JobManagerUpdateInterval` | 1000 ms | `generalSettings.jobManagerUpdateInterval` |
+| `CustomizationSettings.WordWrap` | false | `customizationSettings.wordWrap` |
+| `CustomizationSettings.PlaySoundOnHit` | false | `customizationSettings.playSoundOnHit` |
+
+W lokalnym JSON wartości wyliczeniowe pozostają liczbami. W widoku Web indeksy sekcji 0–6 odpowiadają kolejno `metadata`, `readme`, `stacker`, `loliCode`, `settings`, `cSharpCode` i `loliScript`. Tryby 0 i 1 odpowiadają `standard` i `detailed`. Nieznany indeks przerywa przygotowanie. Widok B zawiera wyłącznie `theme`, `monacoTheme`, `wordWrap` i `playSoundOnHit`.
+
+```java
+var plan = SettingsMigration.prepare(Files.readString(source.resolve("OpenBulletSettings.json")));
+String appearance = plan.customizationWebJson();
+String limited = plan.limitedWebJson();
+plan.publish(staging.resolve("OpenBulletSettings.json"));
+```
+
+Porównaj oba widoki przed zapisem i po ponownym odczycie. W lokalnym pliku sprawdź zachowanie nieznanych pól oraz wartości null. Formatowanie JSON może się zmienić. Nie udostępniaj dokumentu lokalnego przez API. Widok B dotyczy tylko wyglądu. Pełny administracyjny kontrakt aplikacji i obsługa uprawnień pozostają poza tym etapem.
+
+## D. Przeniesienie zgodnego schematu Core
+
+[DatabaseMigration.forCurrentCore](../../java/openbullet-database/src/main/java/org/openbullet/database/DatabaseMigration.java) przyjmuje wzorzec z zamkniętej bazy referencyjnej przygotowanej niezależnie dla tej samej wersji Core. Wymaga pięciu identyfikatorów z [migracji EF Core](../../OpenBullet2.Core/Migrations) w kolejności ich znaczników czasu.
+
+```java
+var expected = DatabaseBackup.inspectSchema(trustedReference);
+var transfer = DatabaseMigration.forCurrentCore(expected);
+Path output = staging.resolve("OpenBullet.db");
+String digest = transfer.migrate(source.resolve("OpenBullet.db"), output);
+DatabaseBackup.verify(output, digest);
+```
+
+Plan porównuje schemat spójnej kopii z wzorcem przed publikacją. Różnice w historii, `application_id`, `user_version` lub definicjach SQL zatrzymują próbę. Nie generuje DDL, nie dopisuje brakujących wpisów EF i nie zmienia danych. Starsze lub nowsze wersje wymagają osobnego planu. Kopia fizyczna zachowuje wszystkie tabele. Przeniesienie pliku nie oznacza dostępności ich modeli i repozytoriów w Javie.
+
+## Odbiór i powrót
+
+- Zapisz wynik testów, sumy plików i różnice danych w protokole próby. Sprawdź w szczególności liczby rekordów, klucze, Unicode i NULL. Porównanie danych biznesowych pozostaje osobnym krokiem.
+- Gdy którakolwiek część zawiedzie, zatrzymaj przełączenie. Zachowaj źródło i użyj nowego katalogu dla kolejnej próby. Po udanej weryfikacji tylko jedna wersja aplikacji powinna przyjmować zapisy.
+- Przed pierwszym zapisem w nowej wersji można wrócić do oryginalnego katalogu. Późniejsze zmiany trzeba uzgodnić przed powrotem. W razie utraty źródła odtwórz zweryfikowane kopie do pustego katalogu i ponów kontrolę.
+
+[Przypadki referencyjne](../../java/openbullet-settings/src/test/resources/safe-settings.tsv) wygenerowano z modeli .NET 10 i serializacji Web z [Program.cs](../../OpenBullet2.Web/Program.cs). [Testy JSON](../../java/openbullet-settings/src/test/java/org/openbullet/settings/SettingsMigrationTest.java) porównują 14 kombinacji wyliczeń. Osobna próba odczytu wyników Javy w .NET potwierdziła te same 14 widoków. [Testy SQLite](../../java/openbullet-database/src/test/java/org/openbullet/database/DatabaseMigrationTest.java) używają syntetycznej struktury z rzeczywistymi identyfikatorami EF. Nie potwierdzają zgodności pełnej bazy produkcyjnej.

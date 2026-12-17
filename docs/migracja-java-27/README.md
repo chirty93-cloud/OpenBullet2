@@ -1,5 +1,7 @@
 # Plan migracji do Javy 27
 
+[Plany migracji modeli Core i Web](MODELE.md) opisują przygotowanie plików, mapowanie pól, warunki odbioru i powrót do poprzedniej wersji.
+
 **Trzy moduły działają na JDK 27.** [rurilib-values](../../java/rurilib-values) zawiera konwersję rozmiarów, czasu i typów prostych, operacje na tekście, kolekcjach i plikach lokalnych, kodowanie bajtów oraz kompresję GZip. Biblioteka korzysta wyłącznie z `java.base`. W tym module JUnit i Gson służą do testów.
 
 [openbullet-settings](../../java/openbullet-settings) obsługuje ustawienia wyglądu w lokalnym JSON i oba widoki dla klienta przeglądarkowego. Do odczytu i zapisu JSON używa Gson 2.15.0.
@@ -28,9 +30,11 @@
 | Szyfrowane kopie SQLite | 7 |
 | Zgodność schematu SQLite i historii migracji | 11 |
 | Migracje schematu na kopii SQLite | 9 |
-| **Razem** | **335** |
+| Przeniesienie preferencji i kontrakty Web | 24 |
+| Zgodność przenoszonej bazy Core | 2 |
+| **Razem** | **361** |
 
-Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 334 wykonywanych testów i jeden pomijany.
+Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 360 wykonywanych testów i jeden pomijany.
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
@@ -275,7 +279,7 @@ String limited = settings.limitedWebJson();
 
 [Trzy zestawy referencyjne](../../java/openbullet-settings/src/test/resources/appearance.json) powstały na .NET 10 z modelu Core i dwóch klas DTO. Do lokalnej serializacji użyto Newtonsoft.Json 13.0.4, a do widoków System.Text.Json z ustawieniami Web. [Testy](../../java/openbullet-settings/src/test/java/org/openbullet/settings/CustomizationSettingsTest.java) porównują strukturę JSON, w tym dokładne zestawy kluczy. Dodatkowo w jednorazowej próbie połączono trzy dokumenty z trzema zestawami zmian. Po odczycie w .NET wszystkie 216 porównań pól dało zgodne wyniki.
 
-Po kompilacji można sprawdzić odwołania do jedenastu metod modułu poleceniem `java tools/AuditApi.java openbullet-settings` w katalogu `java`. Bez argumentu narzędzie sprawdza `rurilib-values`.
+Po kompilacji można sprawdzić odwołania do metod modułu poleceniem `java tools/AuditApi.java openbullet-settings` w katalogu `java`. Bez argumentu narzędzie sprawdza `rurilib-values`.
 
 ### Trwały zapis i cofanie zmian wyglądu
 
@@ -421,7 +425,7 @@ Metody zgłaszają `IOException` lub `SQLException`. Korzystają z plików tymcz
 | Etap | Zakres i zależności | Co sprawdzić przed przejściem dalej |
 |---|---|---|
 | 1. Biblioteka | Sklasyfikować pozostałe publiczne typy `RuriLib.*` i ich testy jako przenoszone, zastępowane przez JDK lub wycofywane. Rozszerzać [mapę metod i testów](API.md) o kolejne typy. | Każdy zachowany typ ma konsumenta i test. Dla świadomych odstępstw wskazać powód oraz konsekwencje dla użytkownika. |
-| 2. Dane i konsola | [Core](../../OpenBullet2.Core/OpenBullet2.Core.csproj) używa EF Core i SQLite. Oddzielić model od dostępu do danych. Kopie SQLite korzystają już z JDBC. Można wymagać zgodności schematu przy odtworzeniu. Można wykonać plan migracji na osobnej kopii. Pozostaje przygotowanie planów dla konkretnych wersji aplikacji i przeniesienie modeli danych. [Console](../../OpenBullet2.Console/OpenBullet2.Console.csproj) zależy bezpośrednio od RuriLib, więc lokalne operacje, np. prezentacja rozmiarów, można przetestować przed ukończeniem bazy. | Na syntetycznej kopii SQLite porównać klucze, liczby rekordów, wartości puste, Unicode i daty. Sprawdzić ponowny import i odtworzenie kopii. Dla konsoli porównać tekst, strumień błędów i kody wyjścia. |
+| 2. Dane i konsola | [Core](../../OpenBullet2.Core/OpenBullet2.Core.csproj) używa EF Core i SQLite. Oddzielić model od dostępu do danych. Kopie SQLite korzystają już z JDBC. Można wymagać zgodności schematu przy odtworzeniu. Można wykonać plan migracji na osobnej kopii. Dla rewizji `6b244ac7` dostępny jest [plan przeniesienia zgodnej bazy](MODELE.md). Zmiany między wersjami wymagają osobnych planów. [Console](../../OpenBullet2.Console/OpenBullet2.Console.csproj) zależy bezpośrednio od RuriLib, więc lokalne operacje, np. prezentacja rozmiarów, można przetestować przed ukończeniem bazy. | Na syntetycznej kopii SQLite porównać klucze, liczby rekordów, wartości puste, Unicode i daty. Sprawdzić ponowny import i odtworzenie kopii. Dla konsoli porównać tekst, strumień błędów i kody wyjścia. |
 | 3. Serwer | [Web](../../OpenBullet2.Web/OpenBullet2.Web.csproj) zależy od Core. Zdefiniować kontrakty OpenAPI dla zachowanych funkcji, np. ustawień użytkownika. Osobno zinwentaryzować zdarzenia SignalR. Zwykły WebSocket nie gwarantuje zgodności z klientem SignalR. | Testy kontraktowe obejmują statusy HTTP, nazwy pól JSON, brak uprawnień, niezależność danych użytkowników i zgodność komunikatów z klientem. |
 | 4. Przeglądarka | [Angular 17](../../openbullet2-web-client/package.json) zachować w pierwszym wydaniu. Jeśli cały interfejs ma powstawać w Javie, po ustabilizowaniu API zastąpić widoki stronami renderowanymi na serwerze, zaczynając od ustawień. | Porównać te same scenariusze użytkownika w obu wersjach. Sprawdzić dostępność z klawiatury, lokalizację i różnicę między milisekundami klienta a czasem serwera. |
 | 5. Pulpit | [Native](../../OpenBullet2.Native/OpenBullet2.Native.csproj) to WPF na Windows. Zaprojektować widoki JavaFX współdzielące model z Core. Zacząć od jednego ekranu ustawień. | Na Windows sprawdzić zapis i odczyt ustawień, skalowanie, nawigację klawiaturą i uruchomienie pakietu na czystym systemie. |

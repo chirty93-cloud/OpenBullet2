@@ -153,4 +153,30 @@ class DatabaseMigrationTest {
         plan.migrate(source, output);
         assertEquals(middle, DatabaseBackup.inspectSchema(output));
     }
+
+    @Test
+    void currentCoreRequiresAllFiveMigrations() {
+        assertThrows(IllegalArgumentException.class, () -> DatabaseMigration.forCurrentCore(initial));
+    }
+
+    @Test
+    void currentCoreChecksDefinitionsAndPreservesHistory() throws Exception {
+        execute(source, "DELETE FROM __EFMigrationsHistory", """
+                INSERT INTO __EFMigrationsHistory VALUES
+                  ('20201228145119_Initial'),
+                  ('20240220175839_ProxyGroupDeleteRelationships'),
+                  ('20260517130000_AddProxyQuality'),
+                  ('20260525061437_AddJobLastRunOutcome'),
+                  ('20260525135155_ChangeWordlistTotalToLong')
+                """);
+        var reference = DatabaseBackup.inspectSchema(source);
+        var plan = DatabaseMigration.forCurrentCore(reference);
+        var checksum = plan.migrate(source, output);
+        DatabaseBackup.verify(output, checksum);
+        assertEquals(reference, DatabaseBackup.inspectSchema(output));
+
+        Files.delete(output);
+        execute(source, "CREATE INDEX unexpected ON preferences(theme)");
+        assertRejected(plan);
+    }
 }

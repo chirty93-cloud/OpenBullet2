@@ -62,6 +62,10 @@ final class SettingsFiles {
             }
         }
 
+        void publishNew() throws IOException {
+            Files.createLink(target, temp);
+        }
+
         void commit() throws IOException {
             Files.move(temp, target, ATOMIC_MOVE, REPLACE_EXISTING);
         }

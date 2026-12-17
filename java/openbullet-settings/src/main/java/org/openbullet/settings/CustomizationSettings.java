@@ -76,7 +76,7 @@ public final class CustomizationSettings {
         }
     }
 
-    private static JsonObject object(String json) {
+    static JsonObject object(String json) {
         try {
             checkKeys(json);
             var result = JSON.fromJson(json, JsonObject.class);
