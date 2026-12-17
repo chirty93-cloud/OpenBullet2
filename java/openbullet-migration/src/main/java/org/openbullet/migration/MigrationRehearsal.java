@@ -2,13 +2,16 @@ package org.openbullet.migration;
 
 import org.openbullet.database.DatabaseBackup;
 import org.openbullet.database.DatabaseMigration;
+import org.openbullet.settings.SettingsBackup;
 import org.openbullet.settings.SettingsMigration;
+import org.openbullet.settings.ThemeBackup;
 import org.openbullet.settings.ThemeStore;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.security.GeneralSecurityException;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -47,6 +50,41 @@ public final class MigrationRehearsal {
             var selection = copy.selection(selected);
             var report = checkDatabase(database, trustedReference, work.directory());
             return new ThemeReport(report, names.size(), selection);
+        }
+    }
+
+    /** Independent full settings (OBS), SQLite (OBD) and CSS (OBT) archives. */
+    public record EncryptedBackups(Path settings, Path database, Path themes) {}
+
+    /**
+     * Restore into disposable storage, then rehearse the same transfer as runWithThemes.
+     * The caller supplies a consistent set of archives and retains ownership of all passphrases.
+     */
+    public static ThemeReport runEncrypted(EncryptedBackups backups, Path trustedReference,
+                                           Path privateWorkDirectory, char[] settingsPassword,
+                                           char[] databasePassword, char[] themesPassword)
+            throws IOException, GeneralSecurityException, SQLException {
+        if (!Files.isRegularFile(backups.settings(), LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Expected a regular settings backup");
+        }
+        var expected = DatabaseBackup.inspectSchema(trustedReference);
+        DatabaseMigration.forCurrentCore(expected);
+
+        try (var work = Workspace.create(privateWorkDirectory)) {
+            var directory = work.directory();
+            var settings = directory.resolve("OpenBulletSettings.json");
+            var database = directory.resolve("OpenBullet.db");
+            var themes = directory.resolve("Themes");
+
+            // SettingsBackup restores beside its snapshot. Never run it in the source directory.
+            Files.copy(backups.settings(), directory.resolve("OpenBulletSettings.json.enc"), LinkOption.NOFOLLOW_LINKS);
+            new SettingsBackup(directory).restore(settingsPassword);
+            DatabaseBackup.restoreEncrypted(backups.database(), databasePassword, database, expected);
+            int restored = ThemeBackup.restore(backups.themes(), themesPassword, themes);
+
+            var report = runWithThemes(settings, database, trustedReference, themes, directory);
+            if (report.themeCount() != restored) throw new IOException("Restored theme count changed");
+            return report;
         }
     }
 

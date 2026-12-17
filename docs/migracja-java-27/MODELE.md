@@ -56,6 +56,32 @@ Próba odczytuje wybór motywu po ponownym imporcie JSON, kopiuje arkusze do kat
 
 Wszystkie cztery stany pozwalają dokończyć próbę. Brak wskazanego katalogu, niedozwolona nazwa lub błąd kopiowania przerywa próbę. Po sukcesie lub wyjątku metoda usuwa również roboczy katalog arkuszy. Do trwałego przeniesienia plików służy [plan E](#e-motywy-css).
 
+### Próba z szyfrowanych kopii
+
+`MigrationRehearsal.runEncrypted` odtwarza dane w katalogu roboczym i wykonuje plany A–E. Przygotuj pełną kopię dokumentu ustawień (`OBS`), kopię SQLite (`OBD`), archiwum motywów (`OBT`) oraz oddzielną, zamkniętą bazę wzorcową. Nazwy plików w przykładzie są umowne. Każde hasło aplikacja przekazuje w osobnej tablicy `char[]`.
+
+```java
+var archives = new MigrationRehearsal.EncryptedBackups(
+        backups.resolve("OpenBulletSettings.json.enc"),
+        backups.resolve("OpenBullet.db.enc"),
+        backups.resolve("Themes.obt"));
+try {
+    var report = MigrationRehearsal.runEncrypted(archives, trustedReference,
+            privateWorkDirectory, settingsPassword, databasePassword, themesPassword);
+    // report.database(), report.themeCount(), report.selection()
+} finally {
+    java.util.Arrays.fill(settingsPassword, '\0');
+    java.util.Arrays.fill(databasePassword, '\0');
+    java.util.Arrays.fill(themesPassword, '\0');
+}
+```
+
+Procedura sprawdza schemat bazy przy odtwarzaniu i porównuje liczbę odtworzonych motywów z wynikiem próby. Raport ma ten sam format co w `runWithThemes`. Stan `MISSING` lub `CASE_MISMATCH` wymaga sprawdzenia wyboru motywu. Kopie częściowe `OBA` i `OBP` nie zastępują pełnej kopii ustawień.
+
+**Spójność zestawu.** Uwierzytelnienie każdego archiwum potwierdza jego integralność. Trzy poprawne archiwa mogą pochodzić z różnych instalacji lub chwil. Przed próbą porównaj ich sumy z zaufanym rejestrem jednej sesji tworzenia kopii przy wstrzymanych zapisach.
+
+**Dane tymczasowe.** Użyj prywatnego katalogu na chronionym nośniku z miejscem na odszyfrowane pliki oraz ich kopie migracyjne. Metoda usuwa swój katalog roboczy po sukcesie i przy wyjątku. Po awarii procesu lub błędzie usuwania sprawdź pozostałości `.rehearsal-*`. Aktywna instalacja nie jest potrzebna. [Testy](../../java/openbullet-migration/src/test/java/org/openbullet/migration/MigrationRehearsalTest.java) porównują raport z próbą na plikach źródłowych i sprawdzają sprzątanie po błędach odtwarzania i walidacji.
+
 ### Test z EF Core
 
 [Generator testowy](../../java/tools/EmptyCore) wykonuje pięć migracji z repozytorium niezależnie dla dwóch pustych plików SQLite. Używa EF Core 10.0.7 i minimalnego kontekstu bez usług aplikacji. [EmptyCoreTest](../../java/openbullet-migration/src/test/java/org/openbullet/migration/EmptyCoreTest.java) porównuje schematy, wykonuje próbę na kopiach, sprawdza 9 tabel i 5 wierszy historii EF, a następnie porównuje pliki wejściowe z oryginałami bajt po bajcie.

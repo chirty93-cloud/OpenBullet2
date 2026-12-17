@@ -2,15 +2,20 @@ package org.openbullet.migration;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.openbullet.database.DatabaseBackup;
+import org.openbullet.settings.SettingsBackup;
+import org.openbullet.settings.ThemeBackup;
 import org.openbullet.settings.ThemeStore.Selection;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.GeneralSecurityException;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.List;
@@ -66,6 +71,82 @@ class MigrationRehearsalTest {
 
     private MigrationRehearsal.ThemeReport withThemes(Path themes) throws Exception {
         return MigrationRehearsal.runWithThemes(settings, database, reference, themes, work);
+    }
+
+    @Nested
+    class Encrypted {
+        private final char[] jsonKey = "test-settings-Łódź".toCharArray();
+        private final char[] dbKey = "test-db".toCharArray();
+        private final char[] cssKey = "test-css".toCharArray();
+        private MigrationRehearsal.EncryptedBackups backups;
+        private Path live;
+
+        @BeforeEach void archive() throws Exception {
+            live = Files.writeString(root.resolve("OpenBulletSettings.json"), """
+                    {"CustomizationSettings":{"Theme":"Łąka"},"GeneralSettings":{"Culture":"pl"}}
+                    """);
+            var themes = Files.createDirectory(root.resolve("Themes"));
+            Files.writeString(themes.resolve("Łąka.css"), "body {}");
+            Files.createFile(themes.resolve("Noc.css"));
+            backups = new MigrationRehearsal.EncryptedBackups(root.resolve("OpenBulletSettings.json.enc"),
+                    root.resolve("database.enc"), root.resolve("themes.obt"));
+            new SettingsBackup(root).save(jsonKey);
+            DatabaseBackup.saveEncrypted(database, backups.database(), dbKey);
+            ThemeBackup.save(themes, backups.themes(), cssKey);
+        }
+
+        private MigrationRehearsal.ThemeReport run() throws Exception {
+            return MigrationRehearsal.runEncrypted(backups, reference, work, jsonKey, dbKey, cssKey);
+        }
+
+        @Test void usesOnlyArchivesAndLeavesLaterEditsAlone() throws Exception {
+            var expected = MigrationRehearsal.runWithThemes(live, database, reference, root.resolve("Themes"), work);
+            Files.writeString(live, "later change");
+            Files.delete(root.resolve("Themes/Łąka.css"));
+            Files.delete(database);
+            var original = Files.readAllBytes(backups.settings());
+            var db = Files.readAllBytes(backups.database());
+            var css = Files.readAllBytes(backups.themes());
+            var result = run();
+            assertEquals(expected, result);
+            assertEquals(Selection.PRESENT, result.selection());
+            assertEquals(2, result.themeCount());
+            assertEquals("later change", Files.readString(live));
+            assertFalse(Files.exists(database));
+            assertFalse(Files.exists(root.resolve("Themes/Łąka.css")));
+            assertArrayEquals(original, Files.readAllBytes(backups.settings()));
+            assertArrayEquals(db, Files.readAllBytes(backups.database()));
+            assertArrayEquals(css, Files.readAllBytes(backups.themes()));
+        }
+
+        @Test void rejectsWrongSettingsPassword() {
+            jsonKey[0] = 'X';
+            assertThrows(GeneralSecurityException.class, this::run);
+        }
+
+        @Test void cleansUpSettingsAfterDatabaseAuthenticationFailure() {
+            dbKey[0] = 'X';
+            assertThrows(IOException.class, this::run);
+        }
+
+        @Test void cleansUpDatabaseAndSettingsAfterThemeTampering() throws IOException {
+            var bytes = Files.readAllBytes(backups.themes());
+            bytes[bytes.length - 1] ^= 1;
+            Files.write(backups.themes(), bytes);
+            assertThrows(GeneralSecurityException.class, this::run);
+            assertArrayEquals(bytes, Files.readAllBytes(backups.themes()));
+        }
+
+        @Test void requiresIndependentMatchingSchema() throws Exception {
+            execute(reference, "CREATE INDEX unexpected ON empty_table(id)");
+            assertThrows(SQLException.class, this::run);
+        }
+
+        @Test void cleansUpAllRestoredFilesAfterInvalidSettings() throws Exception {
+            Files.writeString(live, "{\"GeneralSettings\":{\"Culture\":42}}");
+            new SettingsBackup(root).save(jsonKey);
+            assertThrows(IllegalArgumentException.class, this::run);
+        }
     }
 
     @ParameterizedTest
