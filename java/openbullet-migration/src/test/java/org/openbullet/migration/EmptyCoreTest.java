@@ -5,6 +5,8 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.openbullet.database.CoreIntegrityRepository;
+import org.openbullet.database.GuestSummaryRepository;
 import org.openbullet.database.DatabaseBackup;
 import org.openbullet.database.DatabaseMigration;
 import org.openbullet.database.DbGuestRepository;
@@ -24,6 +26,45 @@ import static org.junit.jupiter.api.Assertions.*;
 class EmptyCoreTest {
     private final Path fixtures = Path.of(System.getenv("EMPTY_CORE_FIXTURES"));
 
+    @ParameterizedTest
+    @ValueSource(strings = {"reference.db", "resumed-1.db", "resumed-2.db", "resumed-3.db", "resumed-4.db"})
+    void validatesEntityKeysWithoutModifyingMigratedFiles(String fixture, @TempDir Path root) throws Exception {
+        var source = fixtures.resolve(fixture);
+        var copy = Files.copy(source, root.resolve("audit.db"));
+        var schema = DatabaseBackup.inspectSchema(fixtures.resolve("reference.db"));
+        var audit = new CoreIntegrityRepository(new SqliteDatabase(copy));
+        var report = audit.inspect(schema);
+        assertTrue(report.valid());
+        assertEquals(7, report.tablesChecked());
+        assertEquals(-1, Files.mismatch(source, copy));
+    }
+
+    @Test void reportsInvalidKeysAndRejectsChangedSchema(@TempDir Path root) throws Exception {
+        var source = fixtures.resolve("reference.db");
+        var copy = Files.copy(source, root.resolve("invalid.db"));
+        var audit = new CoreIntegrityRepository(new SqliteDatabase(copy));
+        var expected = DatabaseBackup.inspectSchema(source);
+        String url = "jdbc:sqlite:" + copy.toUri().toASCIIString() + "?mode=rw";
+        try (var db = DriverManager.getConnection(url); var sql = db.createStatement()) {
+            sql.execute("CREATE TABLE audit_test(guest INTEGER REFERENCES Guests(Id))");
+        }
+        assertThrows(SQLException.class, () -> audit.inspect(expected));
+        var extended = DatabaseBackup.inspectSchema(copy);
+        try (var db = DriverManager.getConnection(url); var sql = db.createStatement()) {
+            sql.execute("PRAGMA foreign_keys=OFF");
+            sql.execute("INSERT INTO audit_test VALUES (999)");
+            sql.execute("""
+                    INSERT INTO Guests(Id, AccessExpiration) VALUES
+                    (-2147483649, '2024-01-01 00:00:00'), (2147483648, '2024-01-01 00:00:00'),
+                    (-2147483648, '2024-01-01 00:00:00'), (2147483647, '2024-01-01 00:00:00')
+                    """);
+        }
+        var report = audit.inspect(extended);
+        assertFalse(report.valid());
+        assertEquals(2, report.invalidIds());
+        assertEquals(1, report.foreignKeyViolations());
+    }
+
     @Test void guestRepositoryMatchesMigratedCoreTable(@TempDir Path root) throws Exception {
         var copy = Files.copy(fixtures.resolve("reference.db"), root.resolve("guests.db"));
         var guests = new DbGuestRepository(new SqliteDatabase(copy));
@@ -34,6 +75,8 @@ class EmptyCoreTest {
         guests.add(guest);
         assertTrue(guest.getId() > 0);
         assertEquals(guest.summary(), guests.get(guest.getId()).orElseThrow().summary());
+        var summaries = new GuestSummaryRepository(new SqliteDatabase(copy));
+        assertEquals(List.of(guest.summary()), summaries.getAll());
         guest.setUsername(null);
         guests.update(guest);
         assertNull(guests.get(guest.getId()).orElseThrow().getUsername());

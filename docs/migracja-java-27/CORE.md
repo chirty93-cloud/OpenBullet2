@@ -126,6 +126,22 @@ Do widoku administracyjnego przekazuj wyłącznie `GuestEntity.Summary`. Metoda 
 
 Zakres obejmuje zachowanie bazy wobec zmian w `GuestEntity`. Test wykorzystuje puste rekordy syntetyczne. Nie wprowadza do Javy `ProxyGroupEntity`, `IProxyGroupRepository`, `DbProxyGroupRepository` ani nawigacji z konta gościa.
 
+### Repozytoria tylko do odczytu
+
+[GuestSummaryRepository](../../java/openbullet-database/src/main/java/org/openbullet/database/GuestSummaryRepository.java) pobiera wyłącznie `Id`, `Username` i `AccessExpiration`. Do odczytu listy administracyjnej użyj `getAll()`, a do odczytu jednego wpisu `get(id)`. Obie metody tworzą `GuestEntity.Summary` bez wczytywania pełnych encji. [Test widoku](../../java/openbullet-database/src/test/java/org/openbullet/database/GuestSummaryRepositoryTest.java) korzysta z tabeli pozbawionej poufnych kolumn.
+
+[CoreIntegrityRepository](../../java/openbullet-database/src/main/java/org/openbullet/database/CoreIntegrityRepository.java) kontroluje klucze w kopii bazy przy użyciu jednego połączenia tylko do odczytu. Wzorzec schematu pobierz z osobnej zaufanej bazy tej samej wersji.
+
+```java
+var expected = DatabaseBackup.inspectSchema(reference);
+var audit = new CoreIntegrityRepository(new SqliteDatabase(copy));
+var report = audit.inspect(expected);
+```
+
+Niezgodność schematu przerywa kontrolę wyjątkiem SQL. Po pomyślnym porównaniu raport podaje liczbę sprawdzonych tabel, liczbę kluczy głównych spoza kontraktu Int32 oraz liczbę naruszeń kluczy obcych w całej bazie. Kontrola identyfikatorów obejmuje siedem tabel encji Core. Raport nie zawiera treści rekordów. Wynik `valid()` dotyczy tych kontroli. Pełna weryfikacja kopii wymaga także sprawdzenia sumy kontrolnej i integralności pliku przez `DatabaseBackup.verify`.
+
+[Testy EF Core](../../java/openbullet-migration/src/test/java/org/openbullet/migration/EmptyCoreTest.java) porównują pliki przed odczytem i po nim dla bazy referencyjnej i czterech wznowionych migracji. Osobna próba obejmuje zmianę schematu, przekroczenie obu granic Int32 oraz osierocony klucz obcy. Operacyjna obsługa pozostałych sześciu encji pozostaje poza zakresem administracyjnym.
+
 ### Połączenia i transakcje JDBC
 
 [SqliteDatabase](../../java/openbullet-database/src/main/java/org/openbullet/database/SqliteDatabase.java) otwiera osobne połączenie na czas operacji i zamyka je także po błędzie. Konstruktor przyjmuje ścieżkę istniejącego pliku i opcjonalny czas oczekiwania na blokadę w milisekundach. Domyślna wartość wynosi 3000 ms. Zero wyłącza oczekiwanie. Limit dotyczy blokady SQLite, a nie całkowitego czasu wykonywania zapytania. Połączenie włącza klucze obce i ustawia `trusted_schema=OFF`.
