@@ -1,8 +1,8 @@
 # Modele OpenBullet2.Core i ich zależności
 
-Inwentaryzację wykonano na podstawie wersji `8a0b0e8f`. Analiza obejmuje 53 typy w 47 plikach. Katalog `Models` zawiera 44 typy w 38 plikach, `Entities` osiem klas, a `Options` jedną klasę. Pozostałe 57 plików C# w Core obejmuje m.in. usługi, repozytoria i migracje EF. Uwzględniamy je jako zależności. Modele Web i RuriLib mają osobny zakres.
+Źródła C# zinwentaryzowano w wersji `8a0b0e8f`. Tabela uwzględnia późniejsze zmiany w Javie. Analiza obejmuje 53 typy w 47 plikach. Katalog `Models` zawiera 44 typy w 38 plikach, `Entities` osiem klas, a `Options` jedną klasę. Pozostałe 57 plików C# w Core obejmuje m.in. usługi, repozytoria i migracje EF. Uwzględniamy je jako zależności. Modele Web i RuriLib mają osobny zakres.
 
-**Najpierw warto ustalić katalog danych i ścieżkę SQLite.** W wersji Web zmiana katalogu danych może pozostawić bazę w dotychczasowym miejscu. Narzędzie uruchomione na nowym katalogu może wtedy odczytać inny plik o tej samej nazwie.
+**Katalog danych i ścieżkę SQLite ustalamy osobno.** W wersji Web zmiana katalogu danych może pozostawić bazę w dotychczasowym miejscu. Narzędzie uruchomione na nowym katalogu może wtedy odczytać inny plik o tej samej nazwie.
 
 ## Pokrycie w Javie 27
 
@@ -12,7 +12,8 @@ Każdy typ należy do jednej grupy. Liczymy obsługę danych przez kod Javy. Sam
 |---|---:|---|
 | Wszystkie właściwości w lokalnym JSON | 1 | `CustomizationSettings` |
 | Częściowe mapowanie lub odczyt na potrzeby widoku | 4 | `OpenBulletSettings`, `GeneralSettings`, `ConfigSection`, `JobDisplayMode` |
-| Kandydaci do kolejnych prac | 3 | `UserDataSettingsOptions`, `UpdateChannel`, `Entity` |
+| Opcje katalogu danych | 1 | `UserDataSettingsOptions` |
+| Kandydaci do kolejnych prac | 2 | `UpdateChannel`, `Entity` |
 | Wymagają osobnego przeglądu ochrony danych | 2 | `SecuritySettings`, `GuestEntity` |
 | Zachowanie w lokalnym JSON bez interpretacji | 3 | `CustomSnippet`, `RemoteSettings`, `RemoteConfigsEndpoint` |
 | Poza zakresem migracji administracyjnej | 40 | Data (7), Hits (8), Jobs (6), Proxies wraz z Sources (11), Sharing (1), `ProxyCheckTarget` i sześć pozostałych encji |
@@ -23,7 +24,7 @@ Ostatnia grupa obejmuje modele automatyzacji, testowania poświadczeń, obsługi
 
 ### 1. Katalog danych i wybór bazy
 
-[`UserDataSettingsOptions`](../../OpenBullet2.Core/Options/UserDataSettingsOptions.cs) dostarcza `Settings.UserDataFolder`. [UserDataDirectoryProvider](../../OpenBullet2.Core/Services/UserDataDirectoryProvider.cs) pobiera opcje przez `IOptions<T>`, zastępuje brak, pusty tekst lub same białe znaki wartością `UserData` i łączy segmenty przez `Path.Combine`. Java przyjmuje dziś ścieżki przekazane przez wywołującego.
+[`UserDataSettingsOptions`](../../OpenBullet2.Core/Options/UserDataSettingsOptions.cs) dostarcza `Settings.UserDataFolder`. [UserDataDirectoryProvider](../../OpenBullet2.Core/Services/UserDataDirectoryProvider.cs) pobiera opcje przez `IOptions<T>`, zastępuje brak, pusty tekst lub same białe znaki wartością `UserData` i łączy segmenty przez `Path.Combine`. W Javie host przekazuje wartość po uwzględnieniu własnych źródeł konfiguracji. [UserDataSettingsOptions](../../java/openbullet-settings/src/main/java/org/openbullet/settings/UserDataSettingsOptions.java) stosuje reguły białych znaków .NET. [UserDataDirectoryProvider](../../java/openbullet-settings/src/main/java/org/openbullet/settings/UserDataDirectoryProvider.java) rozwiązuje ścieżki względem wskazanego katalogu roboczego.
 
 | Konsument | Skąd bierze ścieżkę SQLite |
 |---|---|
@@ -32,9 +33,18 @@ Ostatnia grupa obejmuje modele automatyzacji, testowania poświadczeń, obsługi
 | [Fabryka EF](../../OpenBullet2.Core/ApplicationDbContextFactory.cs) | Przy projektowaniu schematu używa stałej ścieżki `UserData/OpenBullet.db`. |
 | [BackupSession w Javie](../../java/openbullet-migration/src/main/java/org/openbullet/migration/BackupSession.java#L57) | Szuka `OpenBullet.db` bezpośrednio w przekazanym katalogu. |
 
-Pierwszy etap powinien zwracać osobno katalog danych i ścieżkę bazy, bez tworzenia katalogów ani otwierania SQLite. Dla Web przy braku jednoznacznej lokalizacji należy zgłosić problem bez ujawniania parametrów połączenia. Zachować możliwość podania jawnych ścieżek do prób offline.
+Przykład dla hosta z niestandardowym katalogiem danych i domyślną konfiguracją Web
 
-Warunki odbioru obejmują wartości domyślne, ścieżki względne wobec wskazanego katalogu roboczego, bezwzględne, spacje i Unicode. Kluczowy test używa dwóch różnych plików `OpenBullet.db`. Native ma wskazać plik pod zmienionym katalogiem, a Web plik wybrany w konfiguracji połączenia. Oba pliki muszą pozostać bez zmian.
+```java
+var paths = new UserDataDirectoryProvider(workDir, new UserDataSettingsOptions("Dane Łódź"));
+Path logs = paths.getPath("Logs");
+Path desktop = paths.nativeDatabase(); // Dane Łódź/OpenBullet.db
+Path web = paths.webDatabase("Data Source=UserData/OpenBullet.db;");
+```
+
+Metody operują na ścieżkach systemu hosta bez odczytu plików, tworzenia katalogów i otwierania SQLite. Do `getPath` przekazujemy zaufane segmenty, ponieważ ścieżka bezwzględna zastępuje wcześniejsze segmenty. `webDatabase` obsługuje pojedyncze `Data Source` bez cudzysłowów, z opcjonalnym końcowym średnikiem. Brak wartości, dodatkowe parametry, URI SQLite i baza w pamięci powodują błąd bez wypisywania konfiguracji.
+
+[Test dwóch plików](../../java/openbullet-settings/src/test/java/org/openbullet/settings/UserDataDirectoryProviderTest.java) sprawdza wybór lokalizacji i zachowanie zawartości obu plików. Narzędzia offline nadal przyjmują jawne ścieżki. `BackupSession` nadal zakłada wspólny katalog i nie obsługuje rozdzielonego układu Web.
 
 ### 2. Ustawienia i ich konsumenci
 
