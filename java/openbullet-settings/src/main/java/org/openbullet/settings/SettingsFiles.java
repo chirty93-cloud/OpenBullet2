@@ -41,6 +41,16 @@ final class SettingsFiles {
         }
     }
 
+    static void commitWithBackup(Path document, String edited, Path backup, String previousJson) throws IOException {
+        Files.createDirectories(document.getParent());
+        // Prepare both files before replacing either. Each move is individually atomic.
+        try (var next = new PendingFile(document, edited);
+             var previous = new PendingFile(backup, previousJson)) {
+            previous.commit();
+            next.commit();
+        }
+    }
+
     static final class PendingFile implements AutoCloseable {
         private final Path target;
         private final Path temp;

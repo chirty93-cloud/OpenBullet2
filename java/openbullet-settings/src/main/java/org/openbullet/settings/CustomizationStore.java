@@ -1,7 +1,6 @@
 package org.openbullet.settings;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 
@@ -33,13 +32,7 @@ public final class CustomizationStore {
             var after = CustomizationSettings.fromDocument(edited);
             if (before.webJson().equals(after.webJson())) return before;
 
-            Files.createDirectories(document.getParent());
-            // Prepare both files before replacing either. Each move is individually atomic.
-            try (var next = new PendingFile(document, edited);
-                 var previous = new PendingFile(backup, before.webJson())) {
-                previous.commit();
-                next.commit();
-            }
+            SettingsFiles.commitWithBackup(document, edited, backup, before.webJson());
             return after;
         }
     }

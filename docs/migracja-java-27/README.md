@@ -42,9 +42,10 @@
 | Motywy CSS i lista ThemeDto | 20 |
 | Próba łączna z motywami CSS | 7 |
 | Lokalny język interfejsu i ostrzeżenia | 14 |
-| **Razem** | **417** |
+| Zapis i cofanie zmian języka i ostrzeżeń | 15 |
+| **Razem** | **432** |
 
-W CI Linux wykonuje 417 testów, a Windows 415 i pomija dwa testy dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+W CI Linux wykonuje 432 testy, a Windows 430 i pomija dwa testy dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
@@ -313,6 +314,25 @@ var restored = store.restore();
 **Granice gwarancji.** Instancje korzystające z tej samej klasy w JVM wykonują operacje kolejno. Inne procesy wymagają osobnej koordynacji. Przed zapisem program przygotowuje pliki tymczasowe w tym samym katalogu i wywołuje `force(true)`. System plików musi obsługiwać podmianę atomową. Kopia i dokument są podmieniane oddzielnie, w tej kolejności. Jeśli druga operacja się nie powiedzie, dokument nadal zawiera dotychczasowe dane, a kopia może już zawierać te same preferencje. Pełne odtworzenie pozostałych sekcji wymaga niezależnej kopii całego dokumentu.
 
 [Testy zapisu](../../java/openbullet-settings/src/test/java/org/openbullet/settings/CustomizationStoreTest.java) korzystają wyłącznie z katalogów tymczasowych. Obejmują awarię podmiany kopii, niepoprawne kodowanie, odczyt po ponownym otwarciu, równoczesne zmiany i wielokrotne przywracanie.
+
+### Zapis języka i ostrzeżeń
+
+[LocalPreferencesStore](../../java/openbullet-settings/src/main/java/org/openbullet/settings/LocalPreferencesStore.java) odczytuje i aktualizuje trzy pola w sekcji `GeneralSettings` pliku `OpenBulletSettings.json`. Używa tych samych reguł typów i wartości domyślnych co `SettingsMigration.localPreferences()`.
+
+```java
+var local = new LocalPreferencesStore(Path.of("preferences"));
+var before = local.load();
+var after = local.update("""
+        {"Culture":"pl-PL","WarnConfigNotSaved":true}
+        """);
+var restored = local.restore();
+```
+
+- `load()` zwraca wartości domyślne dla brakujących pól. Sam odczyt nie tworzy plików.
+- `update(patch)` przyjmuje dowolny podzbiór kluczy `Culture`, `WarnConfigNotSaved` i `WarnDangerousConfig` z dokładnie taką pisownią. Pominięte pola pozostają bez zmian. Jeśli wartości są już zgodne, metoda pomija zapis i zachowuje ostatnią kopię.
+- Przed zmianą metoda zapisuje trzy poprzednie wartości w jawnym pliku `LocalPreferences.bak.json`. Metoda `restore()` wymaga kompletnej kopii bez dodatkowych kluczy. Przywraca te trzy wartości i zachowuje późniejsze zmiany wyglądu. Po utracie dokumentu można z tej kopii odzyskać tylko trzy preferencje.
+
+Oba mechanizmy edycji korzystają ze wspólnej blokady w obrębie JVM i osobnych kopii. Każdy plik jest podmieniany atomowo. Awaria pomiędzy zapisami może pozostawić nową kopię i stary dokument. Używaj prywatnego katalogu i koordynuj zapisy innych procesów. [Testy](../../java/openbullet-settings/src/test/java/org/openbullet/settings/LocalPreferencesStoreTest.java) obejmują równoczesną edycję, błędy zapisu i przywracanie po usunięciu dokumentu.
 
 ### Pełna kopia lokalnego dokumentu
 

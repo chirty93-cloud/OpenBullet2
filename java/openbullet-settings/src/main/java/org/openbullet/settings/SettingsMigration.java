@@ -26,15 +26,8 @@ public final class SettingsMigration {
         if (!root.has("GeneralSettings") && !root.has("CustomizationSettings")) {
             throw new IllegalArgumentException("Expected a Core settings document");
         }
-        rejectAliases(root, "GeneralSettings");
-        if (!root.has("GeneralSettings")) root.add("GeneralSettings", new JsonObject());
-        if (!root.get("GeneralSettings").isJsonObject()) throw new IllegalArgumentException("Invalid GeneralSettings");
-
-        var general = root.getAsJsonObject("GeneralSettings");
-        preferences = new LocalPreferences(
-                primitive(general, "Culture", new JsonPrimitive("en")).getAsString(),
-                primitive(general, "WarnConfigNotSaved", new JsonPrimitive(true)).getAsBoolean(),
-                primitive(general, "WarnDangerousConfig", new JsonPrimitive(true)).getAsBoolean());
+        var general = generalSection(root);
+        preferences = readPreferences(general);
         var web = new JsonObject();
         web.addProperty("configSectionOnLoad", option(general, "ConfigSectionOnLoad", 2, SECTIONS));
         web.addProperty("defaultJobDisplayMode", option(general, "DefaultJobDisplayMode", 0, MODES));
@@ -47,6 +40,21 @@ public final class SettingsMigration {
         safe.add("generalSettings", web);
         safe.add("customizationSettings", CustomizationSettings.object(appearance.limitedWebJson()));
         limited = safe.toString();
+    }
+
+    static JsonObject generalSection(JsonObject root) {
+        rejectAliases(root, "GeneralSettings");
+        if (!root.has("GeneralSettings")) root.add("GeneralSettings", new JsonObject());
+        if (!root.get("GeneralSettings").isJsonObject()) throw new IllegalArgumentException("Invalid GeneralSettings");
+        return root.getAsJsonObject("GeneralSettings");
+    }
+
+    /** Validate and supply the three local defaults on the given section. */
+    static LocalPreferences readPreferences(JsonObject general) {
+        return new LocalPreferences(
+                primitive(general, "Culture", new JsonPrimitive("en")).getAsString(),
+                primitive(general, "WarnConfigNotSaved", new JsonPrimitive(true)).getAsBoolean(),
+                primitive(general, "WarnDangerousConfig", new JsonPrimitive(true)).getAsBoolean());
     }
 
     private static void rejectAliases(JsonObject object, String field) {
