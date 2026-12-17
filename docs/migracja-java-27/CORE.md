@@ -118,6 +118,14 @@ Do widoku administracyjnego przekazuj wyłącznie `GuestEntity.Summary`. Metoda 
 
 [Testy JDBC](../../java/openbullet-database/src/test/java/org/openbullet/database/DbGuestRepositoryTest.java) obejmują wartości domyślne, zachowanie poufnych kolumn, pusty tekst, NULL, precyzję czasu i wycofanie partii. [Test zgodności EF](../../java/openbullet-migration/src/test/java/org/openbullet/migration/EmptyCoreTest.java) dodaje, odczytuje, aktualizuje i usuwa syntetyczny rekord na osobnej kopii pustej bazy po migracjach Core.
 
+#### Integralność danych po usunięciu gościa
+
+[Model EF Core](../../OpenBullet2.Core/ApplicationDbContext.cs) przewiduje zachowanie zależnych wierszy po usunięciu gościa. SQLite ustawia ich `OwnerId` na NULL. Jest to utrata powiązania z właścicielem, więc po usunięciu konta nie można na tej podstawie wywnioskować, że usunięto również jego dane.
+
+[Test integralności](../../java/openbullet-migration/src/test/java/org/openbullet/migration/EmptyCoreTest.java) działa na oddzielnych kopiach bazy referencyjnej i czterech baz po wznowieniu migracji EF Core. Sprawdza, czy błąd drugiego usunięcia w partii przywraca pierwszy rekord i wszystkie jego powiązania. Po udanym usunięciu sprawdza zachowanie wierszy, relacji innego gościa oraz wcześniejszego NULL. Oba etapy kończy kontrola `foreign_key_check`.
+
+Zakres obejmuje zachowanie bazy wobec zmian w `GuestEntity`. Test wykorzystuje puste rekordy syntetyczne. Nie wprowadza do Javy `ProxyGroupEntity`, `IProxyGroupRepository`, `DbProxyGroupRepository` ani nawigacji z konta gościa.
+
 ### Połączenia i transakcje JDBC
 
 [SqliteDatabase](../../java/openbullet-database/src/main/java/org/openbullet/database/SqliteDatabase.java) otwiera osobne połączenie na czas operacji i zamyka je także po błędzie. Konstruktor przyjmuje ścieżkę istniejącego pliku i opcjonalny czas oczekiwania na blokadę w milisekundach. Domyślna wartość wynosi 3000 ms. Zero wyłącza oczekiwanie. Limit dotyczy blokady SQLite, a nie całkowitego czasu wykonywania zapytania. Połączenie włącza klucze obce i ustawia `trusted_schema=OFF`.

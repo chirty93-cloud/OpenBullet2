@@ -36,6 +36,7 @@
 | IRepository i DbRepository na SQLite | 9 |
 | Repozytorium gości na tabeli testowej | 6 |
 | Repozytorium gości na kopii bazy EF Core | 1 |
+| Integralność relacji po usunięciu gościa i wycofaniu transakcji | 5 |
 | DateTime, wartości logiczne, tekst i NULL w SQLite | 17 |
 | Zgodność kluczy z bazą EF Core | 1 |
 | Kopie i odtwarzanie SQLite | 14 |
@@ -63,9 +64,9 @@
 | Próba odtworzenia trzech szyfrowanych kopii | 6 |
 | Podpisany zestaw trzech szyfrowanych kopii | 6 |
 | Weryfikacja podpisanego zestawu bez odszyfrowania | 8 |
-| **Razem** | **583** |
+| **Razem** | **588** |
 
-Pełny zestaw na Linuksie obejmuje 583 testy. Na Windows oczekujemy 581 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+Pełny zestaw na Linuksie obejmuje 588 testów. Na Windows oczekujemy 586 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 

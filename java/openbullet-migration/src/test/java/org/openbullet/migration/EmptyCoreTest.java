@@ -41,6 +41,62 @@ class EmptyCoreTest {
         assertTrue(guests.getAll().isEmpty());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"reference.db", "resumed-1.db", "resumed-2.db", "resumed-3.db", "resumed-4.db"})
+    void guestDeletionPreservesDependentRowsAcrossUpgrades(String fixture, @TempDir Path root) throws Exception {
+        var copy = Files.copy(fixtures.resolve(fixture), root.resolve("guest-integrity.db"));
+        var database = new SqliteDatabase(copy);
+        var guests = new DbGuestRepository(database);
+        var removed = new GuestEntity();
+        var retained = new GuestEntity();
+        guests.addAll(List.of(removed, retained));
+
+        // Empty synthetic rows only. Exercise the FK action in the actual migrated schema.
+        database.transaction(db -> {
+            try (var sql = db.prepareStatement("""
+                    INSERT INTO ProxyGroups (OwnerId) VALUES (?), (?), (?), (NULL)
+                    """)) {
+                sql.setInt(1, removed.getId());
+                sql.setInt(2, removed.getId());
+                sql.setInt(3, retained.getId());
+                assertEquals(4, sql.executeUpdate());
+            }
+            return null;
+        });
+
+        // A later failure must undo both the delete and SQLite's SET NULL action.
+        var missing = new GuestEntity();
+        missing.setId(Integer.MAX_VALUE);
+        var error = assertThrows(SQLException.class, () -> guests.deleteAll(List.of(removed, missing)));
+        assertEquals("02000", error.getSQLState());
+        assertTrue(guests.get(removed.getId()).isPresent());
+        assertGuestReferences(database, removed.getId(), retained.getId());
+
+        guests.delete(removed);
+        assertTrue(guests.get(removed.getId()).isEmpty());
+        assertTrue(guests.get(retained.getId()).isPresent());
+        assertGuestReferences(database, null, retained.getId());
+    }
+
+    private static void assertGuestReferences(SqliteDatabase database, Integer firstOwner, int secondOwner)
+            throws SQLException {
+        database.read(db -> {
+            try (var sql = db.createStatement()) {
+                try (var rows = sql.executeQuery("SELECT OwnerId FROM ProxyGroups ORDER BY Id")) {
+                    for (Integer expected : new Integer[]{firstOwner, firstOwner, secondOwner, null}) {
+                        assertTrue(rows.next());
+                        assertEquals(expected, rows.getObject(1));
+                    }
+                    assertFalse(rows.next());
+                }
+                try (var violations = sql.executeQuery("PRAGMA foreign_key_check")) {
+                    assertFalse(violations.next());
+                }
+            }
+            return null;
+        });
+    }
+
     @Test void coreEntityKeysAreRequiredSqliteIntegers() throws SQLException {
         var url = "jdbc:sqlite:" + fixtures.resolve("reference.db").toUri().toASCIIString() + "?mode=ro&immutable=1";
         try (var db = DriverManager.getConnection(url);
