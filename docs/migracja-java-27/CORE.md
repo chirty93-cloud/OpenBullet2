@@ -167,6 +167,30 @@ Wzorzec pochodzi z oddzielnej, zaufanej bazy. Lista jest niemodyfikowalna i upor
 
 [Testy usługi](../../java/openbullet-database/src/test/java/org/openbullet/database/AdministrativeServiceTest.java) obejmują zmianę zatwierdzoną przez drugie połączenie w trybie WAL między kontrolą kluczy a odczytem listy. [Testy zgodności EF](../../java/openbullet-migration/src/test/java/org/openbullet/migration/EmptyCoreTest.java) sprawdzają bazę referencyjną, cztery wznowione migracje i przykładowe konto.
 
+### Warstwa aplikacyjna Native i Web
+
+[ApplicationService](../../java/openbullet-migration/src/main/java/org/openbullet/migration/ApplicationService.java) łączy `OpenBulletSettingsService` i `AdministrativeService` w jednym lokalnym odczycie. Host przekazuje zaufane ścieżki przez `UserDataDirectoryProvider` i schemat z niezależnej bazy referencyjnej.
+
+```java
+var paths = new UserDataDirectoryProvider(workDir, new UserDataSettingsOptions("Dane Łódź"));
+var expected = DatabaseBackup.inspectSchema(reference);
+var desktop = ApplicationService.forNative(paths, expected);
+var web = ApplicationService.forWeb(paths, "Data Source=Web/OpenBullet.db;", expected);
+var snapshot = web.load();
+var report = snapshot.administration().integrity();
+if (report.valid()) {
+    var guests = snapshot.administration().guests();
+}
+```
+
+W przykładzie oba warianty odczytują `Dane Łódź/OpenBulletSettings.json`. Native korzysta z `Dane Łódź/OpenBullet.db`, a Web z `Web/OpenBullet.db` względem katalogu roboczego. Błędna konfiguracja Web lub brak wskazanej bazy przerywa operację. Usługa nie próbuje innej lokalizacji i nie tworzy brakującej bazy.
+
+Każde `load()` odczytuje bieżące ustawienia i stan administracyjny. Brak pliku JSON oznacza domyślne wartości w pamięci. Uszkodzony JSON lub niezgodność schematu przerywa odczyt. Przy naruszeniu integralności kluczy wynik zawiera ustawienia i raport z pustą listą gości. Przed interpretacją listy sprawdź `report.valid()`.
+
+`preferences()` i `theme()` służą do użytku lokalnego. Do klienta wysyłaj wyłącznie odpowiedni widok ustawień zwracany przez `limitedWebJson()` lub `customizationWebJson()`. Nie serializuj całego wyniku usługi do odpowiedzi HTTP. Za kontrolę dostępu do danych administracyjnych odpowiada host.
+
+SQLite zapewnia spójny stan dla raportu i listy gości. Odczyt JSON odbywa się wcześniej, poza transakcją SQLite. Aby uzyskać wspólny punkt w czasie, wstrzymaj zapisy do obu źródeł. [Testy integracyjne](../../java/openbullet-migration/src/test/java/org/openbullet/migration/ApplicationServiceTest.java) obejmują dwa pliki o tej samej nazwie, odświeżanie obu źródeł i ochronę danych lokalnych.
+
 ### Połączenia i transakcje JDBC
 
 [SqliteDatabase](../../java/openbullet-database/src/main/java/org/openbullet/database/SqliteDatabase.java) otwiera osobne połączenie na czas operacji i zamyka je także po błędzie. Konstruktor przyjmuje ścieżkę istniejącego pliku i opcjonalny czas oczekiwania na blokadę w milisekundach. Domyślna wartość wynosi 3000 ms. Zero wyłącza oczekiwanie. Limit dotyczy blokady SQLite, a nie całkowitego czasu wykonywania zapytania. Połączenie włącza klucze obce i ustawia `trusted_schema=OFF`.
