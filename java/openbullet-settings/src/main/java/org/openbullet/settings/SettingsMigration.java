@@ -14,7 +14,16 @@ public final class SettingsMigration {
     private static final List<String> MODES = List.of("standard", "detailed");
 
     /** Local Core fields excluded from both Web views. */
-    public record LocalPreferences(String culture, boolean warnConfigNotSaved, boolean warnDangerousConfig) {}
+    public record LocalPreferences(String culture, boolean warnConfigNotSaved, boolean warnDangerousConfig,
+                                   int updateChannelCode) {
+        public LocalPreferences(String culture, boolean warnConfigNotSaved, boolean warnDangerousConfig) {
+            this(culture, warnConfigNotSaved, warnDangerousConfig, 0);
+        }
+
+        public UpdateChannel updateChannel() {
+            return UpdateChannel.fromCode(updateChannelCode);
+        }
+    }
 
     private final transient LocalPreferences preferences;
     private final transient String local;
@@ -49,12 +58,13 @@ public final class SettingsMigration {
         return root.getAsJsonObject("GeneralSettings");
     }
 
-    /** Validate and supply the three local defaults on the given section. */
+    /** Validate and supply the local defaults on the given section. */
     static LocalPreferences readPreferences(JsonObject general) {
         return new LocalPreferences(
                 primitive(general, "Culture", new JsonPrimitive("en")).getAsString(),
                 primitive(general, "WarnConfigNotSaved", new JsonPrimitive(true)).getAsBoolean(),
-                primitive(general, "WarnDangerousConfig", new JsonPrimitive(true)).getAsBoolean());
+                primitive(general, "WarnDangerousConfig", new JsonPrimitive(true)).getAsBoolean(),
+                integer(general, "UpdateChannel", 0));
     }
 
     private static void rejectAliases(JsonObject object, String field) {

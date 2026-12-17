@@ -77,7 +77,7 @@ class SettingsMigrationTest {
         assertEquals(JsonParser.parseString("""
                 {"Culture":"pl","Private":"local","ConfigSectionOnLoad":2,
                  "DefaultJobDisplayMode":0,"JobManagerUpdateInterval":1000,
-                 "WarnConfigNotSaved":true,"WarnDangerousConfig":true}
+                 "WarnConfigNotSaved":true,"WarnDangerousConfig":true,"UpdateChannel":0}
                 """), root.get("GeneralSettings"));
         assertEquals(JsonParser.parseString("{\"nested\":[null,42]}"), root.get("Other"));
         assertEquals("private.png", root.getAsJsonObject("CustomizationSettings").get("BackgroundImagePath").getAsString());

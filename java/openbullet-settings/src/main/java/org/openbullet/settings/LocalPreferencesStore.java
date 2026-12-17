@@ -9,9 +9,11 @@ import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.util.Set;
 
-/** Partial edits of the three local UI fields in a trusted, application-owned directory. */
+/** Partial edits of the local UI fields in a trusted, application-owned directory. */
 public final class LocalPreferencesStore {
-    private static final Set<String> FIELDS = Set.of("Culture", "WarnConfigNotSaved", "WarnDangerousConfig");
+    private static final Set<String> LEGACY_FIELDS = Set.of("Culture", "WarnConfigNotSaved", "WarnDangerousConfig");
+    private static final Set<String> FIELDS = Set.of("Culture", "WarnConfigNotSaved", "WarnDangerousConfig",
+            "UpdateChannel");
     private final Path document;
     private final Path backup;
     private final EncryptedRollback<JsonObject> encrypted;
@@ -40,7 +42,7 @@ public final class LocalPreferencesStore {
     /** Accept only exact Core keys. Missing fields are left untouched. */
     public LocalPreferences update(String patch) throws IOException {
         synchronized (SettingsFiles.LOCK) {
-            var edit = prepare(CustomizationSettings.object(patch));
+            var edit = preparePatch(patch);
             if (edit.changed()) SettingsFiles.commitWithBackup(document, edit.document(), backup, edit.previous());
             return edit.after();
         }
@@ -50,14 +52,14 @@ public final class LocalPreferencesStore {
     public LocalPreferences updateEncrypted(String patch, char[] passphrase)
             throws IOException, GeneralSecurityException {
         synchronized (SettingsFiles.LOCK) {
-            var edit = prepare(CustomizationSettings.object(patch));
+            var edit = preparePatch(patch);
             if (!edit.changed()) return edit.after();
             encrypted.commit(document, edit.document(), edit.previous(), passphrase);
             return edit.after();
         }
     }
 
-    /** Restore the last three preferences without consuming the backup or reverting other fields. */
+    /** Restore the saved preferences without consuming the backup or reverting other fields. */
     public LocalPreferences restore() throws IOException {
         synchronized (SettingsFiles.LOCK) {
             return restoreSnapshot(snapshot(SettingsFiles.readText(backup)));
@@ -79,8 +81,11 @@ public final class LocalPreferencesStore {
 
     private static JsonObject snapshot(String json) {
         var saved = CustomizationSettings.object(json);
-        if (!saved.keySet().equals(FIELDS)) throw new IllegalArgumentException("Invalid preference backup");
-        SettingsMigration.readPreferences(saved);
+        if (!saved.keySet().equals(FIELDS) && !saved.keySet().equals(LEGACY_FIELDS)) {
+            throw new IllegalArgumentException("Invalid preference backup");
+        }
+        // Supplying defaults must not add UpdateChannel to a legacy restore.
+        SettingsMigration.readPreferences(saved.deepCopy());
         return saved;
     }
 
@@ -92,6 +97,15 @@ public final class LocalPreferencesStore {
             }
         }
         return edit.after();
+    }
+
+    private Edit preparePatch(String patch) throws IOException {
+        var changes = CustomizationSettings.object(patch);
+        var edit = prepare(changes);
+        if (changes.has("UpdateChannel") && edit.after().updateChannel() == UpdateChannel.UNKNOWN) {
+            throw new IllegalArgumentException("Unknown UpdateChannel");
+        }
+        return edit;
     }
 
     private Edit prepare(JsonObject changes) throws IOException {
@@ -119,6 +133,7 @@ public final class LocalPreferencesStore {
             previous.addProperty("Culture", before.culture());
             previous.addProperty("WarnConfigNotSaved", before.warnConfigNotSaved());
             previous.addProperty("WarnDangerousConfig", before.warnDangerousConfig());
+            previous.addProperty("UpdateChannel", before.updateChannelCode());
             return previous.toString();
         }
     }

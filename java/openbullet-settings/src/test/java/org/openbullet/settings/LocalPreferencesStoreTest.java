@@ -47,7 +47,7 @@ class LocalPreferencesStoreTest {
                 """), JsonParser.parseString(Files.readString(document)));
         String saved = Files.readString(backup);
         assertEquals(JsonParser.parseString("""
-                {"Culture":"en","WarnConfigNotSaved":false,"WarnDangerousConfig":true}
+                {"Culture":"en","WarnConfigNotSaved":false,"WarnDangerousConfig":true,"UpdateChannel":0}
                 """), JsonParser.parseString(saved));
         store.update(POLISH);
         var appearance = new CustomizationStore(directory);

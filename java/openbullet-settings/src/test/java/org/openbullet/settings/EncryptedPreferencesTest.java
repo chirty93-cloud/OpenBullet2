@@ -33,14 +33,14 @@ class EncryptedPreferencesTest {
                 """);
     }
 
-    @Test void archivesOnlyThreeFieldsAndRestoresWithoutRevertingAppearance() throws Exception {
+    @Test void archivesOnlyFourFieldsAndRestoresWithoutRevertingAppearance() throws Exception {
         var before = store.load();
         store.updateEncrypted(PATCH, password);
         var bytes = Files.readAllBytes(archive);
         assertArrayEquals(new byte[]{'O','B','P',1}, Arrays.copyOf(bytes, 4));
         var json = SettingsFiles.decode(SettingsCipher.PREFERENCES.decrypt(bytes, password));
         assertEquals(JsonParser.parseString("""
-                {"Culture":"de","WarnConfigNotSaved":false,"WarnDangerousConfig":true}
+                {"Culture":"de","WarnConfigNotSaved":false,"WarnDangerousConfig":true,"UpdateChannel":0}
                 """), JsonParser.parseString(json));
         try (var files = Files.list(directory)) {
             assertEquals(Set.of(document, archive), Set.copyOf(files.toList()));

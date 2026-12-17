@@ -13,7 +13,8 @@ Każdy typ należy do jednej grupy. Liczymy obsługę danych przez kod Javy. Sam
 | Wszystkie właściwości w lokalnym JSON | 1 | `CustomizationSettings` |
 | Częściowe mapowanie lub odczyt na potrzeby widoku | 4 | `OpenBulletSettings`, `GeneralSettings`, `ConfigSection`, `JobDisplayMode` |
 | Opcje katalogu danych | 1 | `UserDataSettingsOptions` |
-| Kandydaci do kolejnych prac | 2 | `UpdateChannel`, `Entity` |
+| Lokalny kanał aktualizacji | 1 | `UpdateChannel` |
+| Kandydat do kolejnych prac | 1 | `Entity` |
 | Wymagają osobnego przeglądu ochrony danych | 2 | `SecuritySettings`, `GuestEntity` |
 | Zachowanie w lokalnym JSON bez interpretacji | 3 | `CustomSnippet`, `RemoteSettings`, `RemoteConfigsEndpoint` |
 | Poza zakresem migracji administracyjnej | 40 | Data (7), Hits (8), Jobs (6), Proxies wraz z Sources (11), Sharing (1), `ProxyCheckTarget` i sześć pozostałych encji |
@@ -55,11 +56,11 @@ Metody operują na ścieżkach systemu hosta bez odczytu plików, tworzenia kata
 | Sekcja | Zależności i zakres obsługi |
 |---|---|
 | `CustomizationSettings` | [Model Javy](../../java/openbullet-settings/src/main/java/org/openbullet/settings/CustomizationSettings.java) obejmuje 24 właściwości lokalne. Widoki Web udostępniają tylko wybrane pola. |
-| `GeneralSettings` | Z 16 właściwości trzy trafiają do lokalnych preferencji (`Culture`, `WarnConfigNotSaved`, `WarnDangerousConfig`). Widok Web korzysta z `ConfigSectionOnLoad` (`ConfigSection`), `DefaultJobDisplayMode` (`JobDisplayMode`) i `JobManagerUpdateInterval`. Pozostałe dziesięć zachowujemy lokalnie, w tym listę `CustomSnippet`. |
+| `GeneralSettings` | Z 16 właściwości cztery trafiają do lokalnych preferencji (`Culture`, `WarnConfigNotSaved`, `WarnDangerousConfig`, `UpdateChannel`). Widok Web korzysta z `ConfigSectionOnLoad` (`ConfigSection`), `DefaultJobDisplayMode` (`JobDisplayMode`) i `JobManagerUpdateInterval`. Pozostałe dziewięć zachowujemy lokalnie, w tym listę `CustomSnippet`. |
 | `RemoteSettings` | Lista `RemoteConfigsEndpoint` zawiera adresy i klucze API. Zachować lokalnie bez publikacji i bez połączeń sieciowych. `Sharing.Endpoint` jest odrębnym typem. |
 | `SecuritySettings` | Dziewięć pól, w tym sekrety. Kod C# używa generatora kryptograficznego i BCrypt.Net. Wykluczyć wartości z logów i widoków Web. |
 
-Następny mały krok po ścieżkach to odczyt `GeneralSettings.UpdateChannel` jako preferencji lokalnej. Sprawdzić zgodność trzech wartości (`Release`, `Staging`, `Disabled`), domyślne `Release` przy braku pola i zachowanie nieznanej wartości przy zapisie. Zakres obejmuje wyłącznie dane. Później można połączyć odczyt ustawień i obsługę katalogu we wspólnej usłudze aplikacyjnej.
+[UpdateChannel](../../java/openbullet-settings/src/main/java/org/openbullet/settings/UpdateChannel.java) odwzorowuje lokalną preferencję kanału aktualizacji. [Testy](../../java/openbullet-settings/src/test/java/org/openbullet/settings/UpdateChannelTest.java) obejmują wartości Core, nieznane kody, widoki Web oraz zgodność starszych kopii. Kolejny etap może połączyć odczyt ustawień i obsługę katalogu we wspólnej usłudze aplikacyjnej.
 
 ### 3. Granica warstwy danych
 

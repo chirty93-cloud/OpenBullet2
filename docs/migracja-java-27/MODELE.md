@@ -161,20 +161,21 @@ CI wykonuje ten test w każdej konfiguracji. Lokalnie potrzebne są SDK .NET 10 
 
 ## A–C. Dokument i widoki interfejsu
 
-[SettingsMigration](../../java/openbullet-settings/src/main/java/org/openbullet/settings/SettingsMigration.java) wymaga przynajmniej jednej rozpoznanej sekcji. Weryfikuje składnię, powtórzone klucze, wielkość liter i typy obsługiwanych pól. Brakujące właściwości wyglądu otrzymują 24 wartości domyślne modelu C#. W sekcji ogólnej importer uzupełnia sześć właściwości. Trzy z nich pozostają wyłącznie w lokalnym dokumencie.
+[SettingsMigration](../../java/openbullet-settings/src/main/java/org/openbullet/settings/SettingsMigration.java) wymaga przynajmniej jednej rozpoznanej sekcji. Weryfikuje składnię, powtórzone klucze, wielkość liter i typy obsługiwanych pól. Brakujące właściwości wyglądu otrzymują 24 wartości domyślne modelu C#. W sekcji ogólnej importer uzupełnia siedem właściwości. Cztery z nich pozostają wyłącznie w lokalnym dokumencie.
 
 | Pole lokalne | Domyślna wartość | Pole w widoku ograniczonym |
 |---|---|---|
 | `GeneralSettings.Culture` | `"en"` | pominięte |
 | `GeneralSettings.WarnConfigNotSaved` | true | pominięte |
 | `GeneralSettings.WarnDangerousConfig` | true | pominięte |
+| `GeneralSettings.UpdateChannel` | 0 (Release) | pominięte |
 | `GeneralSettings.ConfigSectionOnLoad` | 2 | `generalSettings.configSectionOnLoad` |
 | `GeneralSettings.DefaultJobDisplayMode` | 0 | `generalSettings.defaultJobDisplayMode` |
 | `GeneralSettings.JobManagerUpdateInterval` | 1000 ms | `generalSettings.jobManagerUpdateInterval` |
 | `CustomizationSettings.WordWrap` | false | `customizationSettings.wordWrap` |
 | `CustomizationSettings.PlaySoundOnHit` | false | `customizationSettings.playSoundOnHit` |
 
-W lokalnym JSON wartości wyliczeniowe pozostają liczbami. W widoku Web indeksy sekcji 0–6 odpowiadają kolejno `metadata`, `readme`, `stacker`, `loliCode`, `settings`, `cSharpCode` i `loliScript`. Tryby 0 i 1 odpowiadają `standard` i `detailed`. Nieznany indeks przerywa przygotowanie. Widok B zawiera wyłącznie `theme`, `monacoTheme`, `wordWrap` i `playSoundOnHit`.
+W lokalnym JSON wartości wyliczeniowe pozostają liczbami. W widoku Web indeksy sekcji 0–6 odpowiadają kolejno `metadata`, `readme`, `stacker`, `loliCode`, `settings`, `cSharpCode` i `loliScript`. Tryby 0 i 1 odpowiadają `standard` i `detailed`. Nieznany indeks sekcji lub trybu przerywa przygotowanie. Widok B zawiera wyłącznie `theme`, `monacoTheme`, `wordWrap` i `playSoundOnHit`.
 
 ```java
 var plan = SettingsMigration.prepare(Files.readString(source.resolve("OpenBulletSettings.json")));
@@ -184,7 +185,9 @@ String limited = plan.limitedWebJson();
 plan.publish(staging.resolve("OpenBulletSettings.json"));
 ```
 
-`localPreferences()` udostępnia język interfejsu oraz ustawienia ostrzeżeń o niezapisanych zmianach i potencjalnie niebezpiecznej konfiguracji. Import zachowuje tekst `Culture` bez normalizacji, również pusty ciąg. Nie zmienia ustawień regionalnych JVM. Oba ostrzeżenia wymagają wartości logicznych JSON. Brak pola uruchamia wartość domyślną, a jawne `null`, błędny typ lub nieprawidłowa wielkość liter powodują odrzucenie dokumentu. [Cztery przypadki referencyjne](../../java/openbullet-settings/src/test/resources/local-preferences.tsv) pochodzą z modelu `GeneralSettings` uruchomionego na .NET 10.
+`localPreferences()` udostępnia język interfejsu, kanał aktualizacji oraz ustawienia ostrzeżeń o niezapisanych zmianach i potencjalnie niebezpiecznej konfiguracji. Import zachowuje tekst `Culture` bez normalizacji, również pusty ciąg. Nie zmienia ustawień regionalnych JVM. Oba ostrzeżenia wymagają wartości logicznych JSON. Brak pola uruchamia wartość domyślną, a jawne `null`, błędny typ lub nieprawidłowa wielkość liter powodują odrzucenie dokumentu. [Cztery przypadki referencyjne](../../java/openbullet-settings/src/test/resources/local-preferences.tsv) pochodzą z modelu `GeneralSettings` uruchomionego na .NET 10.
+
+`updateChannel()` zwraca `RELEASE` (0), `STAGING` (1) lub `DISABLED` (2). Inny kod całkowity w zakresie Int32 daje `UNKNOWN`. Metoda `updateChannelCode()` zachowuje oryginalną liczbę również wtedy, gdy pochodzi z nowszej wersji Core. Import nie uruchamia sprawdzania aktualizacji.
 
 Porównaj preferencje lokalne i oba widoki przed zapisem i po ponownym odczycie. W lokalnym pliku sprawdź zachowanie nieznanych pól oraz wartości null. Formatowanie JSON może się zmienić. Nie udostępniaj dokumentu lokalnego przez API. Widok B dotyczy tylko wyglądu. Pełny administracyjny kontrakt aplikacji i obsługa uprawnień pozostają poza tym etapem.
 
