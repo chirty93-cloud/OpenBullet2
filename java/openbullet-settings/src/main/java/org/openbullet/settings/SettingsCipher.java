@@ -12,10 +12,11 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
 
-/** Distinct authenticated headers keep full documents and three-field snapshots separate. */
+/** Distinct authenticated headers keep full documents and partial snapshots separate. */
 enum SettingsCipher {
     DOCUMENT(0x4f425301),    // OBS v1
-    PREFERENCES(0x4f425001); // OBP v1
+    PREFERENCES(0x4f425001), // OBP v1
+    APPEARANCE(0x4f424101);  // OBA v1
 
     private final int magic;
     private static final int SALT_SIZE = 16;

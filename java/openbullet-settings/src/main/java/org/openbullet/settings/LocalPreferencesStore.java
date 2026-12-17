@@ -4,14 +4,9 @@ import com.google.gson.JsonObject;
 import org.openbullet.settings.SettingsMigration.LocalPreferences;
 
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
-import java.util.Arrays;
 import java.util.Set;
 
 /** Partial edits of the three local UI fields in a trusted, application-owned directory. */
@@ -19,12 +14,13 @@ public final class LocalPreferencesStore {
     private static final Set<String> FIELDS = Set.of("Culture", "WarnConfigNotSaved", "WarnDangerousConfig");
     private final Path document;
     private final Path backup;
-    private final Path encrypted;
+    private final EncryptedRollback<JsonObject> encrypted;
 
     public LocalPreferencesStore(Path directory) {
         document = SettingsFiles.document(directory);
         backup = document.resolveSibling("LocalPreferences.bak.json");
-        encrypted = document.resolveSibling("LocalPreferences.bak.json.enc");
+        encrypted = new EncryptedRollback<>(document.resolveSibling("LocalPreferences.bak.json.enc"),
+                SettingsCipher.PREFERENCES, LocalPreferencesStore::snapshot);
     }
 
     private JsonObject current() throws IOException {
@@ -56,14 +52,7 @@ public final class LocalPreferencesStore {
         synchronized (SettingsFiles.LOCK) {
             var edit = prepare(CustomizationSettings.object(patch));
             if (!edit.changed()) return edit.after();
-            if (!Files.notExists(encrypted, LinkOption.NOFOLLOW_LINKS)) readEncrypted(passphrase);
-            byte[] plaintext = edit.previous().getBytes(StandardCharsets.UTF_8);
-            try {
-                var bytes = SettingsCipher.PREFERENCES.encrypt(plaintext, passphrase);
-                SettingsFiles.commitWithBackup(document, edit.document(), encrypted, ByteBuffer.wrap(bytes));
-            } finally {
-                Arrays.fill(plaintext, (byte) 0);
-            }
+            encrypted.commit(document, edit.document(), edit.previous(), passphrase);
             return edit.after();
         }
     }
@@ -78,22 +67,13 @@ public final class LocalPreferencesStore {
     /** Authenticate and validate the encrypted snapshot without touching the document. */
     public void verifyEncrypted(char[] passphrase) throws IOException, GeneralSecurityException {
         synchronized (SettingsFiles.LOCK) {
-            readEncrypted(passphrase);
+            encrypted.read(passphrase);
         }
     }
 
     public LocalPreferences restoreEncrypted(char[] passphrase) throws IOException, GeneralSecurityException {
         synchronized (SettingsFiles.LOCK) {
-            return restoreSnapshot(readEncrypted(passphrase));
-        }
-    }
-
-    private JsonObject readEncrypted(char[] passphrase) throws IOException, GeneralSecurityException {
-        byte[] plaintext = SettingsCipher.PREFERENCES.decrypt(SettingsFiles.read(encrypted), passphrase);
-        try {
-            return snapshot(SettingsFiles.decode(plaintext));
-        } finally {
-            Arrays.fill(plaintext, (byte) 0);
+            return restoreSnapshot(encrypted.read(passphrase));
         }
     }
 

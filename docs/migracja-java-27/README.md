@@ -44,9 +44,10 @@
 | Lokalny język interfejsu i ostrzeżenia | 14 |
 | Zapis i cofanie zmian języka i ostrzeżeń | 15 |
 | Szyfrowana kopia języka i ostrzeżeń | 7 |
-| **Razem** | **439** |
+| Szyfrowana kopia czterech ustawień wyglądu | 7 |
+| **Razem** | **446** |
 
-W CI Linux wykonuje 439 testów, a Windows 437 i pomija dwa testy dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+W CI Linux wykonuje 446 testów, a Windows 444 i pomija dwa testy dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
@@ -315,6 +316,27 @@ var restored = store.restore();
 **Granice gwarancji.** Instancje korzystające z tej samej klasy w JVM wykonują operacje kolejno. Inne procesy wymagają osobnej koordynacji. Przed zapisem program przygotowuje pliki tymczasowe w tym samym katalogu i wywołuje `force(true)`. System plików musi obsługiwać podmianę atomową. Kopia i dokument są podmieniane oddzielnie, w tej kolejności. Jeśli druga operacja się nie powiedzie, dokument nadal zawiera dotychczasowe dane, a kopia może już zawierać te same preferencje. Pełne odtworzenie pozostałych sekcji wymaga niezależnej kopii całego dokumentu.
 
 [Testy zapisu](../../java/openbullet-settings/src/test/java/org/openbullet/settings/CustomizationStoreTest.java) korzystają wyłącznie z katalogów tymczasowych. Obejmują awarię podmiany kopii, niepoprawne kodowanie, odczyt po ponownym otwarciu, równoczesne zmiany i wielokrotne przywracanie.
+
+### Szyfrowane cofanie zmian wyglądu
+
+`CustomizationStore.updateEncrypted(webPatch, passphrase)` przed zmianą zapisuje poprzednie wartości `theme`, `monacoTheme`, `wordWrap` i `playSoundOnHit` w pliku `CustomizationSettings.web.bak.json.enc`. Plik zawiera nazwę motywu. Arkusze CSS wymagają [osobnej kopii](MODELE.md#e-motywy-css).
+
+```java
+var appearance = new CustomizationStore(directory);
+try {
+    appearance.updateEncrypted("""
+            {"theme":"Łąka","wordWrap":true}
+            """, passphrase);
+    appearance.verifyEncrypted(passphrase);
+} finally {
+    java.util.Arrays.fill(passphrase, '\0');
+}
+```
+
+- `verifyEncrypted` sprawdza uwierzytelnienie, kompletność i typy czterech pól bez zmiany dokumentu. Przed zastąpieniem istniejącej kopii metoda `updateEncrypted` wykonuje tę samą kontrolę. Powtórzenie zmiany bez wpływu na wartości pomija zapis i weryfikację.
+- `restoreEncrypted(passphrase)` przywraca tylko te cztery pola i zachowuje późniejsze ustawienia pulpitu, język i ostrzeżenia. Usunięcie dokumentu oznacza utratę pól spoza tej kopii. Do odzyskania całego dokumentu użyj [pełnej kopii](#pełna-kopia-lokalnego-dokumentu).
+- Aktywny dokument pozostaje jawny. Metody szyfrowane pozostawiają wcześniejszą kopię jawną bez zmian i nie sięgają po nią po błędzie. Podmiana kopii i dokumentu to dwie osobne operacje. Używaj prywatnego katalogu i koordynuj zapisy innych procesów.
+- Uwierzytelniony nagłówek `OBA` w wersji 1 odróżnia kopię wyglądu od kopii preferencji `OBP` i całego dokumentu `OBS`. Wszystkie trzy formaty stosują AES-256-GCM i te same parametry PBKDF2. [Testy](../../java/openbullet-settings/src/test/java/org/openbullet/settings/EncryptedAppearanceTest.java) obejmują podmianę typu kopii, błędne hasło, uszkodzony plik i odtwarzanie po kolejnych zmianach.
 
 ### Zapis języka i ostrzeżeń
 
