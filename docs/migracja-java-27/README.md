@@ -45,6 +45,7 @@
 | Próba łączna z motywami CSS | 7 |
 | Katalog danych i wybór bazy Native i Web | 16 |
 | Kanał aktualizacji i zgodność kopii preferencji | 14 |
+| Wspólna usługa ustawień | 9 |
 | Lokalny język interfejsu i ostrzeżenia | 14 |
 | Zapis i cofanie zmian języka i ostrzeżeń | 15 |
 | Szyfrowana kopia języka i ostrzeżeń | 7 |
@@ -53,9 +54,9 @@
 | Próba odtworzenia trzech szyfrowanych kopii | 6 |
 | Podpisany zestaw trzech szyfrowanych kopii | 6 |
 | Weryfikacja podpisanego zestawu bez odszyfrowania | 8 |
-| **Razem** | **506** |
+| **Razem** | **515** |
 
-Pełny zestaw na Linuksie obejmuje 506 testów. Na Windows oczekujemy 504 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+Pełny zestaw na Linuksie obejmuje 515 testów. Na Windows oczekujemy 513 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
@@ -345,6 +346,29 @@ try {
 - `restoreEncrypted(passphrase)` przywraca tylko te cztery pola i zachowuje późniejsze ustawienia pulpitu, język i ostrzeżenia. Usunięcie dokumentu oznacza utratę pól spoza tej kopii. Do odzyskania całego dokumentu użyj [pełnej kopii](#pełna-kopia-lokalnego-dokumentu).
 - Aktywny dokument pozostaje jawny. Metody szyfrowane pozostawiają wcześniejszą kopię jawną bez zmian i nie sięgają po nią po błędzie. Podmiana kopii i dokumentu to dwie osobne operacje. Używaj prywatnego katalogu i koordynuj zapisy innych procesów.
 - Uwierzytelniony nagłówek `OBA` w wersji 1 odróżnia kopię wyglądu od kopii preferencji `OBP` i całego dokumentu `OBS`. Wszystkie trzy formaty stosują AES-256-GCM i te same parametry PBKDF2. [Testy](../../java/openbullet-settings/src/test/java/org/openbullet/settings/EncryptedAppearanceTest.java) obejmują podmianę typu kopii, błędne hasło, uszkodzony plik i odtwarzanie po kolejnych zmianach.
+
+### Wspólna usługa ustawień
+
+[OpenBulletSettingsService](../../java/openbullet-settings/src/main/java/org/openbullet/settings/OpenBulletSettingsService.java) łączy odczyt ustawień i edycję lokalnych preferencji w jednym zaufanym katalogu. Host przekazuje katalog roboczy i wartość `Settings.UserDataFolder` po zastosowaniu nadpisań konfiguracji. Przykład wymaga obsługi `IOException`.
+
+```java
+var paths = new UserDataDirectoryProvider(workDir, new UserDataSettingsOptions(userDataFolder));
+var settings = new OpenBulletSettingsService(paths);
+var before = settings.load();
+settings.updatePreferences("""
+        {"Culture":"pl-PL","UpdateChannel":1}
+        """);
+var after = settings.load();
+var preferences = after.localPreferences();
+String limited = after.limitedWebJson();
+String appearance = after.customizationWebJson();
+```
+
+Każde `load()` zwraca osobny stan z chwili odczytu. Wcześniejszy obiekt `before` zachowuje poprzednie wartości. Do klienta Web przekazuj tylko odpowiedni widok JSON. Obiekt `SettingsMigration` przechowuje także pełny lokalny dokument na potrzeby `publish`.
+
+Gdy brak pliku, usługa zwraca domyślne ustawienia interfejsu w pamięci. Pierwsza rzeczywista zmiana tworzy katalog, częściowy dokument i kopię preferencji. Usługa nie inicjuje danych administratora ani sekcji zabezpieczeń. Istniejący dokument musi zawierać `GeneralSettings` lub `CustomizationSettings`. Wadliwy JSON lub niepoprawne obsługiwane pola blokują zapis i przywracanie.
+
+`restorePreferences()` przywraca ostatnią jawną kopię. Metody `updatePreferencesEncrypted`, `verifyPreferencesEncrypted` i `restorePreferencesEncrypted` korzystają z oddzielnej zaszyfrowanej kopii i przyjmują hasło jako ostatni argument typu `char[]`. Aktywny plik pozostaje jawny. Za wyczyszczenie hasła odpowiada wywołujący. [Testy usługi](../../java/openbullet-settings/src/test/java/org/openbullet/settings/OpenBulletSettingsServiceTest.java) obejmują też równoczesne zmiany w jednej JVM. Zapisy z innych procesów wymagają osobnej koordynacji.
 
 ### Zapis języka, ostrzeżeń i kanału aktualizacji
 

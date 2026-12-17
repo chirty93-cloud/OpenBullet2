@@ -60,7 +60,9 @@ Metody operują na ścieżkach systemu hosta bez odczytu plików, tworzenia kata
 | `RemoteSettings` | Lista `RemoteConfigsEndpoint` zawiera adresy i klucze API. Zachować lokalnie bez publikacji i bez połączeń sieciowych. `Sharing.Endpoint` jest odrębnym typem. |
 | `SecuritySettings` | Dziewięć pól, w tym sekrety. Kod C# używa generatora kryptograficznego i BCrypt.Net. Wykluczyć wartości z logów i widoków Web. |
 
-[UpdateChannel](../../java/openbullet-settings/src/main/java/org/openbullet/settings/UpdateChannel.java) odwzorowuje lokalną preferencję kanału aktualizacji. [Testy](../../java/openbullet-settings/src/test/java/org/openbullet/settings/UpdateChannelTest.java) obejmują wartości Core, nieznane kody, widoki Web oraz zgodność starszych kopii. Kolejny etap może połączyć odczyt ustawień i obsługę katalogu we wspólnej usłudze aplikacyjnej.
+[UpdateChannel](../../java/openbullet-settings/src/main/java/org/openbullet/settings/UpdateChannel.java) odwzorowuje lokalną preferencję kanału aktualizacji. [Testy](../../java/openbullet-settings/src/test/java/org/openbullet/settings/UpdateChannelTest.java) obejmują wartości Core, nieznane kody, widoki Web oraz zgodność starszych kopii.
+
+[OpenBulletSettingsService w Javie](../../java/openbullet-settings/src/main/java/org/openbullet/settings/OpenBulletSettingsService.java) przyjmuje `UserDataDirectoryProvider`. Odczyt i walidację modelu interfejsu wykonuje `SettingsMigration`, a zapis i przywracanie czterech lokalnych preferencji obsługuje `LocalPreferencesStore`. [Przykład użycia](README.md#wspólna-usługa-ustawień) pokazuje wybór katalogu i ponowny odczyt po zmianie.
 
 ### 3. Granica warstwy danych
 

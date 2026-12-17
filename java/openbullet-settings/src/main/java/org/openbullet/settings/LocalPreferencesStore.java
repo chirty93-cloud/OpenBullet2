@@ -8,17 +8,25 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /** Partial edits of the local UI fields in a trusted, application-owned directory. */
 public final class LocalPreferencesStore {
     private static final Set<String> LEGACY_FIELDS = Set.of("Culture", "WarnConfigNotSaved", "WarnDangerousConfig");
     private static final Set<String> FIELDS = Set.of("Culture", "WarnConfigNotSaved", "WarnDangerousConfig",
             "UpdateChannel");
+    private final Consumer<String> validateDocument;
     private final Path document;
     private final Path backup;
     private final EncryptedRollback<JsonObject> encrypted;
 
     public LocalPreferencesStore(Path directory) {
+        this(directory, ignored -> {});
+    }
+
+    // The service validates the full UI model on the exact bytes used for each edit.
+    LocalPreferencesStore(Path directory, Consumer<String> validateDocument) {
+        this.validateDocument = validateDocument;
         document = SettingsFiles.document(directory);
         backup = document.resolveSibling("LocalPreferences.bak.json");
         encrypted = new EncryptedRollback<>(document.resolveSibling("LocalPreferences.bak.json.enc"),
@@ -27,7 +35,9 @@ public final class LocalPreferencesStore {
 
     private JsonObject current() throws IOException {
         try {
-            return CustomizationSettings.object(SettingsFiles.readText(document));
+            String json = SettingsFiles.readText(document);
+            validateDocument.accept(json);
+            return CustomizationSettings.object(json);
         } catch (NoSuchFileException missing) {
             return new JsonObject();
         }
