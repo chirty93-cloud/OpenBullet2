@@ -1,0 +1,4 @@
+{}	{"Culture":"en","WarnConfigNotSaved":true,"WarnDangerousConfig":true}
+{"Culture":"pl-PL","WarnConfigNotSaved":false}	{"Culture":"pl-PL","WarnConfigNotSaved":false,"WarnDangerousConfig":true}
+{"Culture":"zh-Hant","WarnDangerousConfig":false}	{"Culture":"zh-Hant","WarnConfigNotSaved":true,"WarnDangerousConfig":false}
+{"Culture":"","WarnDangerousConfig":false,"WarnConfigNotSaved":false}	{"Culture":"","WarnConfigNotSaved":false,"WarnDangerousConfig":false}

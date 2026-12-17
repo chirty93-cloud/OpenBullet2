@@ -41,9 +41,10 @@
 | Odtwarzanie zaszyfrowanej kopii po migracji i powrót do poprzedniego schematu | 2 |
 | Motywy CSS i lista ThemeDto | 20 |
 | Próba łączna z motywami CSS | 7 |
-| **Razem** | **403** |
+| Lokalny język interfejsu i ostrzeżenia | 14 |
+| **Razem** | **417** |
 
-W CI Linux wykonuje 403 testy, a Windows 401 i pomija dwa testy dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+W CI Linux wykonuje 417 testów, a Windows 415 i pomija dwa testy dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 

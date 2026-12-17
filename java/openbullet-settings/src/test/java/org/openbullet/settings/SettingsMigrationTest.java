@@ -22,6 +22,40 @@ class SettingsMigrationTest {
         assertEquals(JsonParser.parseString(expected), JsonParser.parseString(plan.limitedWebJson()));
     }
 
+    @ParameterizedTest
+    @CsvFileSource(resources = "/local-preferences.tsv", delimiter = '\t', quoteCharacter = '\'')
+    void matchesLocalCorePreferences(String input, String expected, @TempDir Path directory) throws IOException {
+        var plan = SettingsMigration.prepare("{\"GeneralSettings\":" + input + "}");
+        var fields = JsonParser.parseString(expected).getAsJsonObject();
+        var preferences = plan.localPreferences();
+        assertEquals(fields.get("Culture").getAsString(), preferences.culture());
+        assertEquals(fields.get("WarnConfigNotSaved").getAsBoolean(), preferences.warnConfigNotSaved());
+        assertEquals(fields.get("WarnDangerousConfig").getAsBoolean(), preferences.warnDangerousConfig());
+
+        var file = directory.resolve("local.json");
+        plan.publish(file);
+        String published = Files.readString(file);
+        var general = JsonParser.parseString(published).getAsJsonObject().getAsJsonObject("GeneralSettings");
+        fields.entrySet().forEach(entry -> assertEquals(entry.getValue(), general.get(entry.getKey())));
+        assertEquals(preferences, SettingsMigration.prepare(published).localPreferences());
+
+        var defaults = SettingsMigration.prepare("{\"CustomizationSettings\":{}}");
+        assertEquals(new SettingsMigration.LocalPreferences("en", true, true), defaults.localPreferences());
+        assertEquals(defaults.customizationWebJson(), plan.customizationWebJson());
+        assertEquals(defaults.limitedWebJson(), plan.limitedWebJson());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"Culture\":null", "\"Culture\":42", "\"Culture\":false",
+            "\"Culture\":\"en\",\"culture\":\"pl\"", "\"warnConfigNotSaved\":false",
+            "\"WarnConfigNotSaved\":1", "\"WarnConfigNotSaved\":null",
+            "\"WarnDangerousConfig\":\"false\"", "\"WarnDangerousConfig\":{}",
+            "\"warndangerousconfig\":true"})
+    void rejectsInvalidLocalPreferences(String fields) {
+        assertThrows(IllegalArgumentException.class,
+                () -> SettingsMigration.prepare("{\"GeneralSettings\":{" + fields + "}}"));
+    }
+
     @Test
     void preservesPrivateLocalFieldsAndOnlyProjectsExplicitWebFields(@TempDir Path directory) throws IOException {
         var plan = SettingsMigration.prepare("""
@@ -42,7 +76,8 @@ class SettingsMigrationTest {
         var root = JsonParser.parseString(Files.readString(result)).getAsJsonObject();
         assertEquals(JsonParser.parseString("""
                 {"Culture":"pl","Private":"local","ConfigSectionOnLoad":2,
-                 "DefaultJobDisplayMode":0,"JobManagerUpdateInterval":1000}
+                 "DefaultJobDisplayMode":0,"JobManagerUpdateInterval":1000,
+                 "WarnConfigNotSaved":true,"WarnDangerousConfig":true}
                 """), root.get("GeneralSettings"));
         assertEquals(JsonParser.parseString("{\"nested\":[null,42]}"), root.get("Other"));
         assertEquals("private.png", root.getAsJsonObject("CustomizationSettings").get("BackgroundImagePath").getAsString());

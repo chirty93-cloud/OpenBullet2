@@ -82,6 +82,7 @@ public final class MigrationRehearsal {
         var imported = SettingsMigration.prepare(Files.readString(first));
         imported.publish(second);
         if (Files.mismatch(first, second) != -1
+                || !document.localPreferences().equals(imported.localPreferences())
                 || !document.customizationWebJson().equals(imported.customizationWebJson())
                 || !document.limitedWebJson().equals(imported.limitedWebJson())) {
             throw new IOException("Settings changed on reimport");

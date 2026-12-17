@@ -1,6 +1,7 @@
 package org.openbullet.settings;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -12,6 +13,10 @@ public final class SettingsMigration {
             "metadata", "readme", "stacker", "loliCode", "settings", "cSharpCode", "loliScript");
     private static final List<String> MODES = List.of("standard", "detailed");
 
+    /** Local Core fields excluded from both Web views. */
+    public record LocalPreferences(String culture, boolean warnConfigNotSaved, boolean warnDangerousConfig) {}
+
+    private final transient LocalPreferences preferences;
     private final transient String local;
     private final transient CustomizationSettings appearance;
     private final String limited;
@@ -26,6 +31,10 @@ public final class SettingsMigration {
         if (!root.get("GeneralSettings").isJsonObject()) throw new IllegalArgumentException("Invalid GeneralSettings");
 
         var general = root.getAsJsonObject("GeneralSettings");
+        preferences = new LocalPreferences(
+                primitive(general, "Culture", new JsonPrimitive("en")).getAsString(),
+                primitive(general, "WarnConfigNotSaved", new JsonPrimitive(true)).getAsBoolean(),
+                primitive(general, "WarnDangerousConfig", new JsonPrimitive(true)).getAsBoolean());
         var web = new JsonObject();
         web.addProperty("configSectionOnLoad", option(general, "ConfigSectionOnLoad", 2, SECTIONS));
         web.addProperty("defaultJobDisplayMode", option(general, "DefaultJobDisplayMode", 0, MODES));
@@ -48,13 +57,20 @@ public final class SettingsMigration {
         }
     }
 
-    private static int integer(JsonObject object, String key, int fallback) {
+    private static JsonPrimitive primitive(JsonObject object, String key, JsonPrimitive fallback) {
         rejectAliases(object, key);
-        if (!object.has(key)) object.addProperty(key, fallback);
+        if (!object.has(key)) object.add(key, fallback);
         var value = object.get(key);
-        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
-            throw new IllegalArgumentException("Expected a number: " + key);
+        if (!value.isJsonPrimitive()
+                || value.getAsJsonPrimitive().isString() != fallback.isString()
+                || value.getAsJsonPrimitive().isBoolean() != fallback.isBoolean()) {
+            throw new IllegalArgumentException("Invalid field type: " + key);
         }
+        return value.getAsJsonPrimitive();
+    }
+
+    private static int integer(JsonObject object, String key, int fallback) {
+        var value = primitive(object, key, new JsonPrimitive(fallback));
         try {
             return value.getAsBigDecimal().intValueExact();
         } catch (ArithmeticException ex) {
@@ -80,6 +96,10 @@ public final class SettingsMigration {
                 pending.publishNew();
             }
         }
+    }
+
+    public LocalPreferences localPreferences() {
+        return preferences;
     }
 
     /** Local theme name after applying the Core defaults. */
