@@ -66,7 +66,7 @@ Metody operują na ścieżkach systemu hosta bez odczytu plików, tworzenia kata
 
 ### 3. Granica warstwy danych
 
-[Entity](../../OpenBullet2.Core/Entities/Entity.cs) definiuje całkowite `Id`. [ApplicationDbContext](../../OpenBullet2.Core/ApplicationDbContext.cs) udostępnia siedem zbiorów encji. [Repozytoria](../../OpenBullet2.Core/Repositories) zależą od modelu encji, a implementacje bazodanowe od EF Core. [openbullet-database](../../java/openbullet-database) obsługuje kopie SQLite i weryfikację schematu. Java obsługuje model bazowy i jego klucz. Mapowanie konkretnych encji i implementacja repozytoriów pozostają poza tym etapem.
+[Entity](../../OpenBullet2.Core/Entities/Entity.cs) definiuje całkowite `Id`. [ApplicationDbContext](../../OpenBullet2.Core/ApplicationDbContext.cs) udostępnia siedem zbiorów encji. [Repozytoria](../../OpenBullet2.Core/Repositories) zależą od modelu encji, a implementacje bazodanowe od EF Core. [openbullet-database](../../java/openbullet-database) obsługuje kopie SQLite i weryfikację schematu. Java obsługuje model bazowy, jego klucz i wspólną warstwę repozytoriów. Mapowania konkretnych encji aplikacji pozostają poza tym etapem.
 
 [Entity w Javie](../../java/openbullet-database/src/main/java/org/openbullet/database/Entity.java) zachowuje mutowalny `int` i domyślne `0` z C#. `getId()` i `setId(int)` obsługują cały zakres od −2147483648 do 2147483647. Dwa różne obiekty o tym samym kluczu zachowują odrębną tożsamość. Nadanie klucza po utworzeniu obiektu nie zmienia jego pozycji w kolekcji opartej na haszowaniu.
 
@@ -84,6 +84,23 @@ Metody operują na ścieżkach systemu hosta bez odczytu plików, tworzenia kata
 [Testy modelu](../../java/openbullet-database/src/test/java/org/openbullet/database/EntityTest.java) korzystają z SQLite w pamięci. [Test zgodności EF](../../java/openbullet-migration/src/test/java/org/openbullet/migration/EmptyCoreTest.java) sprawdza metadane kluczy na pustej bazie referencyjnej i pomija tabele techniczne EF.
 
 `GuestEntity` dziedziczy po `Entity`, zawiera dane wrażliwe i kolekcję `ProxyGroupEntity`. Przegląd ochrony danych powinien określić minimalny zestaw pól dopuszczonych do widoku administracyjnego i wykluczyć automatyczną serializację relacji.
+
+### Repozytoria JDBC
+
+[Interfejs IRepository](../../java/openbullet-database/src/main/java/org/openbullet/database/IRepository.java) i [klasa bazowa DbRepository](../../java/openbullet-database/src/main/java/org/openbullet/database/DbRepository.java) przenoszą wspólne operacje [kontraktu Core](../../OpenBullet2.Core/Repositories/IRepository.cs) i [implementacji EF](../../OpenBullet2.Core/Repositories/DbRepository.cs) na synchroniczny JDBC. Repozytorium korzysta z istniejącej tabeli z kluczem `Id INTEGER PRIMARY KEY`. Operacje zwracają obiekty niezależne od połączenia. Zmiany w obiekcie wymagają jawnego zapisu.
+
+| C# | Java | Zachowanie |
+|---|---|---|
+| `AddAsync` | `add`, `addAll` | Dla nowego obiektu z `Id=0` SQLite generuje klucz. Wstawienie wiąże SQL NULL w kolumnie klucza. Odczyt `RETURNING Id` sprawdza zakres Int32. Obiekty otrzymują nowe klucze po zatwierdzeniu całej partii. Pozostałe identyfikatory są jawne. |
+| `GetAsync` | `get` | Brak rekordu daje `Optional.empty()`. |
+| `GetAll` | `getAll` | Wczytuje wszystkie wiersze według rosnącego Id do listy o niemodyfikowalnej strukturze. Brakuje odroczonych zapytań i filtrowania `IQueryable`. |
+| `UpdateAsync` | `update`, `updateAll` | Aktualizuje wskazany klucz, również zero. Brak rekordu powoduje wyjątek ze stanem SQL `02000`. Aby dodać nowy obiekt, użyj `add`. |
+| `DeleteAsync` | `delete`, `deleteAll` | Usuwa według klucza. Brak rekordu wycofuje całą partię. |
+| `Attach` | `attach` | Zwraca niezerowy klucz powiązanego obiektu do przypisania w polu relacji. JDBC nie śledzi grafu obiektów. SQLite sprawdza istnienie rekordu przy zapisie, jeśli schemat definiuje klucz obcy. |
+
+Klasa pochodna podaje w konstruktorze nazwę tabeli i uporządkowaną listę kolumn poza `Id`. Nazwy pochodzą ze stałego mapowania aplikacji. `readFields` tworzy nowy obiekt, a `bindFields` wiąże parametry w tej samej kolejności od indeksu 1. Repozytorium obsługuje klucz osobno. [Testy z tabelą notes](../../java/openbullet-database/src/test/java/org/openbullet/database/DbRepositoryTest.java) zawierają kompletne przykładowe mapowanie.
+
+Zapisy tej samej instancji są serializowane. Jedna niepusta partia korzysta z jednej transakcji i jednej instrukcji parametryzowanej. Osobne wywołania mają niezależne transakcje. Podczas operacji nie modyfikuj przekazanych obiektów z innych wątków. Przerwanie wątku jest sprawdzane przed operacją, między wierszami i przed zakończeniem partii zapisu. Wykryte przerwanie powoduje `CancellationException` i wycofanie rozpoczętej partii. Trwające wywołanie sterownika może zakończyć się przed wykryciem przerwania.
 
 ### Połączenia i transakcje JDBC
 
