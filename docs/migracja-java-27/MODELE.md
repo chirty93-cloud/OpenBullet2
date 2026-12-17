@@ -102,6 +102,16 @@ DatabaseBackup.verify(output, digest);
 
 Plan porównuje schemat spójnej kopii z wzorcem przed publikacją. Różnice w historii, `application_id`, `user_version` lub definicjach SQL zatrzymują próbę. Nie generuje DDL, nie dopisuje brakujących wpisów EF i nie zmienia danych. Starsze lub nowsze wersje wymagają osobnego planu. Kopia fizyczna zachowuje wszystkie tabele. Przeniesienie pliku nie oznacza dostępności ich modeli i repozytoriów w Javie.
 
+### Próba odtworzenia po zmianie schematu
+
+[Testy migracji SQLite](../../java/openbullet-database/src/test/java/org/openbullet/database/DatabaseMigrationTest.java) obejmują osobny przykład na trzech syntetycznych rekordach tabeli `preferences`. Ta tabela służy wyłącznie do testów biblioteki. Plan D zachowuje schemat Core.
+
+1. Test migruje kopię, weryfikuje sumę SHA-256, tworzy zaszyfrowane archiwum i sprawdza jego autentyczność. Następnie usuwa jawną kopię po migracji.
+2. Odtwarza archiwum do roboczej bazy ze starszym schematem. Wymaga zgodności zawartości archiwum z nowym wzorcem. Sprawdza identyfikatory wierszy, w tym wartość przekraczającą 32 bity, tekst Unicode, znak nowej linii, pusty tekst, BLOB, pusty BLOB, NULL i wartość nowej kolumny.
+3. Sprawdza zaszyfrowaną kopię poprzedniego stanu zwróconą przez `restoreEncrypted`. Odtwarza ją do nowego pliku ze starym wzorcem i porównuje z oryginałem bajt po bajcie.
+
+Osobny test wymaga odrzucenia starszego archiwum przy wskazaniu nowego wzorca. Kontroluje sumę bazy docelowej i brak dodatkowych plików po odmowie. Te kontrole wartości dotyczą danych testowych. Raport `MigrationRehearsal` nadal porównuje liczebność tabel.
+
 ## Odbiór i powrót
 
 - Zapisz wynik testów, sumy plików i różnice danych w protokole próby. Sprawdź w szczególności liczby rekordów, klucze, Unicode i NULL. Porównanie danych biznesowych pozostaje osobnym krokiem.

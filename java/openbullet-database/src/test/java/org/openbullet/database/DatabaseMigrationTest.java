@@ -76,6 +76,82 @@ class DatabaseMigrationTest {
     }
 
     @Test
+    void encryptedRestoreAndRollbackPreserveValuesAcrossMigration() throws Exception {
+        execute(source, """
+                INSERT INTO preferences(rowid, theme, detail, note) VALUES
+                    (42, 'Noc 🌙', X'', ''),
+                    (4294967297, 'Świt', NULL, 'Żółć' || char(10) || '東京')
+                """);
+        var original = Files.readAllBytes(source);
+        var plan = new DatabaseMigration(List.of(first, second));
+        DatabaseBackup.verify(output, plan.migrate(source, output));
+        var password = "test-only-Łódź".toCharArray();
+        var archive = directory.resolve("after.db.enc");
+        DatabaseBackup.saveEncrypted(output, archive, password);
+        DatabaseBackup.verifyEncrypted(archive, password);
+        Files.delete(output);
+
+        var destination = Files.copy(source, directory.resolve("destination.db"));
+        var rollback = DatabaseBackup.restoreEncrypted(archive, password, destination, latest).orElseThrow();
+        assertEquals(latest, DatabaseBackup.inspectSchema(destination));
+        assertPreferences(destination, true);
+
+        DatabaseBackup.verifyEncrypted(rollback, password);
+        var recovered = directory.resolve("recovered.db");
+        assertTrue(DatabaseBackup.restoreEncrypted(rollback, password, recovered, initial).isEmpty());
+        assertEquals(initial, DatabaseBackup.inspectSchema(recovered));
+        assertArrayEquals(original, Files.readAllBytes(recovered));
+        assertPreferences(recovered, false);
+        assertArrayEquals(original, Files.readAllBytes(source));
+    }
+
+    private static void assertPreferences(Path file, boolean migrated) throws SQLException {
+        var url = "jdbc:sqlite:" + file.toUri().toASCIIString() + "?mode=ro&immutable=1";
+        try (var db = DriverManager.getConnection(url);
+             var sql = db.createStatement();
+             var rows = sql.executeQuery("SELECT rowid, *, typeof(detail) AS storage FROM preferences ORDER BY rowid")) {
+            assertTrue(rows.next());
+            assertEquals(1L, rows.getLong("rowid"));
+            assertEquals("Łąka", rows.getString("theme"));
+            assertEquals("blob", rows.getString("storage"));
+            assertArrayEquals(new byte[]{0, -1}, rows.getBytes("detail"));
+            assertNull(rows.getString("note"));
+            if (migrated) assertEquals(1, rows.getInt("wrap"));
+
+            assertTrue(rows.next());
+            assertEquals(42L, rows.getLong("rowid"));
+            assertEquals("Noc 🌙", rows.getString("theme"));
+            assertEquals("blob", rows.getString("storage"));
+            assertArrayEquals(new byte[0], rows.getBytes("detail"));
+            assertEquals("", rows.getString("note"));
+            if (migrated) assertEquals(1, rows.getInt("wrap"));
+
+            assertTrue(rows.next());
+            assertEquals(4294967297L, rows.getLong("rowid"));
+            assertEquals("Świt", rows.getString("theme"));
+            assertEquals("null", rows.getString("storage"));
+            assertNull(rows.getBytes("detail"));
+            assertEquals("Żółć\n東京", rows.getString("note"));
+            if (migrated) assertEquals(1, rows.getInt("wrap"));
+            assertFalse(rows.next());
+        }
+    }
+
+    @Test
+    void preMigrationArchiveCannotReplaceMigratedDatabaseUnderLatestSchema() throws Exception {
+        var password = "test-only-Łódź".toCharArray();
+        var archive = directory.resolve("before.db.enc");
+        DatabaseBackup.saveEncrypted(source, archive, password);
+        var plan = new DatabaseMigration(List.of(first, second));
+        var checksum = plan.migrate(source, output);
+        assertThrows(SQLException.class, () -> DatabaseBackup.restoreEncrypted(archive, password, output, latest));
+        DatabaseBackup.verify(output, checksum);
+        try (var files = Files.list(directory)) {
+            assertEquals(java.util.Set.of(source, archive, output), java.util.Set.copyOf(files.toList()));
+        }
+    }
+
+    @Test
     void resumesAtIntermediateSchemaAndSkipsCompletedPlan() throws Exception {
         execute(source, ADD_WRAP, "PRAGMA user_version=1");
         var plan = new DatabaseMigration(List.of(first, second));

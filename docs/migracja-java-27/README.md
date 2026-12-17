@@ -38,9 +38,10 @@
 | Próba na pustych bazach utworzonych przez EF Core | 1 |
 | Wznowienie aktualizacji EF Core z czterech wersji pośrednich | 4 |
 | Zachowanie wersji EF Core w historii migracji | 1 |
-| **Razem** | **374** |
+| Odtwarzanie zaszyfrowanej kopii po migracji i powrót do poprzedniego schematu | 2 |
+| **Razem** | **376** |
 
-W CI Linux wykonuje 374 testy, a Windows 373 i pomija test dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+W CI Linux wykonuje 376 testów, a Windows 375 i pomija test dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
