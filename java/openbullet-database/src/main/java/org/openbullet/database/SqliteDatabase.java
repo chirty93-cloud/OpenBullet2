@@ -35,6 +35,14 @@ public final class SqliteDatabase {
         return execute("?mode=ro", work);
     }
 
+    /** SQLite pins the snapshot on the first read and releases it when the connection closes. */
+    <T> T readSnapshot(Work<T> work) throws SQLException {
+        return read(db -> {
+            db.setAutoCommit(false);
+            return work.run(db);
+        });
+    }
+
     /** Only for a standalone, closed file already checked for SQLite sidecars. */
     <T> T readImmutable(Work<T> work) throws SQLException {
         return execute("?mode=ro&immutable=1", work);

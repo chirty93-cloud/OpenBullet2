@@ -1,5 +1,6 @@
 package org.openbullet.database;
 
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Objects;
@@ -23,25 +24,25 @@ public final class CoreIntegrityRepository {
 
     public Report inspect(DatabaseSchema expected) throws SQLException {
         Objects.requireNonNull(expected);
-        return database.read(db -> {
-            // Pin a single read snapshot for the schema, all key ranges and the foreign key check.
-            db.setAutoCommit(false);
-            try (var sql = db.createStatement()) {
-                expected.requireMatch(DatabaseSchema.read(sql));
-                long invalid = 0;
-                for (String table : TABLES) {
-                    try (var rows = sql.executeQuery("SELECT count(*) FROM main.[" + table + "]"
-                            + " WHERE typeof(Id) <> 'integer' OR Id NOT BETWEEN -2147483648 AND 2147483647")) {
-                        if (!rows.next()) throw new SQLException("Missing ID check result");
-                        invalid += rows.getLong(1);
-                    }
+        return database.readSnapshot(db -> inspect(db, expected));
+    }
+
+    static Report inspect(Connection db, DatabaseSchema expected) throws SQLException {
+        try (var sql = db.createStatement()) {
+            expected.requireMatch(DatabaseSchema.read(sql));
+            long invalid = 0;
+            for (String table : TABLES) {
+                try (var rows = sql.executeQuery("SELECT count(*) FROM main.[" + table + "]"
+                        + " WHERE typeof(Id) <> 'integer' OR Id NOT BETWEEN -2147483648 AND 2147483647")) {
+                    if (!rows.next()) throw new SQLException("Missing ID check result");
+                    invalid += rows.getLong(1);
                 }
-                long violations = 0;
-                try (var rows = sql.executeQuery("PRAGMA main.foreign_key_check")) {
-                    while (rows.next()) violations++;
-                }
-                return new Report(TABLES.size(), invalid, violations);
             }
-        });
+            long violations = 0;
+            try (var rows = sql.executeQuery("PRAGMA main.foreign_key_check")) {
+                while (rows.next()) violations++;
+            }
+            return new Report(TABLES.size(), invalid, violations);
+        }
     }
 }

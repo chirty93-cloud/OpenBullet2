@@ -142,6 +142,31 @@ Niezgodność schematu przerywa kontrolę wyjątkiem SQL. Po pomyślnym porówna
 
 [Testy EF Core](../../java/openbullet-migration/src/test/java/org/openbullet/migration/EmptyCoreTest.java) porównują pliki przed odczytem i po nim dla bazy referencyjnej i czterech wznowionych migracji. Osobna próba obejmuje zmianę schematu, przekroczenie obu granic Int32 oraz osierocony klucz obcy. Operacyjna obsługa pozostałych sześciu encji pozostaje poza zakresem administracyjnym.
 
+### Usługa administracyjna
+
+[AdministrativeService](../../java/openbullet-database/src/main/java/org/openbullet/database/AdministrativeService.java) łączy `CoreIntegrityRepository` i `GuestSummaryRepository`. Metoda `load()` porównuje schemat ze wzorcem, kontroluje klucze i pobiera widok gości w jednej transakcji tylko do odczytu. Zmiany zatwierdzone po pierwszym odczycie przez inne połączenie będą widoczne dopiero przy kolejnym `load()`.
+
+```java
+var expected = DatabaseBackup.inspectSchema(reference);
+var admin = new AdministrativeService(new SqliteDatabase(copy), expected);
+var snapshot = admin.load();
+var report = snapshot.integrity();
+if (report.valid()) {
+    List<GuestEntity.Summary> guests = snapshot.guests();
+    Optional<GuestEntity.Summary> guest = snapshot.guest(id);
+}
+```
+
+Wzorzec pochodzi z oddzielnej, zaufanej bazy. Lista jest niemodyfikowalna i uporządkowana według Id. `guest(id)` przeszukuje już pobraną listę w pamięci. Wynik zawiera tylko identyfikator, nazwę i termin wygaśnięcia. Wywołujący odpowiada za uprawnienia do odczytu tych danych.
+
+| Wynik kontroli | Zachowanie |
+|---|---|
+| Poprawne klucze | Raport i lista gości z tego samego stanu bazy. Lista może być pusta. |
+| Id poza zakresem lub naruszenie klucza obcego | Raport z licznikami naruszeń. Usługa pomija zapytanie o gości, więc przed interpretacją pustej listy sprawdź `report.valid()`. |
+| Niezgodny schemat albo błąd odczytu pola, np. daty | Metoda zgłasza `SQLException` bez zwracania częściowych danych. |
+
+[Testy usługi](../../java/openbullet-database/src/test/java/org/openbullet/database/AdministrativeServiceTest.java) obejmują zmianę zatwierdzoną przez drugie połączenie w trybie WAL między kontrolą kluczy a odczytem listy. [Testy zgodności EF](../../java/openbullet-migration/src/test/java/org/openbullet/migration/EmptyCoreTest.java) sprawdzają bazę referencyjną, cztery wznowione migracje i przykładowe konto.
+
 ### Połączenia i transakcje JDBC
 
 [SqliteDatabase](../../java/openbullet-database/src/main/java/org/openbullet/database/SqliteDatabase.java) otwiera osobne połączenie na czas operacji i zamyka je także po błędzie. Konstruktor przyjmuje ścieżkę istniejącego pliku i opcjonalny czas oczekiwania na blokadę w milisekundach. Domyślna wartość wynosi 3000 ms. Zero wyłącza oczekiwanie. Limit dotyczy blokady SQLite, a nie całkowitego czasu wykonywania zapytania. Połączenie włącza klucze obce i ustawia `trusted_schema=OFF`.

@@ -1,5 +1,6 @@
 package org.openbullet.database;
 
+import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -33,12 +34,14 @@ public final class GuestSummaryRepository {
     }
 
     public List<GuestEntity.Summary> getAll() throws SQLException {
-        return database.read(db -> {
-            var result = new ArrayList<GuestEntity.Summary>();
-            try (var sql = db.createStatement(); var rows = sql.executeQuery(SELECT + " ORDER BY Id")) {
-                while (rows.next()) result.add(read(rows));
-            }
-            return List.copyOf(result);
-        });
+        return database.read(GuestSummaryRepository::getAll);
+    }
+
+    static List<GuestEntity.Summary> getAll(Connection db) throws SQLException {
+        var result = new ArrayList<GuestEntity.Summary>();
+        try (var sql = db.createStatement(); var rows = sql.executeQuery(SELECT + " ORDER BY Id")) {
+            while (rows.next()) result.add(read(rows));
+        }
+        return List.copyOf(result);
     }
 }

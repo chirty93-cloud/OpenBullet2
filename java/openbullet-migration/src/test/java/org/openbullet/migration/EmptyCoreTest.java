@@ -5,6 +5,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.openbullet.database.AdministrativeService;
 import org.openbullet.database.CoreIntegrityRepository;
 import org.openbullet.database.GuestSummaryRepository;
 import org.openbullet.database.DatabaseBackup;
@@ -36,6 +37,9 @@ class EmptyCoreTest {
         var report = audit.inspect(schema);
         assertTrue(report.valid());
         assertEquals(7, report.tablesChecked());
+        var snapshot = new AdministrativeService(new SqliteDatabase(copy), schema).load();
+        assertEquals(report, snapshot.integrity());
+        assertTrue(snapshot.guests().isEmpty());
         assertEquals(-1, Files.mismatch(source, copy));
     }
 
@@ -77,6 +81,9 @@ class EmptyCoreTest {
         assertEquals(guest.summary(), guests.get(guest.getId()).orElseThrow().summary());
         var summaries = new GuestSummaryRepository(new SqliteDatabase(copy));
         assertEquals(List.of(guest.summary()), summaries.getAll());
+        var expected = DatabaseBackup.inspectSchema(fixtures.resolve("reference.db"));
+        var admin = new AdministrativeService(new SqliteDatabase(copy), expected);
+        assertEquals(guest.summary(), admin.load().guest(guest.getId()).orElseThrow());
         guest.setUsername(null);
         guests.update(guest);
         assertNull(guests.get(guest.getId()).orElseThrow().getUsername());

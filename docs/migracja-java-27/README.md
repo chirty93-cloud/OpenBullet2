@@ -8,7 +8,7 @@
 
 [openbullet-settings](../../java/openbullet-settings) obsługuje ustawienia wyglądu w lokalnym JSON, [motywy CSS](MODELE.md#e-motywy-css) i oba widoki dla klienta przeglądarkowego. Do odczytu i zapisu JSON używa Gson 2.15.0.
 
-[openbullet-database](../../java/openbullet-database) tworzy, sprawdza i odtwarza kopie SQLite przez sterownik Xerial SQLite JDBC 3.55.0.0. Szyfrowanie strumieniowe zapewnia Google Tink 1.24.0. [Wspólna warstwa JDBC](CORE.md#połączenia-i-transakcje-jdbc) obsługuje połączenia i transakcje. Moduł zawiera także [model Entity i kontrakty identyfikatorów JDBC](CORE.md#3-granica-warstwy-danych), [mapowanie wartości SQLite](CORE.md#wartości-skalarne-sqlite) i [bazowe repozytorium JDBC](CORE.md#repozytoria-jdbc). Pierwszą implementacją dla tabeli aplikacji jest [repozytorium gości](CORE.md#repozytorium-gości). Dostępne są też [odczyt widoku gości i kontrola kluczy](CORE.md#repozytoria-tylko-do-odczytu).
+[openbullet-database](../../java/openbullet-database) tworzy, sprawdza i odtwarza kopie SQLite przez sterownik Xerial SQLite JDBC 3.55.0.0. Szyfrowanie strumieniowe zapewnia Google Tink 1.24.0. [Wspólna warstwa JDBC](CORE.md#połączenia-i-transakcje-jdbc) obsługuje połączenia i transakcje. Moduł zawiera także [model Entity i kontrakty identyfikatorów JDBC](CORE.md#3-granica-warstwy-danych), [mapowanie wartości SQLite](CORE.md#wartości-skalarne-sqlite) i [bazowe repozytorium JDBC](CORE.md#repozytoria-jdbc). Pierwszą implementacją dla tabeli aplikacji jest [repozytorium gości](CORE.md#repozytorium-gości). [Usługa administracyjna](CORE.md#usługa-administracyjna) łączy [odczyt widoku gości i kontrolę kluczy](CORE.md#repozytoria-tylko-do-odczytu).
 
 [openbullet-migration](../../java/openbullet-migration) łączy kontrolę ustawień i bazy w [jedną próbę offline](MODELE.md#próba-łączna-a–d). Opcjonalnie obejmuje też [katalog motywów](MODELE.md#próba-z-motywami). [Próba odtworzenia](MODELE.md#próba-z-szyfrowanych-kopii) sprawdza te same dane bez dostępu do aktywnej instalacji. [Podpisana sesja](MODELE.md#podpisana-sesja-kopii) wykrywa zamianę plików między zestawami. [VerifySession](MODELE.md#weryfikacja-bez-odszyfrowania) sprawdza przeniesiony zestaw bez haseł.
 
@@ -37,6 +37,7 @@
 | Repozytorium gości na tabeli testowej | 6 |
 | Odczyt widoku gości bez kolumn poufnych | 2 |
 | Kontrola kluczy encji na bazach EF Core | 6 |
+| Usługa administracyjna i spójny odczyt SQLite | 6 |
 | Repozytorium gości na kopii bazy EF Core | 1 |
 | Integralność relacji po usunięciu gościa i wycofaniu transakcji | 5 |
 | DateTime, wartości logiczne, tekst i NULL w SQLite | 17 |
@@ -66,9 +67,9 @@
 | Próba odtworzenia trzech szyfrowanych kopii | 6 |
 | Podpisany zestaw trzech szyfrowanych kopii | 6 |
 | Weryfikacja podpisanego zestawu bez odszyfrowania | 8 |
-| **Razem** | **596** |
+| **Razem** | **602** |
 
-Pełny zestaw na Linuksie obejmuje 596 testów. Na Windows oczekujemy 594 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+Pełny zestaw na Linuksie obejmuje 602 testy. Na Windows oczekujemy 600 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
