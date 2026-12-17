@@ -2,11 +2,13 @@
 
 [Plany migracji modeli Core i Web](MODELE.md) opisują przygotowanie plików, mapowanie pól, warunki odbioru i powrót do poprzedniej wersji.
 
-**Trzy moduły działają na JDK 27.** [rurilib-values](../../java/rurilib-values) zawiera konwersję rozmiarów, czasu i typów prostych, operacje na tekście, kolekcjach i plikach lokalnych, kodowanie bajtów oraz kompresję GZip. Biblioteka korzysta wyłącznie z `java.base`. W tym module JUnit i Gson służą do testów.
+**Cztery moduły działają na JDK 27.** [rurilib-values](../../java/rurilib-values) zawiera konwersję rozmiarów, czasu i typów prostych, operacje na tekście, kolekcjach i plikach lokalnych, kodowanie bajtów oraz kompresję GZip. Biblioteka korzysta wyłącznie z `java.base`. W tym module JUnit i Gson służą do testów.
 
 [openbullet-settings](../../java/openbullet-settings) obsługuje ustawienia wyglądu w lokalnym JSON i oba widoki dla klienta przeglądarkowego. Do odczytu i zapisu JSON używa Gson 2.15.0.
 
 [openbullet-database](../../java/openbullet-database) tworzy, sprawdza i odtwarza kopie SQLite przez sterownik Xerial SQLite JDBC 3.55.0.0. Szyfrowanie strumieniowe zapewnia Google Tink 1.24.0.
+
+[openbullet-migration](../../java/openbullet-migration) łączy kontrolę ustawień i bazy w [jedną próbę offline](MODELE.md#próba-łączna-a–d).
 
 | Zakres | Liczba testów |
 |---|---:|
@@ -32,9 +34,10 @@
 | Migracje schematu na kopii SQLite | 9 |
 | Przeniesienie preferencji i kontrakty Web | 24 |
 | Zgodność przenoszonej bazy Core | 2 |
-| **Razem** | **361** |
+| Próba łączna ustawień i SQLite | 7 |
+| **Razem** | **368** |
 
-Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 360 wykonywanych testów i jeden pomijany.
+Test dowiązań symbolicznych działa wyłącznie na Linuksie. Na Windows zestaw obejmuje 367 wykonywanych testów i jeden pomijany.
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 

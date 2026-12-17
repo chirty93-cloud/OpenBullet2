@@ -1,6 +1,6 @@
 # Plany migracji modeli Core i Web
 
-Wersja źródłowa to `6b244ac7`. Wynikiem próby są dwa oddzielne pliki w prywatnym katalogu docelowym oraz dwa widoki JSON w pamięci. Kod nie przełącza działającej aplikacji. Ustawienia interfejsu nadal pochodzą z pliku [OpenBulletSettings.json](../../OpenBullet2.Core/Services/OpenBulletSettingsService.cs). Tabela `preferences` występuje jedynie w testach mechanizmu migracji.
+Wersja źródłowa to `6b244ac7`. Wynikiem osobnego wykonania planów A–D są dwa oddzielne pliki w prywatnym katalogu docelowym oraz dwa widoki JSON w pamięci. Kod nie przełącza działającej aplikacji. Ustawienia interfejsu nadal pochodzą z pliku [OpenBulletSettings.json](../../OpenBullet2.Core/Services/OpenBulletSettingsService.cs). Tabela `preferences` występuje jedynie w testach mechanizmu migracji.
 
 | Plan | Dane wejściowe | Wynik | Warunek odbioru |
 |---|---|---|---|
@@ -14,6 +14,22 @@ Wersja źródłowa to `6b244ac7`. Wynikiem próby są dwa oddzielne pliki w pryw
 1. Przygotuj oddzielny prywatny katalog na chronionym nośniku z obsługą dowiązań twardych. Użyj nowych nazw plików. Wyniki lokalne są jawne i mogą zawierać prywatne dane.
 2. Przed przeniesieniem wykonaj [kopie ustawień i SQLite](README.md#pełna-kopia-lokalnego-dokumentu) przez `SettingsBackup.save` i `DatabaseBackup.saveEncrypted`. Sprawdź je przez `verify` i `verifyEncrypted`, a odtworzenie przećwicz w osobnym katalogu. Zapisz sumy, wersję aplikacji i datę w zaufanym rejestrze.
 3. Dla próby użyj syntetycznych danych. Przy ostatecznym przejściu wstrzymaj zapisy przed pobraniem obu plików. JSON i SQLite nie mają wspólnej transakcji.
+
+## Próba łączna A–D
+
+[MigrationRehearsal.run](../../java/openbullet-migration/src/main/java/org/openbullet/migration/MigrationRehearsal.java) sprawdza wszystkie cztery plany bez publikacji wyników. Przez cały czas próby trzymaj pliki zamknięte i wstrzymaj zapisy. Obie bazy muszą być samodzielnymi plikami bez WAL, SHM i dziennika. Przygotuj niezależną, zaufaną bazę wzorcową opisaną w planie D. Metoda odrzuca ten sam plik pod inną nazwą, ale pochodzenie wzorca musi potwierdzić operator.
+
+```java
+var report = org.openbullet.migration.MigrationRehearsal.run(
+        source.resolve("OpenBulletSettings.json"),
+        source.resolve("OpenBullet.db"),
+        trustedReference,
+        privateWorkDirectory);
+```
+
+Próba porównuje dwa kolejne zapisy JSON bajt po bajcie i oba widoki Web przed ponownym importem i po nim. Następnie sprawdza schemat źródła, wykonuje plan D, weryfikuje sumę SHA-256 kopii i porównuje liczby wierszy osobno dla każdej tabeli. Raport zawiera tylko liczbę tabel i sumę wierszy (łącznie z historią EF, bez tabel wewnętrznych SQLite). Zgodność liczebności nie sprawdza wartości poszczególnych rekordów.
+
+Pliki robocze są jawne. Metoda usuwa swój podkatalog po próbie, również przy wyjątku. Po przerwaniu procesu lub błędzie usuwania sprawdź prywatny katalog pod kątem pozostałości `.rehearsal-*`. [Testy integracyjne](../../java/openbullet-migration/src/test/java/org/openbullet/migration/MigrationRehearsalTest.java) korzystają z syntetycznej bazy.
 
 ## A–C. Dokument i widoki interfejsu
 
