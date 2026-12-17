@@ -167,6 +167,30 @@ Wzorzec pochodzi z oddzielnej, zaufanej bazy. Lista jest niemodyfikowalna i upor
 
 [Testy usługi](../../java/openbullet-database/src/test/java/org/openbullet/database/AdministrativeServiceTest.java) obejmują zmianę zatwierdzoną przez drugie połączenie w trybie WAL między kontrolą kluczy a odczytem listy. [Testy zgodności EF](../../java/openbullet-migration/src/test/java/org/openbullet/migration/EmptyCoreTest.java) sprawdzają bazę referencyjną, cztery wznowione migracje i przykładowe konto.
 
+### Konfiguracja startowa
+
+[ApplicationBootstrap](../../java/openbullet-migration/src/main/java/org/openbullet/migration/ApplicationBootstrap.java) inicjuje lokalną usługę tylko do odczytu. Host wskazuje katalog bazowy z `appsettings.json` i schemat z niezależnej, zaufanej bazy tej samej wersji. Przykład wymaga obsługi `IOException`, `SQLException` oraz błędów konfiguracji `IllegalArgumentException`.
+
+```java
+var expected = DatabaseBackup.inspectSchema(reference);
+var started = ApplicationBootstrap.start(ApplicationBootstrap.Host.NATIVE, baseDir, expected);
+var initial = started.initial();
+var current = started.service().load();
+```
+
+Dla Web wybierz `ApplicationBootstrap.Host.WEB`. Trzeci argument jest wzorcem schematu. Opcjonalny czwarty argument typu `Map<String, String>` zastępuje środowisko procesu, np. `Map.of()` wyłącza nadpisania. Zmienne środowiskowe mają pierwszeństwo przed poprawnie odczytanymi wartościami pliku.
+
+| Ustawienie JSON | Zmienna środowiskowa | Zastosowanie |
+|---|---|---|
+| `Settings.UserDataFolder` | `Settings__UserDataFolder` | Oba warianty. Brak, null, pusta wartość i same białe znaki oznaczają `UserData`. Ścieżki względne są liczone od `baseDir`. |
+| `ConnectionStrings.DefaultConnection` | `ConnectionStrings__DefaultConnection` | Web wymaga pojedynczego `Data Source=ścieżka;`. Native zawsze wyznacza bazę jako `OpenBullet.db` w katalogu danych. |
+
+Native wymaga pliku. Web może korzystać wyłącznie ze środowiska. Parser Gson czyta ścisły JSON w UTF-8. Obsługuje zagnieżdżone obiekty i płaskie klucze z dwukropkiem. Nazwy są porównywane bez rozróżniania wielkości liter. Zduplikowane ustawienia w jednym źródle i błędne typy powodują błąd. Komentarze i końcowe przecinki są niedozwolone. Pozostałe wartości, w tym konfiguracja serwera i logowania, nie sterują tą usługą.
+
+`start` wykonuje pierwszy odczyt przed zwróceniem obiektu `Started`. Brak bazy, niezgodny schemat lub uszkodzony JSON przerywa start. Naruszenia kluczy pozostawiają dostęp do raportu bez listy gości. Sprawdź `initial.administration().integrity().valid()`. Brak `OpenBulletSettings.json` oznacza domyślne ustawienia w pamięci. Usługa nie zakłada katalogów, nie uruchamia serwera ani nie zmienia katalogu roboczego JVM.
+
+`service().load()` odświeża dane lokalne i SQLite. Zmiana konfiguracji startowej wymaga ponownego `start`. [Testy](../../java/openbullet-migration/src/test/java/org/openbullet/migration/ApplicationServiceTest.java) obejmują oba pliki aplikacji z repozytorium, nadpisania, błędne dane i brak bazy.
+
 ### Warstwa aplikacyjna Native i Web
 
 [ApplicationService](../../java/openbullet-migration/src/main/java/org/openbullet/migration/ApplicationService.java) łączy `OpenBulletSettingsService` i `AdministrativeService` w jednym lokalnym odczycie. Host przekazuje zaufane ścieżki przez `UserDataDirectoryProvider` i schemat z niezależnej bazy referencyjnej.

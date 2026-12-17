@@ -2,6 +2,10 @@ package org.openbullet.migration;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.openbullet.migration.ApplicationBootstrap.Host;
 import org.junit.jupiter.api.io.TempDir;
 import org.openbullet.database.DatabaseBackup;
 import org.openbullet.database.DatabaseSchema;
@@ -13,6 +17,7 @@ import java.nio.file.Path;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -118,5 +123,78 @@ class ApplicationServiceTest {
         Files.delete(document);
         execute(web, "ALTER TABLE Guests ADD COLUMN unexpected TEXT");
         assertThrows(SQLException.class, app::load);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Host.class)
+    void startsWithRepositoryConfiguration(Host host) throws Exception {
+        String project = host == Host.NATIVE ? "OpenBullet2.Native" : "OpenBullet2.Web";
+        Files.copy(Path.of("..", "..", project, "appsettings.json"), work.resolve("appsettings.json"));
+        var data = Files.createDirectory(work.resolve("UserData"));
+        Files.copy(web, data.resolve("OpenBullet.db"));
+        var started = ApplicationBootstrap.start(host, work, schema, Map.of());
+        assertTrue(started.initial().administration().guest(2).isPresent());
+        assertEquals("en", started.initial().preferences().culture());
+        assertFalse(Files.exists(data.resolve("OpenBulletSettings.json")));
+    }
+
+    @Test void nativeUsesOverriddenFolderAndIgnoresWebDatabase() throws Exception {
+        Files.writeString(work.resolve("appsettings.json"), """
+                {"Settings":{"UserDataFolder":"unused"},
+                 "ConnectionStrings":{"DefaultConnection":"Data Source=Web/OpenBullet.db;"}}
+                """);
+        var app = ApplicationBootstrap.start(Host.NATIVE, work, schema, Map.of("settings__userdatafolder", "Dane Łódź"));
+        assertTrue(app.initial().administration().guest(1).isPresent());
+        Files.writeString(document, "{\"GeneralSettings\":{\"Culture\":\"pl\"}}");
+        assertEquals("pl", app.service().load().preferences().culture());
+        assertEquals("en", app.initial().preferences().culture());
+    }
+
+    @Test void webResolvesFolderAndConnectionIndependently() throws Exception {
+        Files.writeString(work.resolve("appsettings.json"), """
+                {"SETTINGS:UserDataFolder":"Dane Łódź","ConnectionStrings":{"DefaultConnection":"invalid"},
+                 "Logging":{"Other":[1,2,3]}}
+                """);
+        Files.writeString(document, "{\"CustomizationSettings\":{\"Theme\":\"Łąka\"}}");
+        var app = ApplicationBootstrap.start(Host.WEB, work, schema, Map.of("ConnectionStrings__DefaultConnection", CONNECTION));
+        assertEquals("Łąka", app.initial().theme());
+        assertTrue(app.initial().administration().guest(2).isPresent());
+    }
+
+    @Test void onlyWebCanStartFromEnvironmentAlone() throws Exception {
+        var env = Map.of("ConnectionStrings__DefaultConnection", CONNECTION);
+        assertThrows(java.nio.file.NoSuchFileException.class,
+                () -> ApplicationBootstrap.start(Host.NATIVE, work, schema, env));
+        assertThrows(IllegalArgumentException.class,
+                () -> ApplicationBootstrap.start(Host.WEB, work, schema, Map.of()));
+        var app = ApplicationBootstrap.start(Host.WEB, work, schema, env);
+        assertTrue(app.initial().administration().integrity().valid());
+        assertFalse(Files.exists(work.resolve("UserData")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"[]", "{", "{} {}", "{\"Settings\":[]}", "{\"Settings\":{\"UserDataFolder\":42}}",
+            "{\"Settings\":{},\"settings\":{}}", "{\"Settings:UserDataFolder\":null,\"Settings\":{\"UserDataFolder\":\"a\"}}",
+            "{\"ConnectionStrings\":{\"DefaultConnection\":false}}", "{\"Settings:UserDataFolder\":\"private-key\\u0000\"}"})
+    void rejectsMalformedStartupSettingsWithoutLeakingValues(String json) throws Exception {
+        Files.writeString(work.resolve("appsettings.json"), json);
+        var error = assertThrows(IllegalArgumentException.class,
+                () -> ApplicationBootstrap.start(Host.NATIVE, work, schema, Map.of()));
+        assertFalse(error.getMessage().contains("private-key"));
+        assertFalse(Files.exists(work.resolve("UserData")));
+    }
+
+    @Test void rejectsAmbiguousEnvironmentOverrides() {
+        var env = Map.of("ConnectionStrings__DefaultConnection", CONNECTION,
+                "connectionstrings:defaultconnection", "private-key");
+        var error = assertThrows(IllegalArgumentException.class,
+                () -> ApplicationBootstrap.start(Host.WEB, work, schema, env));
+        assertFalse(error.getMessage().contains("private-key"));
+    }
+
+    @Test void startupChecksDatabaseBeforeReturningService() throws Exception {
+        Files.writeString(work.resolve("appsettings.json"), "{}");
+        assertThrows(SQLException.class, () -> ApplicationBootstrap.start(Host.NATIVE, work, schema, Map.of()));
+        assertFalse(Files.exists(work.resolve("UserData")));
     }
 }

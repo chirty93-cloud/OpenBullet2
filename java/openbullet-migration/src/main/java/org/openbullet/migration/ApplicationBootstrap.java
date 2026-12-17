@@ -1,0 +1,117 @@
+package org.openbullet.migration;
+
+import com.google.gson.Strictness;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonToken;
+import com.google.gson.stream.MalformedJsonException;
+import org.openbullet.database.DatabaseSchema;
+import org.openbullet.settings.UserDataDirectoryProvider;
+import org.openbullet.settings.UserDataSettingsOptions;
+
+import java.io.EOFException;
+import java.io.IOException;
+import java.nio.charset.CharacterCodingException;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.sql.SQLException;
+import java.util.Map;
+import java.util.Objects;
+import java.util.TreeMap;
+import java.util.TreeSet;
+
+/** Startup for the local read-only application service. No global working-directory changes. */
+public final class ApplicationBootstrap {
+    public enum Host { NATIVE, WEB }
+
+    /** The initial read validates the selected files before exposing the service. */
+    public record Started(ApplicationService service, ApplicationService.Snapshot initial) {}
+
+    private static final String FOLDER = "Settings:UserDataFolder";
+    private static final String CONNECTION = "ConnectionStrings:DefaultConnection";
+
+    private ApplicationBootstrap() {}
+
+    public static Started start(Host host, Path base, DatabaseSchema expected) throws IOException, SQLException {
+        return start(host, base, expected, System.getenv());
+    }
+
+    /** Explicit environment for embedded hosts and tests. Only the two supported keys are retained. */
+    public static Started start(Host host, Path base, DatabaseSchema expected, Map<String, String> environment)
+            throws IOException, SQLException {
+        Objects.requireNonNull(host);
+        Objects.requireNonNull(expected);
+        Path root = base.toAbsolutePath();
+        var values = new TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER);
+        try {
+            readFile(root.resolve("appsettings.json"), values);
+        } catch (NoSuchFileException missing) {
+            if (host == Host.NATIVE) throw missing;
+        }
+        var overrides = new TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER);
+        environment.forEach((name, value) -> {
+            String key = name.replace("__", ":");
+            if (supported(key)) put(overrides, key, Objects.requireNonNull(value));
+        });
+        values.putAll(overrides);
+        UserDataDirectoryProvider directories;
+        try {
+            directories = new UserDataDirectoryProvider(root, new UserDataSettingsOptions(values.get(FOLDER)));
+        } catch (InvalidPathException invalid) {
+            throw new IllegalArgumentException("Invalid Settings:UserDataFolder");
+        }
+        var service = switch (host) {
+            case NATIVE -> ApplicationService.forNative(directories, expected);
+            case WEB -> ApplicationService.forWeb(directories, values.get(CONNECTION), expected);
+        };
+        return new Started(service, service.load());
+    }
+
+    private static boolean supported(String key) {
+        return FOLDER.equalsIgnoreCase(key) || CONNECTION.equalsIgnoreCase(key);
+    }
+
+    private static void put(Map<String, String> values, String key, String value) {
+        if (values.containsKey(key)) throw new IllegalArgumentException("Duplicate startup setting");
+        values.put(key, value);
+    }
+
+    private static void readFile(Path file, Map<String, String> values) throws IOException {
+        if (Files.isSymbolicLink(file)) throw new IOException("Refusing to read an appsettings.json symlink");
+        try (var json = new JsonReader(Files.newBufferedReader(file))) {
+            json.setStrictness(Strictness.STRICT);
+            readObject(json, "", values);
+            if (json.peek() != JsonToken.END_DOCUMENT) throw new IllegalArgumentException("Extra JSON input");
+        } catch (MalformedJsonException | EOFException | CharacterCodingException | IllegalStateException invalid) {
+            // Parser messages can include configuration data.
+            throw new IllegalArgumentException("Invalid appsettings.json");
+        }
+    }
+
+    private static void readObject(JsonReader json, String prefix, Map<String, String> values) throws IOException {
+        if (json.peek() != JsonToken.BEGIN_OBJECT) throw new IllegalArgumentException("Expected a JSON object");
+        json.beginObject();
+        var names = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
+        while (json.hasNext()) {
+            String name = json.nextName();
+            if (!names.add(name)) throw new IllegalArgumentException("Duplicate configuration key");
+            String key = prefix + name;
+            if (key.equalsIgnoreCase("Settings") || key.equalsIgnoreCase("ConnectionStrings")) {
+                readObject(json, key + ":", values);
+            } else if (supported(key)) {
+                if (json.peek() == JsonToken.NULL) {
+                    json.nextNull();
+                    put(values, key, null);
+                } else if (json.peek() == JsonToken.STRING) {
+                    put(values, key, json.nextString());
+                } else {
+                    throw new IllegalArgumentException("Expected a string or null for a startup setting");
+                }
+            } else {
+                json.skipValue();
+            }
+        }
+        json.endObject();
+    }
+}

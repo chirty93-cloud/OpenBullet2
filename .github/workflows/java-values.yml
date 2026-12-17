@@ -4,12 +4,16 @@ on:
   push:
     paths:
       - 'java/**'
+      - 'OpenBullet2.Native/appsettings.json'
+      - 'OpenBullet2.Web/appsettings.json'
       - 'OpenBullet2.Core/Migrations/**'
       - 'docs/migracja-java-27/kontrakty.json'
       - '.github/workflows/java-values.yml'
   pull_request:
     paths:
       - 'java/**'
+      - 'OpenBullet2.Native/appsettings.json'
+      - 'OpenBullet2.Web/appsettings.json'
       - 'OpenBullet2.Core/Migrations/**'
       - 'docs/migracja-java-27/kontrakty.json'
       - '.github/workflows/java-values.yml'
