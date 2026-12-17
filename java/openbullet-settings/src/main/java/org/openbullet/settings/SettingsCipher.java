@@ -16,13 +16,15 @@ import javax.crypto.spec.SecretKeySpec;
 enum SettingsCipher {
     DOCUMENT(0x4f425301),    // OBS v1
     PREFERENCES(0x4f425001), // OBP v1
-    APPEARANCE(0x4f424101);  // OBA v1
+    APPEARANCE(0x4f424101),  // OBA v1
+    THEMES(0x4f425401);      // OBT v1
 
     private final int magic;
     private static final int SALT_SIZE = 16;
     private static final int NONCE_SIZE = 12;
     private static final int HEADER_SIZE = Integer.BYTES + SALT_SIZE + NONCE_SIZE;
     private static final int TAG_SIZE = 16;
+    static final int OVERHEAD = HEADER_SIZE + TAG_SIZE;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     SettingsCipher(int magic) {

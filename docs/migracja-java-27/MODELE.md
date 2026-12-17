@@ -13,7 +13,7 @@ Wersja źródłowa to `6b244ac7`. Wynikiem osobnego wykonania planów A–D są 
 ## Przygotowanie
 
 1. Przygotuj oddzielny prywatny katalog na chronionym nośniku z obsługą dowiązań twardych. Użyj nowych nazw plików. Wyniki lokalne są jawne i mogą zawierać prywatne dane.
-2. Przed przeniesieniem wykonaj [kopie ustawień i SQLite](README.md#pełna-kopia-lokalnego-dokumentu) przez `SettingsBackup.save` i `DatabaseBackup.saveEncrypted`. Sprawdź je przez `verify` i `verifyEncrypted`, a odtworzenie przećwicz w osobnym katalogu. Zapisz sumy, wersję aplikacji i datę w zaufanym rejestrze.
+2. Przed przeniesieniem wykonaj [kopie ustawień i SQLite](README.md#pełna-kopia-lokalnego-dokumentu) przez `SettingsBackup.save` i `DatabaseBackup.saveEncrypted`. Sprawdź je przez `verify` i `verifyEncrypted`, a odtworzenie przećwicz w osobnym katalogu. Jeśli używasz motywów CSS, wykonaj też [kopię motywów](#szyfrowana-kopia-motywów). Zapisz sumy, wersję aplikacji i datę w zaufanym rejestrze.
 3. Dla próby użyj syntetycznych danych. Przy ostatecznym przejściu wstrzymaj zapisy przed pobraniem obu plików. JSON i SQLite nie mają wspólnej transakcji.
 
 ## Próba łączna A–D
@@ -164,6 +164,28 @@ Użyj prywatnych katalogów i wstrzymaj zapisy na czas kopiowania. Katalog źró
 - Biblioteka kopiuje surowe bajty. Przed udostępnieniem w przeglądarce używaj tylko zaufanych arkuszy. Moduł nie uruchamia serwera HTTP ani nie sprawdza treści CSS.
 
 [Testy](../../java/openbullet-settings/src/test/java/org/openbullet/settings/ThemeStoreTest.java) porównują listę dla `Default`, `Noc.2` i `Łąka` z wynikiem osobnej próby w .NET 10 po posortowaniu nazw bez rozróżniania wielkości liter.
+
+### Szyfrowana kopia motywów
+
+[ThemeBackup](../../java/openbullet-settings/src/main/java/org/openbullet/settings/ThemeBackup.java) zapisuje nazwy i zawartość wszystkich arkuszy obsługiwanych przez `ThemeStore`. Przykład zakłada, że aplikacja przekazała hasło w tablicy `char[]`. Katalogi `backups` i `staging` muszą już istnieć. Wstrzymaj zapisy do katalogu źródłowego na czas tworzenia kopii.
+
+```java
+Path archive = backups.resolve("Themes.obt");
+try {
+    ThemeBackup.save(source.resolve("Themes"), archive, passphrase);
+    int count = ThemeBackup.verify(archive, passphrase);
+    int restored = ThemeBackup.restore(archive, passphrase, staging.resolve("Themes"));
+} finally {
+    java.util.Arrays.fill(passphrase, '\0');
+}
+```
+
+- `save` publikuje nowy plik przez dowiązanie twarde w katalogu kopii. Dla każdej kolejnej kopii wybierz nową nazwę. Pliki z innych katalogów, podkatalogi i pliki bez końcówki `.css` pozostają poza archiwum.
+- `verify` sprawdza uwierzytelnienie i strukturę bez zapisu. `restore` powtarza kontrolę przed utworzeniem nowego katalogu. Obie metody zwracają liczbę arkuszy. Prawidłowa kopia pustego katalogu daje wynik 0. Istniejący katalog docelowy pozostaje bez zmian.
+- Archiwum jest przetwarzane w pamięci. Limity wynoszą 4096 plików i 32 MiB łącznie z metadanymi przed szyfrowaniem. Odtworzone arkusze są jawne. W razie błędu zapisu biblioteka próbuje usunąć utworzone pliki. Po awarii procesu sprawdź zawartość katalogu roboczego.
+- Format `OBT` w wersji 1 korzysta z [parametrów szyfrowania pełnej kopii ustawień](README.md#pełna-kopia-lokalnego-dokumentu) i odrębnego uwierzytelnionego nagłówka. Zaszyfrowana część zawiera liczbę wpisów, a dla każdego wpisu długość nazwy w bajtach, nazwę UTF-8 bez rozszerzenia, długość arkusza i jego bajty. Liczby są nieujemnymi 32-bitowymi liczbami całkowitymi w kolejności big-endian.
+
+[Testy](../../java/openbullet-settings/src/test/java/org/openbullet/settings/ThemeBackupTest.java) obejmują puste pliki, Unicode, błędy zapisu, wadliwe długości, niebezpieczne nazwy i próbę odtworzenia archiwum innego typu.
 
 ## Odbiór i powrót
 

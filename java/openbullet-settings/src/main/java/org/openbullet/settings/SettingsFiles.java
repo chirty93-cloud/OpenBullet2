@@ -63,7 +63,7 @@ final class SettingsFiles {
             this(target, StandardCharsets.UTF_8.newEncoder().encode(CharBuffer.wrap(json)));
         }
 
-        private PendingFile(Path target, ByteBuffer data) throws IOException {
+        PendingFile(Path target, ByteBuffer data) throws IOException {
             if (Files.isSymbolicLink(target)) throw new IOException("Refusing to replace a settings symlink");
             this.target = target;
             temp = Files.createTempFile(target.getParent(), ".settings-", ".tmp");

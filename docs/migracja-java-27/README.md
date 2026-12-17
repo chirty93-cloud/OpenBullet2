@@ -45,9 +45,10 @@
 | Zapis i cofanie zmian języka i ostrzeżeń | 15 |
 | Szyfrowana kopia języka i ostrzeżeń | 7 |
 | Szyfrowana kopia czterech ustawień wyglądu | 7 |
-| **Razem** | **446** |
+| Szyfrowana kopia katalogu motywów | 10 |
+| **Razem** | **456** |
 
-W CI Linux wykonuje 446 testów, a Windows 444 i pomija dwa testy dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+W CI Linux wykonuje 456 testów, a Windows 454 i pomija dwa testy dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
@@ -319,7 +320,7 @@ var restored = store.restore();
 
 ### Szyfrowane cofanie zmian wyglądu
 
-`CustomizationStore.updateEncrypted(webPatch, passphrase)` przed zmianą zapisuje poprzednie wartości `theme`, `monacoTheme`, `wordWrap` i `playSoundOnHit` w pliku `CustomizationSettings.web.bak.json.enc`. Plik zawiera nazwę motywu. Arkusze CSS wymagają [osobnej kopii](MODELE.md#e-motywy-css).
+`CustomizationStore.updateEncrypted(webPatch, passphrase)` przed zmianą zapisuje poprzednie wartości `theme`, `monacoTheme`, `wordWrap` i `playSoundOnHit` w pliku `CustomizationSettings.web.bak.json.enc`. Plik zawiera nazwę motywu. Arkusze CSS wymagają [osobnej kopii](MODELE.md#szyfrowana-kopia-motywów).
 
 ```java
 var appearance = new CustomizationStore(directory);

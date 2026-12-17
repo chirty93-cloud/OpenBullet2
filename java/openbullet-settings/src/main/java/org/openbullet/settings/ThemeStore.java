@@ -12,7 +12,7 @@ import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
-import static java.nio.file.StandardOpenOption.CREATE_NEW;
+import static java.nio.file.StandardOpenOption.WRITE;
 
 /** Local CSS files in a private, trusted Themes directory. CSS is never interpreted here. */
 public final class ThemeStore {
@@ -30,7 +30,7 @@ public final class ThemeStore {
         if (!Files.isDirectory(directory, NOFOLLOW_LINKS)) throw new IOException("Expected a theme directory");
     }
 
-    private static String validate(String name) {
+    static String validate(String name) {
         if (name.isBlank() || name.endsWith(".") || name.endsWith(" ") || name.contains(".css")
                 || DEVICE.matcher(name).matches()
                 || name.chars().anyMatch(c -> Character.isISOControl(c) || "<>:\"/\\|?*".indexOf(c) >= 0)) {
@@ -39,7 +39,7 @@ public final class ThemeStore {
         return name;
     }
 
-    private Path file(String name) {
+    Path file(String name) {
         return directory.resolve(validate(name) + ".css");
     }
 
@@ -116,32 +116,42 @@ public final class ThemeStore {
     /** Offline transfer to a new directory. Never replace an existing destination. */
     public ThemeStore copyTo(Path destination) throws IOException {
         synchronized (SettingsFiles.LOCK) {
-            var themes = names();
-            var created = new ArrayList<Path>();
-            Files.createDirectory(destination);
-            try {
-                var copy = new ThemeStore(destination);
-                for (String name : themes) {
-                    var target = copy.file(name);
-                    try (var input = Files.newInputStream(file(name), NOFOLLOW_LINKS);
-                         var output = Files.newOutputStream(target, CREATE_NEW)) {
-                        created.add(target);
-                        input.transferTo(output);
-                    }
-                    if (Files.mismatch(file(name), target) != -1) throw new IOException("Theme copy mismatch");
+            return create(destination, names(), (name, target) -> {
+                try (var input = Files.newInputStream(file(name), NOFOLLOW_LINKS);
+                     var output = Files.newOutputStream(target, WRITE, NOFOLLOW_LINKS)) {
+                    input.transferTo(output);
                 }
-                return copy;
-            } catch (IOException | RuntimeException error) {
-                created.add(destination);
-                for (var path : created) {
-                    try {
-                        Files.deleteIfExists(path);
-                    } catch (IOException cleanup) {
-                        error.addSuppressed(cleanup);
-                    }
-                }
-                throw error;
+                if (Files.mismatch(file(name), target) != -1) throw new IOException("Theme copy mismatch");
+            });
+        }
+    }
+
+    @FunctionalInterface
+    interface Writer {
+        void write(String name, Path target) throws IOException;
+    }
+
+    static ThemeStore create(Path destination, Iterable<String> names, Writer writer) throws IOException {
+        var created = new ArrayList<Path>();
+        Files.createDirectory(destination);
+        try {
+            var copy = new ThemeStore(destination);
+            for (String name : names) {
+                var target = Files.createFile(copy.file(name));
+                created.add(target);
+                writer.write(name, target);
             }
+            return copy;
+        } catch (IOException | RuntimeException error) {
+            created.add(destination);
+            for (var path : created) {
+                try {
+                    Files.deleteIfExists(path);
+                } catch (IOException cleanup) {
+                    error.addSuppressed(cleanup);
+                }
+            }
+            throw error;
         }
     }
 }
