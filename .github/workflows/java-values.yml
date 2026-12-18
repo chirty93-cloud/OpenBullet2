@@ -57,7 +57,7 @@ jobs:
           python java/tools/verify_report.py "${{ runner.temp }}/empty-core"
           "${{ matrix.locale.language }}" "${{ matrix.locale.country }}" "${{ matrix.locale.timezone }}"
       - name: Archive validated diagnostic reports
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: diagnostics-${{ matrix.os }}-${{ matrix.locale.language }}
           path: java/openbullet-migration/target/report-*.json
