@@ -11,7 +11,7 @@ def verify(fixtures, language, country, timezone):
     target = Path(__file__).resolve().parents[1] / "openbullet-migration" / "target"
     jar, = target.glob("openbullet-migration-*.jar")
     command = ["java", f"-Duser.language={language}", f"-Duser.country={country}",
-               f"-Duser.timezone={timezone}", "-jar", str(jar), "report"]
+               f"-Duser.timezone={timezone}", "-jar", str(jar)]
     success = {"status": "passed", "tablesChecked": 7, "invalidIds": 0, "foreignKeyViolations": 0}
     with tempfile.TemporaryDirectory() as temp:
         base = Path(temp) / "Test directory"
@@ -25,7 +25,7 @@ def verify(fixtures, language, country, timezone):
         shutil.copyfile(fixtures / "source.db", database)
         reference = fixtures.resolve() / "reference.db"
         for host in ("native", "web"):
-            result = subprocess.run(command + [host, base.name, reference], cwd=temp,
+            result = subprocess.run(command + ["report", host, base.name, reference, "--history", host], cwd=temp,
                                     capture_output=True, timeout=60)
             if result.returncode:
                 raise RuntimeError(f"{host} exited with code {result.returncode}")
@@ -34,12 +34,20 @@ def verify(fixtures, language, country, timezone):
             if json.loads(result.stdout) != expected or b"READY" not in result.stderr:
                 raise RuntimeError(f"Unexpected {host} report or diagnostic stream")
             (target / f"report-{host}.json").write_bytes(result.stdout)
+        history = subprocess.run(command + ["history", "native"], cwd=temp, capture_output=True, timeout=60)
+        if history.returncode or json.loads(history.stdout)["reports"][0]["trend"] != "baseline":
+            raise RuntimeError("Missing initial history measurement")
+        comparison = subprocess.run(command + ["compare", target / "report-native.json",
+                                               Path("native") / "report-0000000001.json"],
+                                    cwd=temp, capture_output=True, timeout=60)
+        if comparison.returncode or json.loads(comparison.stdout)["trend"] != "unchanged":
+            raise RuntimeError("Archived measurement differs from stdout")
         if database.read_bytes() != (fixtures / "source.db").read_bytes():
             raise RuntimeError("Database changed during diagnostics")
         # Exercise self-reference without passing the configured filename through the launcher.
         reference = base / "reference.db"
         reference.hardlink_to(database)
-        result = subprocess.run(command + ["native", base.name, reference], cwd=temp,
+        result = subprocess.run(command + ["report", "native", base.name, reference], cwd=temp,
                                 capture_output=True, timeout=60)
         if result.returncode != 1 or json.loads(result.stdout)["valid"] is not False:
             raise RuntimeError("Self-reference was not rejected")

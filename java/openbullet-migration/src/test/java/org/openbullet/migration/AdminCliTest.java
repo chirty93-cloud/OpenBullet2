@@ -186,4 +186,121 @@ class AdminCliTest {
         run(2, "report", "native", root.toString());
         assertTrue(out.isEmpty());
     }
+
+    private Path history() {
+        return root.resolve("Historia Łódź");
+    }
+
+    private void save(int expected) {
+        run(expected, "report", "native", root.toString(), reference.toString(), "--history", history().toString());
+    }
+
+    private String entry(int number) {
+        return history().resolve("report-000000000" + number + ".json").toString();
+    }
+
+    @Test void tracksRegressionAndRecoveryAcrossMissingMeasurement() throws Exception {
+        save(0);
+        assertFalse(report().has("recordedAt"));
+        save(0);
+        run(1, "report", "native", root.toString(), file.toString(), "--history", history().toString());
+        execute("INSERT INTO links VALUES(999)");
+        save(1);
+        execute("DELETE FROM links");
+        save(0);
+        run(0, "history", history().toString());
+        var rows = report().getAsJsonArray("reports");
+        assertEquals(5, rows.size());
+        var trends = List.of("baseline", "unchanged", "unknown", "regression", "improvement");
+        for (int i = 0; i < trends.size(); i++) {
+            var row = rows.get(i).getAsJsonObject();
+            assertEquals(trends.get(i), row.get("trend").getAsString());
+            assertTrue(row.has("recordedAt"));
+        }
+        assertEquals("report-0000000002.json", rows.get(3).getAsJsonObject().get("baselineFile").getAsString());
+        run(1, "compare", entry(3), entry(4));
+        assertEquals("unknown", report().get("trend").getAsString());
+        assertFalse(report().has("invalidIdsDelta"));
+        run(0, "compare", entry(4), entry(5));
+        assertEquals(-1, report().get("foreignKeyViolationsDelta").getAsInt());
+    }
+
+    @Test void increasingIdsOutweighDecreasingForeignKeyViolations() throws Exception {
+        execute("INSERT INTO links VALUES(999)");
+        save(1);
+        execute("DELETE FROM links");
+        execute("INSERT INTO Hits VALUES(2147483648)");
+        save(1);
+        run(1, "compare", entry(1), entry(2));
+        assertEquals("regression", report().get("trend").getAsString());
+        assertEquals(1, report().get("invalidIdsDelta").getAsInt());
+        assertEquals(-1, report().get("foreignKeyViolationsDelta").getAsInt());
+        run(1, "history", history().toString());
+        assertFalse(report().get("valid").getAsBoolean());
+    }
+
+    @Test void rejectsMixedHostsWithoutReplacingHistory() throws Exception {
+        save(0);
+        var original = Files.readString(Path.of(entry(1)));
+        run(1, "report", "web", root.toString(), reference.toString(), "--history", history().toString());
+        assertTrue(out.isEmpty());
+        assertFalse(Files.exists(Path.of(entry(2))));
+        assertEquals(original, Files.readString(Path.of(entry(1))));
+        run(0, "report", "web", root.toString(), reference.toString());
+        var web = Files.writeString(root.resolve("web.json"), out);
+        run(1, "compare", entry(1), web.toString());
+        assertTrue(out.isEmpty());
+    }
+
+    @Test void comparisonAcceptsStandaloneReportsAndSuppressesExtraFields() throws Exception {
+        run(0, "report", "native", root.toString(), reference.toString());
+        var standalone = report();
+        standalone.addProperty("extra", "private-value");
+        var before = Files.writeString(root.resolve("before.json"), standalone.toString());
+        save(0);
+        run(0, "compare", before.toString(), entry(1));
+        assertEquals("unchanged", report().get("trend").getAsString());
+        assertFalse(report().has("extra"));
+    }
+
+    @Test void malformedHistoryFailsWithoutPartialOutput() throws Exception {
+        save(0);
+        String original = Files.readString(Path.of(entry(1)));
+        for (String invalid : List.of("{private-invalid", original.replace("\"valid\":true", "\"valid\":false"),
+                original.replace("\"invalidIds\":0", "\"invalidIds\":-1"),
+                original.replace("\"invalidIds\":0", "\"invalidIds\":1,\"invalidIds\":0"),
+                "x".repeat(17000))) {
+            Files.writeString(Path.of(entry(2)), invalid);
+            run(1, "history", history().toString());
+            assertTrue(out.isEmpty());
+            assertTrue(err.contains("REPORT_ERROR"));
+        }
+    }
+
+    @Test void unavailableOrDifferentCoverageIsNeverAZeroDelta() throws Exception {
+        Files.createDirectory(history());
+        run(1, "history", history().toString());
+        assertTrue(report().getAsJsonArray("reports").isEmpty());
+        save(0);
+        var changed = report();
+        var full = changed.getAsJsonObject("integrity");
+        full.addProperty("tablesChecked", 6);
+        full.addProperty("status", "failed");
+        changed.addProperty("valid", false);
+        Files.writeString(Path.of(entry(2)), changed.toString());
+        run(1, "compare", entry(1), entry(2));
+        assertEquals("unknown", report().get("trend").getAsString());
+        assertFalse(report().has("invalidIdsDelta"));
+    }
+
+    @Test void historyIsOptInAndCannotOverwriteDatabase() throws Exception {
+        var before = Files.readAllBytes(file);
+        run(0, "report", "native", root.toString(), reference.toString());
+        assertFalse(Files.exists(history()));
+        run(1, "report", "native", root.toString(), reference.toString(), "--history", file.toString());
+        assertArrayEquals(before, Files.readAllBytes(file));
+        run(2, "report", "native", root.toString(), reference.toString(), "--history");
+        run(2, "history");
+        run(2, "compare", entry(1));
+    }
 }

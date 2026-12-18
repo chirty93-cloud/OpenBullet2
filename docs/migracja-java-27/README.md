@@ -43,7 +43,7 @@
 | Wspólna warstwa aplikacyjna Native i Web | 6 |
 | Konfiguracja startowa Native i Web | 16 |
 | Diagnostyka startowa, filtrowanie logów i błędy | 9 |
-| Lokalny interfejs CLI | 13 |
+| Lokalny interfejs CLI | 20 |
 | Repozytorium gości na kopii bazy EF Core | 1 |
 | Integralność relacji po usunięciu gościa i wycofaniu transakcji | 5 |
 | DateTime, wartości logiczne, tekst i NULL w SQLite | 17 |
@@ -73,9 +73,9 @@
 | Próba odtworzenia trzech szyfrowanych kopii | 6 |
 | Podpisany zestaw trzech szyfrowanych kopii | 6 |
 | Weryfikacja podpisanego zestawu bez odszyfrowania | 8 |
-| **Razem** | **646** |
+| **Razem** | **653** |
 
-Pełny zestaw na Linuksie obejmuje 646 testów. Na Windows oczekujemy 644 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+Pełny zestaw na Linuksie obejmuje 653 testy. Na Windows oczekujemy 651 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
@@ -95,6 +95,25 @@ java -jar openbullet-migration-0.1.0-SNAPSHOT.jar report native /srv/desktop /sr
 - `diagnose <native|web> <katalog> <wzorzec>` wykonuje [pierwszy odczyt aplikacji](CORE.md#warstwa-aplikacyjna-native-i-web), łącznie z kontrolą schematu i kluczy. Zdarzenia diagnostyczne trafiają na stderr zgodnie z poziomem logowania.
 - `integrity <baza> <wzorzec>` pomija konfigurację i preferencje. Sprawdza strony i indeksy przez `PRAGMA integrity_check`, porównuje schemat, zlicza nieprawidłowe identyfikatory oraz naruszenia kluczy obcych. Wszystkie kontrole badanej bazy korzystają z jednego stanu SQLite. Kontrola nie uwierzytelnia pochodzenia kopii.
 - `report <native|web> <katalog> <wzorzec>` odczytuje konfigurację raz i automatycznie wykonuje obie kontrole na wskazanej przez nią bazie. Zwraca jeden dokument JSON z sekcjami `config`, `diagnose`, `integrity` oraz wspólnym polem `valid`. Każda sekcja ma status `passed`, `failed` lub `skipped`. Błąd konfiguracji pomija obie zależne kontrole. Błąd wspólnego wzorca oznacza niepowodzenie obu kontroli. Błąd preferencji nie blokuje sprawdzenia SQLite. Liczniki dotyczą dwóch osobnych odczytów, więc nie należy ich sumować. Aby uzyskać porównywalne wyniki, wstrzymaj zapisy na czas raportu.
+
+#### Historia raportów i regresje
+
+```sh
+java -jar openbullet-migration-0.1.0-SNAPSHOT.jar report native /srv/desktop /srv/reference.db --history /srv/reports/native
+java -jar openbullet-migration-0.1.0-SNAPSHOT.jar history /srv/reports/native
+java -jar openbullet-migration-0.1.0-SNAPSHOT.jar compare /srv/reports/native/report-0000000001.json /srv/reports/native/report-0000000002.json
+```
+
+Powtórz pierwsze polecenie po zmianach w bazie. Opcja `--history` zapisuje także nieudane kontrole. Archiwum zawiera numerowane pliki JSON z czasem UTC w `recordedAt`. Bez tej opcji CLI nie tworzy historii. Zapis wymaga systemu plików obsługującego dowiązania twarde. Przy konflikcie równoległych zapisów ponów nieudany zapis. Program nie usuwa starszych raportów.
+
+Używaj osobnego, zaufanego katalogu dla każdej bazy, wersji schematu i hosta. CLI odrzuca mieszanie Native i Web. Raporty nie zawierają identyfikatora bazy, więc porównanie wymaga samodzielnego doboru plików z tego samego źródła. Pliki wejściowe powinny być zapisane w UTF-8 i mieć do 16 KiB.
+
+- `history` zwraca chronologiczny wykaz według numerów zapisu. Pole `baselineFile` wskazuje ostatni wcześniejszy raport z licznikami pełnej kontroli. Pierwszy pomiar ma trend `baseline`.
+- `compare` przyjmuje dwa raporty zbiorcze, również zapisane wcześniej ze stdout. Podaj starszy jako pierwszy. Wynik pokazuje poprzednie i bieżące statusy oraz różnice liczników sekcji `integrity` w polach `invalidIdsDelta` i `foreignKeyViolationsDelta`.
+- Wzrost choćby jednego licznika oznacza `regression`. Spadek bez wzrostów daje `improvement`, a identyczne liczniki dają `unchanged`. Brak pomiaru lub różna liczba tabel daje `unknown` bez różnic liczbowych. Trend dotyczy liczby naruszeń. Nie wykryje zmiany konkretnych wierszy przy identycznych licznikach.
+- Kod 1 sygnalizuje też pustą historię, nieudany najnowszy raport, wynik `unknown`, błąd archiwizacji lub niepoprawne dane wejściowe. Poprawa z pozostałymi naruszeniami nadal daje kod 1. Wcześniejsza regresja nie blokuje sukcesu po naprawie.
+
+#### Pliki wejściowe i kody wyjścia
 
 Wzorzec musi być osobnym zaufanym, zamkniętym plikiem SQLite zgodnej wersji, bez dzienników. Obie ścieżki baz muszą wskazywać różne zwykłe pliki. Raport na stdout zawiera wyłącznie status i zagregowane liczniki. Pola `integrityCheck` i `valid` rozróżniają poprawność struktury SQLite i całościowy wynik. Przy naruszeniach kluczy struktura może być poprawna.
 

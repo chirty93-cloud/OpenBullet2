@@ -21,7 +21,9 @@ public final class AdminCli {
             Usage:
               config <native|web> <base-directory>
               diagnose <native|web> <base-directory> <trusted-reference.db>
-              report <native|web> <base-directory> <trusted-reference.db>
+              report <native|web> <base-directory> <trusted-reference.db> [--history <directory>]
+              history <directory>
+              compare <before.json> <after.json>
               integrity <database.db> <trusted-reference.db>
             Exit: 0 passed, 1 check failed, 2 invalid arguments.
             """;
@@ -40,11 +42,15 @@ public final class AdminCli {
         String command = args.length == 0 ? "" : args[0];
         boolean usage = switch (command) {
             case "config" -> args.length != 3;
-            case "diagnose", "report" -> args.length != 4;
+            case "diagnose" -> args.length != 4;
+            case "report" -> args.length != 4 && !(args.length == 6 && args[4].equals("--history"));
+            case "history" -> args.length != 2;
+            case "compare" -> args.length != 3;
             case "integrity" -> args.length != 3;
             default -> true;
         };
-        if (usage || !command.equals("integrity") && !args[1].equals("native") && !args[1].equals("web")) {
+        boolean needsHost = command.equals("config") || command.equals("diagnose") || command.equals("report");
+        if (usage || needsHost && !args[1].equals("native") && !args[1].equals("web")) {
             err.print(HELP);
             return 2;
         }
@@ -55,7 +61,18 @@ public final class AdminCli {
             }
         }
 
-        if (command.equals("report")) return summary(args, environment, out, err);
+        try {
+            if (command.equals("report")) return summary(args, environment, out, err);
+            if (command.equals("history") || command.equals("compare")) {
+                var result = command.equals("history") ? ReportHistory.list(Path.of(args[1]))
+                        : ReportHistory.compare(Path.of(args[1]), Path.of(args[2]));
+                out.println(result);
+                return result.get("valid").getAsBoolean() && !out.checkError() ? 0 : 1;
+            }
+        } catch (IOException | RuntimeException failure) {
+            err.println("Check failed: REPORT_ERROR");
+            return 1;
+        }
 
         var json = new JsonObject();
         json.addProperty("command", command);
@@ -92,7 +109,7 @@ public final class AdminCli {
         }
     }
 
-    private static int summary(String[] args, Map<String, String> environment, PrintStream out, PrintStream err) {
+    private static int summary(String[] args, Map<String, String> environment, PrintStream out, PrintStream err) throws IOException {
         var host = args[1].equals("native") ? Host.NATIVE : Host.WEB;
         var json = new JsonObject();
         json.addProperty("command", "report");
@@ -124,6 +141,7 @@ public final class AdminCli {
         }
         boolean valid = passed(config) && passed(diagnose) && passed(integrity);
         json.addProperty("valid", valid);
+        if (args.length == 6) ReportHistory.append(Path.of(args[5]), json);
         out.println(json);
         return valid && !out.checkError() ? 0 : 1;
     }
