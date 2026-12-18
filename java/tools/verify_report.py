@@ -42,6 +42,21 @@ def verify(fixtures, language, country, timezone):
                                     cwd=temp, capture_output=True, timeout=60)
         if comparison.returncode or json.loads(comparison.stdout)["trend"] != "unchanged":
             raise RuntimeError("Archived measurement differs from stdout")
+        rotation = subprocess.run(command + ["report", "native", base.name, reference,
+                                              "--history", "native", "--keep", "1"],
+                                  cwd=temp, capture_output=True, timeout=60)
+        archive = Path(temp) / "native"
+        if rotation.returncode or (archive / "report-0000000001.json").exists():
+            raise RuntimeError("Retention limit was not applied")
+        check = command + ["verify-history", "native"]
+        verified = subprocess.run(check, cwd=temp, capture_output=True, timeout=60)
+        if verified.returncode or json.loads(verified.stdout)["reportsVerified"] != 1:
+            raise RuntimeError("Rotated history failed verification")
+        with (archive / "report-0000000002.json").open("ab") as report:
+            report.write(b" ")
+        damaged = subprocess.run(check, cwd=temp, capture_output=True, timeout=60)
+        if damaged.returncode != 1 or json.loads(damaged.stdout)["valid"] is not False:
+            raise RuntimeError("Modified report passed verification")
         if database.read_bytes() != (fixtures / "source.db").read_bytes():
             raise RuntimeError("Database changed during diagnostics")
         # Exercise self-reference without passing the configured filename through the launcher.

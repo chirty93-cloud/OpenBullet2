@@ -21,8 +21,9 @@ public final class AdminCli {
             Usage:
               config <native|web> <base-directory>
               diagnose <native|web> <base-directory> <trusted-reference.db>
-              report <native|web> <base-directory> <trusted-reference.db> [--history <directory>]
+              report <native|web> <base-directory> <trusted-reference.db> [--history <directory> [--keep <count>]]
               history <directory>
+              verify-history <directory>
               compare <before.json> <after.json>
               integrity <database.db> <trusted-reference.db>
             Exit: 0 passed, 1 check failed, 2 invalid arguments.
@@ -43,8 +44,10 @@ public final class AdminCli {
         boolean usage = switch (command) {
             case "config" -> args.length != 3;
             case "diagnose" -> args.length != 4;
-            case "report" -> args.length != 4 && !(args.length == 6 && args[4].equals("--history"));
-            case "history" -> args.length != 2;
+            case "report" -> args.length != 4 && !((args.length == 6 || args.length == 8)
+                    && args[4].equals("--history") && (args.length == 6
+                    || args[6].equals("--keep") && args[7].matches("[1-9][0-9]{0,8}")));
+            case "history", "verify-history" -> args.length != 2;
             case "compare" -> args.length != 3;
             case "integrity" -> args.length != 3;
             default -> true;
@@ -63,13 +66,18 @@ public final class AdminCli {
 
         try {
             if (command.equals("report")) return summary(args, environment, out, err);
-            if (command.equals("history") || command.equals("compare")) {
-                var result = command.equals("history") ? ReportHistory.list(Path.of(args[1]))
-                        : ReportHistory.compare(Path.of(args[1]), Path.of(args[2]));
+            var result = switch (command) {
+                case "history" -> ReportHistory.list(Path.of(args[1]));
+                case "verify-history" -> ReportHistory.verify(Path.of(args[1]));
+                case "compare" -> ReportHistory.compare(Path.of(args[1]), Path.of(args[2]));
+                default -> null;
+            };
+            if (result != null) {
                 out.println(result);
                 return result.get("valid").getAsBoolean() && !out.checkError() ? 0 : 1;
             }
         } catch (IOException | RuntimeException failure) {
+            if (command.equals("verify-history")) out.println(ReportHistory.verification(0, false));
             err.println("Check failed: REPORT_ERROR");
             return 1;
         }
@@ -141,7 +149,10 @@ public final class AdminCli {
         }
         boolean valid = passed(config) && passed(diagnose) && passed(integrity);
         json.addProperty("valid", valid);
-        if (args.length == 6) ReportHistory.append(Path.of(args[5]), json);
+        if (args.length >= 6) {
+            int keep = args.length == 8 ? Integer.parseInt(args[7]) : Integer.MAX_VALUE;
+            ReportHistory.append(Path.of(args[5]), json, keep);
+        }
         out.println(json);
         return valid && !out.checkError() ? 0 : 1;
     }

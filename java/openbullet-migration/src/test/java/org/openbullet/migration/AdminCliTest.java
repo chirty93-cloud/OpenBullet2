@@ -303,4 +303,106 @@ class AdminCliTest {
         run(2, "history");
         run(2, "compare", entry(1));
     }
+
+    private void rotate(int expected, String keep) {
+        run(expected, "report", "native", root.toString(), reference.toString(),
+                "--history", history().toString(), "--keep", keep);
+    }
+
+    private void verifyHistory(int expected, int count) {
+        run(expected, "verify-history", history().toString());
+        assertEquals(expected == 0, report().get("valid").getAsBoolean());
+        assertEquals(count, report().get("reportsVerified").getAsInt());
+    }
+
+    @Test void rotationPreservesSequenceAndUnrelatedFiles() throws Exception {
+        save(0);
+        var other = Files.writeString(history().resolve("report-notes.json"), "private-value");
+        save(0);
+        rotate(0, "2");
+        verifyHistory(0, 2);
+        assertFalse(Files.exists(Path.of(entry(1))));
+        run(0, "history", history().toString());
+        assertTrue(report().get("verified").getAsBoolean());
+        assertEquals("baseline", report().getAsJsonArray("reports").get(0).getAsJsonObject()
+                .get("trend").getAsString());
+        rotate(0, "1");
+        verifyHistory(0, 1);
+        assertTrue(Files.exists(Path.of(entry(4))));
+        assertFalse(Files.exists(Path.of(entry(3))));
+        assertEquals("private-value", Files.readString(other));
+        save(0);
+        verifyHistory(0, 2);
+    }
+
+    @Test void archiveIntegrityIsIndependentOfDatabaseHealth() throws Exception {
+        execute("INSERT INTO links VALUES(999)");
+        rotate(1, "1");
+        verifyHistory(0, 1);
+        run(1, "history", history().toString());
+        assertTrue(report().get("verified").getAsBoolean());
+    }
+
+    @Test void validJsonEditBlocksHistoryAndRotation() throws Exception {
+        save(0);
+        save(0);
+        var first = Path.of(entry(1));
+        Files.writeString(first, Files.readString(first) + " ");
+        verifyHistory(1, 0);
+        run(1, "history", history().toString());
+        assertTrue(out.isEmpty());
+        rotate(1, "1");
+        assertTrue(Files.exists(first));
+        assertTrue(Files.exists(Path.of(entry(2))));
+        assertFalse(Files.exists(Path.of(entry(3))));
+    }
+
+    @Test void detectsMissingNewestReportAndMissingOrInvalidManifest() throws Exception {
+        save(0);
+        save(0);
+        var manifest = history().resolve(".history.sha256");
+        var original = Files.readAllBytes(manifest);
+        Files.writeString(manifest, "private-invalid");
+        verifyHistory(1, 0);
+        Files.delete(manifest);
+        verifyHistory(1, 0);
+        rotate(1, "1");
+        Files.write(manifest, original);
+        verifyHistory(0, 2);
+        Files.delete(Path.of(entry(2)));
+        verifyHistory(1, 0);
+    }
+
+    @Test void legacyHistoryRequiresBaselineBeforeRotation() throws Exception {
+        run(0, "report", "native", root.toString(), reference.toString());
+        var legacy = report();
+        legacy.addProperty("recordedAt", "2026-01-01T00:00:00Z");
+        Files.createDirectory(history());
+        Files.writeString(Path.of(entry(1)), legacy.toString());
+        run(0, "history", history().toString());
+        assertFalse(report().get("verified").getAsBoolean());
+        verifyHistory(1, 0);
+        rotate(1, "1");
+        save(0);
+        verifyHistory(0, 2);
+        rotate(0, "1");
+        verifyHistory(0, 1);
+    }
+
+    @Test void invalidRetentionNeverCreatesArchive() {
+        for (String value : List.of("0", "-1", "1.5", "999999999999", "private-arg")) rotate(2, value);
+        run(2, "verify-history");
+        assertFalse(Files.exists(history()));
+    }
+
+    @Test void concurrentWriterCannotPrune() throws Exception {
+        save(0);
+        try (var channel = java.nio.channels.FileChannel.open(history().resolve(".history.lock"),
+                java.nio.file.StandardOpenOption.WRITE); var lock = channel.lock()) {
+            rotate(1, "1");
+            assertTrue(lock.isValid());
+        }
+        verifyHistory(0, 1);
+        assertTrue(Files.exists(Path.of(entry(1))));
+    }
 }

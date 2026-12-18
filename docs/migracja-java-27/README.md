@@ -43,7 +43,7 @@
 | Wspólna warstwa aplikacyjna Native i Web | 6 |
 | Konfiguracja startowa Native i Web | 16 |
 | Diagnostyka startowa, filtrowanie logów i błędy | 9 |
-| Lokalny interfejs CLI | 20 |
+| Lokalny interfejs CLI | 27 |
 | Repozytorium gości na kopii bazy EF Core | 1 |
 | Integralność relacji po usunięciu gościa i wycofaniu transakcji | 5 |
 | DateTime, wartości logiczne, tekst i NULL w SQLite | 17 |
@@ -73,9 +73,9 @@
 | Próba odtworzenia trzech szyfrowanych kopii | 6 |
 | Podpisany zestaw trzech szyfrowanych kopii | 6 |
 | Weryfikacja podpisanego zestawu bez odszyfrowania | 8 |
-| **Razem** | **653** |
+| **Razem** | **660** |
 
-Pełny zestaw na Linuksie obejmuje 653 testy. Na Windows oczekujemy 651 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+Pełny zestaw na Linuksie obejmuje 660 testów. Na Windows oczekujemy 658 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
@@ -104,7 +104,7 @@ java -jar openbullet-migration-0.1.0-SNAPSHOT.jar history /srv/reports/native
 java -jar openbullet-migration-0.1.0-SNAPSHOT.jar compare /srv/reports/native/report-0000000001.json /srv/reports/native/report-0000000002.json
 ```
 
-Powtórz pierwsze polecenie po zmianach w bazie. Opcja `--history` zapisuje także nieudane kontrole. Archiwum zawiera numerowane pliki JSON z czasem UTC w `recordedAt`. Bez tej opcji CLI nie tworzy historii. Zapis wymaga systemu plików obsługującego dowiązania twarde. Przy konflikcie równoległych zapisów ponów nieudany zapis. Program nie usuwa starszych raportów.
+Powtórz pierwsze polecenie po zmianach w bazie. Opcja `--history` zapisuje także nieudane kontrole. Archiwum zawiera numerowane pliki JSON z czasem UTC w `recordedAt`. Bez tej opcji CLI nie tworzy historii. Zapis wymaga systemu plików obsługującego dowiązania twarde. Przy konflikcie równoległych zapisów ponów nieudany zapis. Domyślnie program zachowuje wszystkie raporty.
 
 Używaj osobnego, zaufanego katalogu dla każdej bazy, wersji schematu i hosta. CLI odrzuca mieszanie Native i Web. Raporty nie zawierają identyfikatora bazy, więc porównanie wymaga samodzielnego doboru plików z tego samego źródła. Pliki wejściowe powinny być zapisane w UTF-8 i mieć do 16 KiB.
 
@@ -113,6 +113,18 @@ Używaj osobnego, zaufanego katalogu dla każdej bazy, wersji schematu i hosta. 
 - Wzrost choćby jednego licznika oznacza `regression`. Spadek bez wzrostów daje `improvement`, a identyczne liczniki dają `unchanged`. Brak pomiaru lub różna liczba tabel daje `unknown` bez różnic liczbowych. Trend dotyczy liczby naruszeń. Nie wykryje zmiany konkretnych wierszy przy identycznych licznikach.
 - Kod 1 sygnalizuje też pustą historię, nieudany najnowszy raport, wynik `unknown`, błąd archiwizacji lub niepoprawne dane wejściowe. Poprawa z pozostałymi naruszeniami nadal daje kod 1. Wcześniejsza regresja nie blokuje sukcesu po naprawie.
 
+#### Retencja i weryfikacja historii
+
+```sh
+java -jar openbullet-migration-0.1.0-SNAPSHOT.jar report native /srv/desktop /srv/reference.db --history /srv/reports/native --keep 30
+java -jar openbullet-migration-0.1.0-SNAPSHOT.jar verify-history /srv/reports/native
+```
+
+- `--keep N` zachowuje **N najnowszych raportów łącznie z bieżącym**, także przy nieudanej diagnostyce. Wartość od 1 do 999999999 obowiązuje dla danego wywołania. Podawaj ją przy każdym zapisie w harmonogramie. Rotacja usuwa najstarsze pliki `report-NNNNNNNNNN.json` bez ponownego numerowania. Przy limicie 1 historia traci poprzedni punkt porównania.
+- `verify-history` sprawdza poprawność struktury raportów, zgodność hosta, ciągłość numerów i sumę SHA-256 nazw oraz zawartości plików. Zwraca `valid` i `reportsVerified`. Kod 0 potwierdza spójność archiwum, nawet jeśli raport opisuje uszkodzoną bazę. Puste, niespójne lub niezweryfikowane archiwum daje kod 1. `history` i zapis również sprawdzają sumę. `compare` analizuje dwa pliki niezależnie od archiwum.
+- Starsze archiwa można czytać przez `history` z polem `verified=false`. Po sprawdzeniu ich pochodzenia wykonaj pierwszy zapis bez `--keep`, aby utworzyć plik `.history.sha256`. Suma obejmuje stan od tego momentu. Przechowuj ją razem z raportami. Osoba z prawem zmiany raportów i sumy może podmienić oba, dlatego chroń katalog przed zapisem przez osoby nieuprawnione.
+- Zapis wymaga blokad plików, dowiązań twardych i atomowego przenoszenia w obrębie katalogu. Zachowaj plik blokady `.history.lock`. Przy błędzie przed podmianą sumy CLI próbuje przywrócić przeniesione pliki. Nagłe przerwanie procesu może pozostawić katalog `.rotation-*`. W takim przypadku zabezpiecz cały katalog, sprawdź stan przez `verify-history` i w razie niespójności przywróć razem raporty i sumę z zaufanej kopii przed kolejnym zapisem.
+
 #### Pliki wejściowe i kody wyjścia
 
 Wzorzec musi być osobnym zaufanym, zamkniętym plikiem SQLite zgodnej wersji, bez dzienników. Obie ścieżki baz muszą wskazywać różne zwykłe pliki. Raport na stdout zawiera wyłącznie status i zagregowane liczniki. Pola `integrityCheck` i `valid` rozróżniają poprawność struktury SQLite i całościowy wynik. Przy naruszeniach kluczy struktura może być poprawna.
@@ -120,7 +132,7 @@ Wzorzec musi być osobnym zaufanym, zamkniętym plikiem SQLite zgodnej wersji, b
 | Kod wyjścia | Wynik |
 |---|---|
 | 0 | Kontrola zaliczona albo wyświetlono pomoc. |
-| 1 | Wykryte naruszenia dają JSON z `valid=false`. Przy błędzie odczytu `report` zwraca JSON z kodem `error` w odpowiedniej sekcji i `valid=false`. Pozostałe polecenia wypisują wtedy kod błędu na stderr bez JSON na stdout. |
+| 1 | Wykryte naruszenia dają JSON z `valid=false`. Przy błędzie odczytu `report` zwraca JSON z kodem `error` w odpowiedniej sekcji i `valid=false`. Przy błędzie archiwum `verify-history` zwraca JSON z `valid=false`. Błąd zapisu historii lub odczytu przez `history` i `compare` daje `REPORT_ERROR` na stderr bez częściowego JSON. |
 | 2 | Błędna składnia. CLI wypisuje pomoc na stderr. |
 
 [Test pakietu](../../java/tools/verify_report.py) uruchamia JAR w CI na Windows i Linuksie dla en-US/UTC oraz pl-PL/Europe/Warsaw. Sprawdza oba hosty na kopii pustej bazy EF Core, ścieżki ze spacjami i polskimi znakami, treść JSON, strumień zdarzeń, niezmienność bazy i odrzucenie jej jako własnego wzorca. Każdy wariant CI zapisuje po udanej walidacji `report-native.json` i `report-web.json` w artefakcie `diagnostics-<system>-<język>`.
