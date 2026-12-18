@@ -17,9 +17,19 @@ import static org.junit.jupiter.api.Assertions.*;
 class SettingsMigrationTest {
     @ParameterizedTest
     @CsvFileSource(resources = "/safe-settings.tsv", delimiter = '\t', quoteCharacter = '\'')
-    void matchesDotNetSafeDto(String document, String expected) {
+    void matchesWebViews(String document, String limited, String appearance, @TempDir Path directory) throws IOException {
         var plan = SettingsMigration.prepare(document);
-        assertEquals(JsonParser.parseString(expected), JsonParser.parseString(plan.limitedWebJson()));
+        assertViews(plan, limited, appearance);
+        var file = directory.resolve("settings.json");
+        plan.publish(file);
+        assertViews(SettingsMigration.prepare(Files.readString(file)), limited, appearance);
+    }
+
+    private static void assertViews(SettingsMigration plan, String limited, String appearance) {
+        assertEquals(JsonParser.parseString(limited), JsonParser.parseString(plan.limitedWebJson()));
+        assertEquals(JsonParser.parseString(appearance), JsonParser.parseString(plan.customizationWebJson()));
+        assertFalse(plan.limitedWebJson().contains("local-only"));
+        assertFalse(plan.customizationWebJson().contains("local-only"));
     }
 
     @ParameterizedTest

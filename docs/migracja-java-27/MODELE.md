@@ -207,6 +207,27 @@ plan.publish(staging.resolve("OpenBulletSettings.json"));
 
 Porównaj preferencje lokalne i oba widoki przed zapisem i po ponownym odczycie. W lokalnym pliku sprawdź zachowanie nieznanych pól oraz wartości null. Formatowanie JSON może się zmienić. Nie udostępniaj dokumentu lokalnego przez API. Widok B dotyczy tylko wyglądu. Pełny administracyjny kontrakt aplikacji i obsługa uprawnień pozostają poza tym etapem.
 
+### Test zgodności widoków JSON
+
+Każdy wiersz [wspólnego zestawu TSV](../../java/openbullet-settings/src/test/resources/safe-settings.tsv) zawiera trzy dokumenty JSON w kolejności danych lokalnych, widoku ograniczonego i widoku wyglądu. Szesnaście przypadków obejmuje wszystkie 14 par wartości `ConfigSection` i `JobDisplayMode`, ustawienia domyślne oraz zmieniony motyw Unicode z maksymalną wartością Int32 i syntetycznymi polami prywatnymi.
+
+| Warstwa | Co sprawdza |
+|---|---|
+| [C#](../../java/tools/SettingsContracts/Program.cs) | Kompiluje źródła modeli Core i DTO Web. Mapster odwzorowuje dane, a System.Text.Json serializuje nazwy pól i wartości wyliczeń w camelCase. Porównanie pomija kolejność pól i sposób zapisu znaków Unicode. |
+| [Java](../../java/openbullet-settings/src/test/java/org/openbullet/settings/SettingsMigrationTest.java) | Porównuje oba widoki z wzorcami przed zapisem i po ponownym imporcie pliku lokalnego. Sprawdza też brak znacznika danych prywatnych. |
+| [TypeScript](../../java/tools/SettingsContracts/views.ts) | Importuje [typy Angular](../../openbullet2-web-client/src/app/main/dtos/settings/ob-settings.dto.ts). Sprawdza dokładny zestaw pól, typy, pokrycie wartości wyliczeń oraz zgodność dwóch wspólnych flag. Odrzuca dodatkowe pola, nieznane wartości, błędne typy i null. |
+
+Uruchom z katalogu głównego repozytorium na .NET 10, JDK 27 i Node.js 22. Na Windows użyj `mvnw.cmd`.
+
+```sh
+dotnet run --project java/tools/SettingsContracts -- --check
+./java/mvnw -f java/pom.xml -pl openbullet-settings -Dtest=SettingsMigrationTest test
+npm exec --yes --package=typescript@5.4.5 -- tsc --strict --target ES2022 --module commonjs --rootDir . --outDir java/tools/SettingsContracts/obj/ts java/tools/SettingsContracts/views.ts
+node java/tools/SettingsContracts/obj/ts/java/tools/SettingsContracts/views.js
+```
+
+Po świadomej zmianie kontraktu opcja `--write` zamiast `--check` odtwarza TSV. Sprawdź różnice przed zatwierdzeniem. CI tylko odczytuje wzorce. Narzędzie C# powtarza wybrane reguły [mapowania Web](../../OpenBullet2.Web/Utils/WebMapperConfig.cs) i [serializacji MVC](../../OpenBullet2.Web/Program.cs). Przy zmianie tych reguł sprawdź też konfigurację narzędzia. Testy dotyczą danych JSON i nie uruchamiają serwera HTTP ani aplikacji Angular.
+
 ## D. Przeniesienie zgodnego schematu Core
 
 [DatabaseMigration.forCurrentCore](../../java/openbullet-database/src/main/java/org/openbullet/database/DatabaseMigration.java) przyjmuje wzorzec z zamkniętej bazy referencyjnej przygotowanej niezależnie dla tej samej wersji Core. Wymaga pięciu identyfikatorów z [migracji EF Core](../../OpenBullet2.Core/Migrations) w kolejności ich znaczników czasu.
@@ -281,4 +302,4 @@ try {
 - Gdy którakolwiek część zawiedzie, zatrzymaj przełączenie. Zachowaj źródło i użyj nowego katalogu dla kolejnej próby. Po udanej weryfikacji tylko jedna wersja aplikacji powinna przyjmować zapisy.
 - Przed pierwszym zapisem w nowej wersji można wrócić do oryginalnego katalogu. Późniejsze zmiany trzeba uzgodnić przed powrotem. W razie utraty źródła odtwórz zweryfikowane kopie do pustego katalogu i ponów kontrolę.
 
-[Przypadki referencyjne](../../java/openbullet-settings/src/test/resources/safe-settings.tsv) wygenerowano z modeli .NET 10 i serializacji Web z [Program.cs](../../OpenBullet2.Web/Program.cs). [Testy JSON](../../java/openbullet-settings/src/test/java/org/openbullet/settings/SettingsMigrationTest.java) porównują 14 kombinacji wyliczeń. Osobna próba odczytu wyników Javy w .NET potwierdziła te same 14 widoków. [Testy SQLite](../../java/openbullet-database/src/test/java/org/openbullet/database/DatabaseMigrationTest.java) używają syntetycznej struktury z rzeczywistymi identyfikatorami EF. Nie potwierdzają zgodności pełnej bazy produkcyjnej.
+[Testy SQLite](../../java/openbullet-database/src/test/java/org/openbullet/database/DatabaseMigrationTest.java) używają syntetycznej struktury z rzeczywistymi identyfikatorami EF. Nie potwierdzają zgodności pełnej bazy produkcyjnej.

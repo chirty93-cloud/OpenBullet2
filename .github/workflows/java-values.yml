@@ -7,6 +7,11 @@ on:
       - 'OpenBullet2.Native/appsettings.json'
       - 'OpenBullet2.Web/appsettings.json'
       - 'OpenBullet2.Core/Migrations/**'
+      - 'OpenBullet2.Core/Models/Settings/**'
+      - 'OpenBullet2.Web/Dtos/Settings/**'
+      - 'OpenBullet2.Web/Utils/WebMapperConfig.cs'
+      - 'OpenBullet2.Web/Program.cs'
+      - 'openbullet2-web-client/src/app/main/dtos/settings/ob-settings.dto.ts'
       - 'docs/migracja-java-27/kontrakty.json'
       - '.github/workflows/java-values.yml'
   pull_request:
@@ -15,6 +20,11 @@ on:
       - 'OpenBullet2.Native/appsettings.json'
       - 'OpenBullet2.Web/appsettings.json'
       - 'OpenBullet2.Core/Migrations/**'
+      - 'OpenBullet2.Core/Models/Settings/**'
+      - 'OpenBullet2.Web/Dtos/Settings/**'
+      - 'OpenBullet2.Web/Utils/WebMapperConfig.cs'
+      - 'OpenBullet2.Web/Program.cs'
+      - 'openbullet2-web-client/src/app/main/dtos/settings/ob-settings.dto.ts'
       - 'docs/migracja-java-27/kontrakty.json'
       - '.github/workflows/java-values.yml'
 
@@ -42,6 +52,18 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Verify C# settings views
+        run: dotnet run --project java/tools/SettingsContracts -- --check
+      - name: Compile Angular settings contract checks
+        run: >-
+          npm exec --yes --package=typescript@5.4.5 -- tsc --strict --target ES2022
+          --module commonjs --rootDir . --outDir java/tools/SettingsContracts/obj/ts
+          java/tools/SettingsContracts/views.ts
+      - name: Check both JSON views against the client types
+        run: node java/tools/SettingsContracts/obj/ts/java/tools/SettingsContracts/views.js
       - name: Create empty SQLite fixtures with EF Core
         run: dotnet run --project java/tools/EmptyCore -- "${{ runner.temp }}/empty-core"
       - name: Verify Java modules

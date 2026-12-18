@@ -7,10 +7,10 @@ Stan prac na gałęzi `migration/java-27`. **Działa lokalna diagnostyka i prób
 | Moduł Maven | Pliki produkcyjne Java | Testy Linux | Dostępne funkcje i granice |
 |---|---:|---:|---|
 | [rurilib-values](../../java/rurilib-values/pom.xml) | 21 | 257 | Konwersje, czas, kolekcje, kompresja i lokalne pliki. [Audyt API](API.md) klasyfikuje 143 metody C# w wybranym zakresie, w tym 128 z odpowiednikiem w Javie. |
-| [openbullet-settings](../../java/openbullet-settings/pom.xml) | 14 | 180 | Preferencje, wygląd, motywy, kopie i dwa widoki JSON. Lokalny model wyglądu obejmuje 24 właściwości, zapis wyglądu obejmuje cztery. |
+| [openbullet-settings](../../java/openbullet-settings/pom.xml) | 14 | 182 | Preferencje, wygląd, motywy, kopie i dwa widoki JSON. Lokalny model wyglądu obejmuje 24 właściwości, zapis wyglądu obejmuje cztery. |
 | [openbullet-database](../../java/openbullet-database/pom.xml) | 16 | 112 | JDBC, transakcje, kopie SQLite, odtwarzanie, kontrola schematu i kluczy, repozytoria administracyjne. Kontrola siedmiu tabel nie oznacza pełnego mapowania siedmiu encji. |
 | [openbullet-migration](../../java/openbullet-migration/pom.xml) | 8 | 128 | Konfiguracja, lokalny odczyt danych, CLI, raporty, porównania, rotacja i odzyskiwanie historii. Osobno działają próby migracji i podpisane sesje kopii. |
-| **Razem** | **59** | **677** | **Cztery moduły Java 27** |
+| **Razem** | **59** | **679** | **Cztery moduły Java 27** |
 
 Liczby plików obejmują `src/main/java`. Wyniki testów pochodzą z pełnego `clean verify` z bazami EF Core. [CI](https://github.com/chirty93-cloud/OpenBullet2/actions/workflows/java-values.yml?query=branch%3Amigration%2Fjava-27) zakończyło się sukcesem na Ubuntu i Windows dla en-US/UTC oraz pl-PL/Europe/Warsaw. Na Windows dwa testy dowiązań symbolicznych są pomijane. Dwanaście testów awarii procesu wchodzi już w liczbę testów modułu migracji.
 
@@ -63,14 +63,17 @@ flowchart LR
 
 ## Kolejność kolejnych prac
 
-Poniższe pozycje są propozycją kolejnych zmian. Etapy 2 i 3 wykorzystują istniejące moduły Maven. Nazwy dwóch nowych modułów są robocze.
+Poniższe pozycje są propozycją kolejnych zmian. Etap 3 wykorzystuje istniejące moduły Maven. Nazwy dwóch nowych modułów są robocze.
 
 | Priorytet | Moduł i zakres | Zależność | Warunek odbioru |
 |---|---|---|---|
-| 2 | `openbullet-settings` — porównanie widoków JSON między C#, Javą i TypeScript | [SafeOpenBulletSettingsDto](../../OpenBullet2.Web/Dtos/Settings/SafeOpenBulletSettingsDto.cs), [OBCustomizationSettingsDto](../../OpenBullet2.Web/Dtos/Settings/OBCustomizationSettingsDto.cs), [typy Angular](../../openbullet2-web-client/src/app/main/dtos/settings/ob-settings.dto.ts) | Porównać obiekty po serializacji dla danych domyślnych i zmienionych. Wymagać dokładnie pięciu pól w ograniczonym widoku i czterech w widoku wyglądu, zgodnych nazw, typów i wartości enum. Sekrety i nieznane pola lokalne pozostają poza odpowiedzią. |
 | 3 | `openbullet-migration` — model odczytu ustawień niezależny od SQLite | Wynik 2 i `OpenBulletSettingsService.load()` | Odczyt samego wyglądu działa bez bazy i listy gości. Testy rozróżniają błędny JSON i brak motywu. Pełne `diagnose` nadal wykrywa niedostępną bazę. |
 | 4a | `openbullet-web-settings` — ograniczony odczyt ustawień | Wyniki 2–3, przegląd uprawnień, [SettingsController](../../OpenBullet2.Web/Controllers/SettingsController.cs) i [klient Angular](../../openbullet2-web-client/src/app/main/services/settings.service.ts) | Uzgodnić kontrakt OpenAPI dla `GET settings/safe`, sprawdzić dostęp dozwolony i odmowę oraz zgodność z bieżącym klientem. |
 | 4b | `openbullet-desktop-settings` — lokalny podgląd wyglądu w JavaFX | Wynik 3 oraz [widok WPF](../../OpenBullet2.Native/Views/Pages/OBSettings.xaml) | Na Windows porównać wybór motywu, czytelność po skalowaniu, lokalizację i obsługę klawiaturą. Ten etap może przebiegać równolegle z 4a. |
+
+### Zgodność widoków ustawień
+
+Etap 2 zakończony. [Wspólne testy kontraktów](MODELE.md#test-zgodności-widoków-json) obejmują 16 par widoków z pięcioma polami ograniczonego DTO i czterema polami wyglądu. Testy JUnit wchodzą do liczby testów ustawień. CI osobno sprawdza serializację C# i typy TypeScript.
 
 ### Wybór bazy dla podpisanych kopii
 
