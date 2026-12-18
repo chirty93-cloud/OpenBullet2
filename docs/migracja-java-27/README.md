@@ -1,5 +1,7 @@
 # Plan migracji do Javy 27
 
+[Stan migracji i mapa zależności](POSTEP.md) zestawiają działające moduły, wyniki CI i kolejne zadania wraz z warunkami odbioru.
+
 [Plany migracji modeli Core i Web](MODELE.md) opisują przygotowanie plików, mapowanie pól, warunki odbioru i powrót do poprzedniej wersji.
 
 [Inwentaryzacja Core](CORE.md) pokazuje pokrycie modeli, zależności i kolejność dalszych prac.
@@ -658,6 +660,8 @@ Metody zgłaszają `IOException` lub `SQLException`. Korzystają z plików tymcz
 [Testy SQLite](../../java/openbullet-database/src/test/java/org/openbullet/database/DatabaseBackupTest.java) korzystają z baz tymczasowych. Obejmują WAL, otwartą transakcję, indeksy, `rowid`, wersję schematu, Unicode, wartości NULL, BLOB, uszkodzenia oraz powrót do poprzedniego pliku. W osobnej próbie SQLite 3.53.1 w Pythonie utworzył 10 000 wierszy z datami i danymi binarnymi. Po wykonaniu kopii i przywróceniu przez Javę wszystkie wiersze zgadzały się z ostatnim zatwierdzonym stanem.
 
 ## 2. Kolejność migracji pozostałych części
+
+Poniższa tabela opisuje długoterminowy zakres prac. [Bieżące priorytety](POSTEP.md#kolejność-kolejnych-prac) zaczynają się od ujednolicenia wyboru bazy dla diagnostyki i podpisanych kopii Web. Odczyt preferencji w CLI jest już dostępny w ramach diagnostyki. Przeniesienie całej konsoli C# pozostaje odrębnym zadaniem.
 
 | Etap | Zakres i zależności | Co sprawdzić przed przejściem dalej |
 |---|---|---|

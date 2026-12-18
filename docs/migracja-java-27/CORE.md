@@ -24,6 +24,8 @@ Ostatnia grupa obejmuje modele automatyzacji, testowania poświadczeń, obsługi
 
 ## Zależności i kolejność prac
 
+[Mapa modułów i hostów](POSTEP.md#mapa-zależności) pokazuje zależności Maven, połączenia usług i odwołania projektów C#. [Najbliższy etap](POSTEP.md#pierwsza-zmiana-i-test-rozstrzygający) dotyczy rozdzielonych ścieżek Web.
+
 ### 1. Katalog danych i wybór bazy
 
 [`UserDataSettingsOptions`](../../OpenBullet2.Core/Options/UserDataSettingsOptions.cs) dostarcza `Settings.UserDataFolder`. [UserDataDirectoryProvider](../../OpenBullet2.Core/Services/UserDataDirectoryProvider.cs) pobiera opcje przez `IOptions<T>`, zastępuje brak, pusty tekst lub same białe znaki wartością `UserData` i łączy segmenty przez `Path.Combine`. W Javie host przekazuje wartość po uwzględnieniu własnych źródeł konfiguracji. [UserDataSettingsOptions](../../java/openbullet-settings/src/main/java/org/openbullet/settings/UserDataSettingsOptions.java) stosuje reguły białych znaków .NET. [UserDataDirectoryProvider](../../java/openbullet-settings/src/main/java/org/openbullet/settings/UserDataDirectoryProvider.java) rozwiązuje ścieżki względem wskazanego katalogu roboczego.
