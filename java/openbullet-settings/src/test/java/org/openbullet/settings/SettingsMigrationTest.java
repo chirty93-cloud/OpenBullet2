@@ -28,6 +28,9 @@ class SettingsMigrationTest {
     private static void assertViews(SettingsMigration plan, String limited, String appearance) {
         assertEquals(JsonParser.parseString(limited), JsonParser.parseString(plan.limitedWebJson()));
         assertEquals(JsonParser.parseString(appearance), JsonParser.parseString(plan.customizationWebJson()));
+        var ui = plan.uiSettings();
+        assertEquals(plan.limitedWebJson(), ui.limitedWebJson());
+        assertEquals(plan.customizationWebJson(), ui.customizationWebJson());
         assertFalse(plan.limitedWebJson().contains("local-only"));
         assertFalse(plan.customizationWebJson().contains("local-only"));
     }

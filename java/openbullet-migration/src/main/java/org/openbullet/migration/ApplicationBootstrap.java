@@ -9,6 +9,7 @@ import org.openbullet.migration.ApplicationDiagnostics.Code;
 import org.openbullet.migration.ApplicationDiagnostics.Event;
 import org.openbullet.migration.ApplicationDiagnostics.Level;
 import org.openbullet.migration.ApplicationDiagnostics.Stage;
+import org.openbullet.settings.UiSettingsReader;
 import org.openbullet.settings.UserDataDirectoryProvider;
 import org.openbullet.settings.UserDataSettingsOptions;
 
@@ -42,6 +43,16 @@ public final class ApplicationBootstrap {
     private static final String SERILOG = "Serilog:MinimumLevel:Default";
 
     private ApplicationBootstrap() {}
+
+    /** Resolve only Settings:UserDataFolder. No database, schema or logging configuration is needed. */
+    public static UiSettingsReader settings(Host host, Path base) throws IOException {
+        return settings(host, base, System.getenv());
+    }
+
+    public static UiSettingsReader settings(Host host, Path base, Map<String, String> environment) throws IOException {
+        var values = configuration(host, base, environment, Scope.UI);
+        return new UiSettingsReader(directories(base, values.get(FOLDER)));
+    }
 
     public static Started start(Host host, Path base, DatabaseSchema expected) throws IOException, SQLException {
         return start(host, base, expected, System.getenv());
@@ -105,7 +116,7 @@ public final class ApplicationBootstrap {
             throws IOException {
         var diagnostics = new ApplicationDiagnostics(host, Level.INFORMATION, sink);
         try {
-            var values = configuration(host, base, environment);
+            var values = configuration(host, base, environment, Scope.FULL);
             String level = values.getOrDefault(LOGGING, values.get(SERILOG));
             diagnostics = new ApplicationDiagnostics(host, Level.parse(level), sink);
             var directories = directories(base, values.get(FOLDER));
@@ -121,19 +132,19 @@ public final class ApplicationBootstrap {
         }
     }
 
-    private static Map<String, String> configuration(Host host, Path base, Map<String, String> environment)
+    private static Map<String, String> configuration(Host host, Path base, Map<String, String> environment, Scope scope)
             throws IOException {
         Path root = base.toAbsolutePath();
         var values = new TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER);
         try {
-            readFile(root.resolve("appsettings.json"), values);
+            readFile(root.resolve("appsettings.json"), values, scope);
         } catch (NoSuchFileException missing) {
             if (host == Host.NATIVE) throw missing;
         }
         var overrides = new TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER);
         environment.forEach((name, value) -> {
             String key = name.replace("__", ":");
-            if (supported(key)) put(overrides, key, Objects.requireNonNull(value));
+            if (scope.supported(key)) put(overrides, key, Objects.requireNonNull(value));
         });
         if (overrides.containsKey(SERILOG)) values.remove(LOGGING);
         values.putAll(overrides);
@@ -148,9 +159,19 @@ public final class ApplicationBootstrap {
         }
     }
 
-    private static boolean supported(String key) {
-        return FOLDER.equalsIgnoreCase(key) || CONNECTION.equalsIgnoreCase(key)
-                || LOGGING.equalsIgnoreCase(key) || SERILOG.equalsIgnoreCase(key);
+    private enum Scope {
+        UI, FULL;
+
+        boolean supported(String key) {
+            return FOLDER.equalsIgnoreCase(key) || this == FULL && (CONNECTION.equalsIgnoreCase(key)
+                    || LOGGING.equalsIgnoreCase(key) || SERILOG.equalsIgnoreCase(key));
+        }
+
+        boolean section(String key) {
+            return key.equalsIgnoreCase("Settings") || this == FULL && (key.equalsIgnoreCase("ConnectionStrings")
+                    || key.equalsIgnoreCase("Logging") || key.equalsIgnoreCase("Logging:LogLevel")
+                    || key.equalsIgnoreCase("Serilog") || key.equalsIgnoreCase("Serilog:MinimumLevel"));
+        }
     }
 
     private static void put(Map<String, String> values, String key, String value) {
@@ -158,11 +179,11 @@ public final class ApplicationBootstrap {
         values.put(key, value);
     }
 
-    private static void readFile(Path file, Map<String, String> values) throws IOException {
+    private static void readFile(Path file, Map<String, String> values, Scope scope) throws IOException {
         if (Files.isSymbolicLink(file)) throw new IOException("Refusing to read an appsettings.json symlink");
         try (var json = new JsonReader(Files.newBufferedReader(file))) {
             json.setStrictness(Strictness.STRICT);
-            readObject(json, "", values);
+            readObject(json, "", values, scope);
             if (json.peek() != JsonToken.END_DOCUMENT) throw new IllegalArgumentException("Extra JSON input");
         } catch (MalformedJsonException | EOFException | CharacterCodingException | IllegalStateException invalid) {
             // Parser messages can include configuration data.
@@ -170,7 +191,7 @@ public final class ApplicationBootstrap {
         }
     }
 
-    private static void readObject(JsonReader json, String prefix, Map<String, String> values) throws IOException {
+    private static void readObject(JsonReader json, String prefix, Map<String, String> values, Scope scope) throws IOException {
         if (json.peek() != JsonToken.BEGIN_OBJECT) throw new IllegalArgumentException("Expected a JSON object");
         json.beginObject();
         var names = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
@@ -178,11 +199,9 @@ public final class ApplicationBootstrap {
             String name = json.nextName();
             if (!names.add(name)) throw new IllegalArgumentException("Duplicate configuration key");
             String key = prefix + name;
-            if (key.equalsIgnoreCase("Settings") || key.equalsIgnoreCase("ConnectionStrings")
-                    || key.equalsIgnoreCase("Logging") || key.equalsIgnoreCase("Logging:LogLevel")
-                    || key.equalsIgnoreCase("Serilog") || key.equalsIgnoreCase("Serilog:MinimumLevel")) {
-                readObject(json, key + ":", values);
-            } else if (supported(key)) {
+            if (scope.section(key)) {
+                readObject(json, key + ":", values, scope);
+            } else if (scope.supported(key)) {
                 if (json.peek() == JsonToken.NULL) {
                     json.nextNull();
                     put(values, key, null);

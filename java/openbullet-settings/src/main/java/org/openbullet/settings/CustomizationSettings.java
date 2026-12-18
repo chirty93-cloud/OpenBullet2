@@ -10,7 +10,9 @@ import com.google.gson.stream.JsonToken;
 import java.io.IOException;
 import java.io.StringReader;
 import java.util.ArrayDeque;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 
 /** Immutable appearance section of a local OpenBulletSettings.json document. */
@@ -132,6 +134,19 @@ public final class CustomizationSettings {
 
     public String theme() {
         return values.get("Theme").getAsString();
+    }
+
+    UiSettings.DesktopAppearance desktop() {
+        var colors = new HashMap<String, String>();
+        for (String key : List.of("BackgroundMain", "BackgroundInput", "BackgroundSecondary", "ForegroundMain",
+                "ForegroundInput", "ForegroundGood", "ForegroundBad", "ForegroundCustom", "ForegroundRetry",
+                "ForegroundBanned", "ForegroundToCheck", "ForegroundMenuSelected", "SuccessButton",
+                "PrimaryButton", "WarningButton", "DangerButton", "ForegroundButton", "BackgroundButton")) {
+            colors.put(key, values.get(key).getAsString());
+        }
+        return new UiSettings.DesktopAppearance(theme(), values.get("MonacoTheme").getAsString(),
+                values.get("WordWrap").getAsBoolean(), values.get("PlaySoundOnHit").getAsBoolean(),
+                values.get("BackgroundImagePath").getAsString(), values.get("BackgroundOpacity").getAsDouble(), colors);
     }
 
     /** Local use only. Includes desktop settings and unknown fields. */

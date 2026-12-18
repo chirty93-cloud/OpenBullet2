@@ -116,6 +116,11 @@ public final class SettingsMigration {
         }
     }
 
+    /** Project only recognized UI fields without retaining the source document. */
+    public UiSettings uiSettings() {
+        return new UiSettings(preferences, appearance, limited);
+    }
+
     public LocalPreferences localPreferences() {
         return preferences;
     }

@@ -43,6 +43,8 @@
 | Kontrola kluczy encji na bazach EF Core | 6 |
 | Usługa administracyjna i spójny odczyt SQLite | 6 |
 | Wspólna warstwa aplikacyjna Native i Web | 6 |
+| [Model wyglądu i odczyt bez SQLite](CORE.md#ustawienia-web-i-desktop-bez-sqlite) | 5 |
+| Konfiguracja odczytu ustawień bez bazy Native i Web | 4 |
 | Konfiguracja startowa Native i Web | 16 |
 | Diagnostyka startowa, filtrowanie logów i błędy | 9 |
 | Lokalny interfejs CLI | 27 |
@@ -77,9 +79,9 @@
 | Podpisany zestaw trzech szyfrowanych kopii | 6 |
 | Weryfikacja podpisanego zestawu bez odszyfrowania | 8 |
 | Wybór źródeł podpisanej kopii Native i Web | 5 |
-| **Razem** | **679** |
+| **Razem** | **688** |
 
-Pełny zestaw na Linuksie obejmuje 679 testów. Na Windows oczekujemy 677 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+Pełny zestaw na Linuksie obejmuje 688 testów. Na Windows oczekujemy 686 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
@@ -662,7 +664,7 @@ Metody zgłaszają `IOException` lub `SQLException`. Korzystają z plików tymcz
 
 ## 2. Kolejność migracji pozostałych części
 
-Poniższa tabela opisuje długoterminowy zakres prac. [Bieżące priorytety](POSTEP.md#kolejność-kolejnych-prac) zaczynają się od oddzielenia odczytu ustawień od SQLite. Diagnostyka i [podpisana kopia](MODELE.md#podpisana-sesja-kopii) mogą już używać wspólnej konfiguracji hosta. Odczyt preferencji w CLI jest już dostępny w ramach diagnostyki. Przeniesienie całej konsoli C# pozostaje odrębnym zadaniem.
+Poniższa tabela opisuje długoterminowy zakres prac. [Bieżące priorytety](POSTEP.md#kolejność-kolejnych-prac) obejmują ograniczony odczyt ustawień Web i podgląd wyglądu Desktop. [Wspólny model](CORE.md#ustawienia-web-i-desktop-bez-sqlite) działa już bez SQLite. Diagnostyka i [podpisana kopia](MODELE.md#podpisana-sesja-kopii) mogą już używać wspólnej konfiguracji hosta. Odczyt preferencji w CLI jest już dostępny w ramach diagnostyki. Przeniesienie całej konsoli C# pozostaje odrębnym zadaniem.
 
 | Etap | Zakres i zależności | Co sprawdzić przed przejściem dalej |
 |---|---|---|

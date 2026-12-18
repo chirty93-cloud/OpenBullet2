@@ -217,9 +217,31 @@ Udane etapy pośrednie mają poziom `Debug`, a gotowość `Information`. Kategor
 
 [Testy diagnostyki](../../java/openbullet-migration/src/test/java/org/openbullet/migration/ApplicationServiceTest.java) sprawdzają kolejność zdarzeń, nadpisania środowiskowe, brak danych prywatnych, błędy pierwszego i kolejnych odczytów oraz awarię odbiorcy.
 
+### Ustawienia Web i Desktop bez SQLite
+
+[UiSettingsReader](../../java/openbullet-settings/src/main/java/org/openbullet/settings/UiSettingsReader.java) z modułu `openbullet-settings` czyta lokalny dokument bez połączenia JDBC, schematu i listy gości. Jeśli host już wybrał katalog danych, wystarczy `new UiSettingsReader(directories)`. Wariant z konfiguracją startową korzysta z [ApplicationBootstrap](../../java/openbullet-migration/src/main/java/org/openbullet/migration/ApplicationBootstrap.java).
+
+```java
+var reader = ApplicationBootstrap.settings(ApplicationBootstrap.Host.WEB, baseDirectory);
+var ui = reader.load();
+String limited = ui.limitedWebJson();
+String appearance = ui.customizationWebJson();
+var selection = reader.themeSelection(ui);
+```
+
+Dla Desktop użyj `Host.NATIVE`. W obu wariantach `settings` odczytuje tylko `Settings:UserDataFolder` i jego nadpisanie środowiskowe. Trzeci argument pozwala podać własną mapę środowiska. Native nadal wymaga `appsettings.json`, dla Web plik jest opcjonalny. Nie trzeba podawać `DefaultConnection`. Błędna składnia JSON lub niewłaściwy typ ścieżki katalogu przerywa operację. Zmiana katalogu wymaga utworzenia nowego czytnika.
+
+Każde `load()` zwraca nowy, niemutowalny [UiSettings](../../java/openbullet-settings/src/main/java/org/openbullet/settings/UiSettings.java). Brak pliku ustawień daje wartości domyślne bez tworzenia katalogów. Uszkodzony dokument powoduje błąd. Odczyt nie przechowuje pełnego dokumentu w wyniku.
+
+- Desktop ma dostęp do `preferences()` oraz `desktop()`. Model wyglądu zawiera 18 kolorów pod nazwami pól Core, ścieżkę i krycie tła, nazwę motywu, motyw edytora i dwie flagi. Czytnik nie otwiera pliku obrazu.
+- Web otrzymuje wyłącznie odpowiedni [widok JSON](MODELE.md#test-zgodności-widoków-json). Host decyduje o uprawnieniach. Nie serializuj modelu Desktop ani danych lokalnych do odpowiedzi HTTP.
+- `themeSelection(ui)` sprawdza aktualny katalog CSS dla nazwy z przekazanego odczytu. Zwraca `PRESENT`, `MISSING`, `CASE_MISMATCH` lub `UNSET`. Brak katalogu motywów daje `MISSING` dla poprawnej niepustej nazwy. Nieprawidłowa nazwa lub błąd dostępu do katalogu powodują wyjątek. Samo `load()` nie wymaga motywu.
+
+[Próby bez SQLite](../../java/openbullet-settings/src/test/java/org/openbullet/settings/UiSettingsReaderTest.java) obejmują wartości domyślne, odświeżanie i prywatność danych. Pełne `start`, `diagnose` i `report` nadal sprawdzają bazę.
+
 ### Warstwa aplikacyjna Native i Web
 
-[ApplicationService](../../java/openbullet-migration/src/main/java/org/openbullet/migration/ApplicationService.java) łączy `OpenBulletSettingsService` i `AdministrativeService` w jednym lokalnym odczycie. Host przekazuje zaufane ścieżki przez `UserDataDirectoryProvider` i schemat z niezależnej bazy referencyjnej.
+[ApplicationService](../../java/openbullet-migration/src/main/java/org/openbullet/migration/ApplicationService.java) łączy `UiSettingsReader` i `AdministrativeService` w jednym lokalnym odczycie. Host przekazuje zaufane ścieżki przez `UserDataDirectoryProvider` i schemat z niezależnej bazy referencyjnej.
 
 ```java
 var paths = new UserDataDirectoryProvider(workDir, new UserDataSettingsOptions("Dane Łódź"));

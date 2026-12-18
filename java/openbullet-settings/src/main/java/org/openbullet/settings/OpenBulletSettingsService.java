@@ -3,19 +3,18 @@ package org.openbullet.settings;
 import org.openbullet.settings.SettingsMigration.LocalPreferences;
 
 import java.io.IOException;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 
 /** Local UI settings for one trusted user data directory. No cached document or passphrase. */
 public final class OpenBulletSettingsService {
-    private final Path document;
+    private final UiSettingsReader reader;
     private final LocalPreferencesStore preferences;
     private final CustomizationStore appearance;
     private final Path themeDirectory;
 
     public OpenBulletSettingsService(UserDataDirectoryProvider directories) {
-        document = SettingsFiles.document(directories.rootPath());
+        reader = new UiSettingsReader(directories);
         preferences = new LocalPreferencesStore(directories.rootPath(), SettingsMigration::prepare);
         appearance = new CustomizationStore(directories.rootPath(), SettingsMigration::prepare);
         themeDirectory = directories.getPath("Themes");
@@ -23,13 +22,7 @@ public final class OpenBulletSettingsService {
 
     /** Read one consistent snapshot for local preferences, appearance and both Web views. */
     public SettingsMigration load() throws IOException {
-        synchronized (SettingsFiles.LOCK) {
-            try {
-                return SettingsMigration.prepare(SettingsFiles.readText(document));
-            } catch (NoSuchFileException missing) {
-                return SettingsMigration.prepare("{\"GeneralSettings\":{}}");
-            }
-        }
+        return reader.loadDocument();
     }
 
     public LocalPreferences updatePreferences(String patch) throws IOException {

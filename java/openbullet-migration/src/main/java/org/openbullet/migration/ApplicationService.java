@@ -6,7 +6,7 @@ import org.openbullet.database.SqliteDatabase;
 import org.openbullet.migration.ApplicationDiagnostics.Code;
 import org.openbullet.migration.ApplicationDiagnostics.Level;
 import org.openbullet.migration.ApplicationDiagnostics.Stage;
-import org.openbullet.settings.OpenBulletSettingsService;
+import org.openbullet.settings.UiSettingsReader;
 import org.openbullet.settings.SettingsMigration.LocalPreferences;
 import org.openbullet.settings.UserDataDirectoryProvider;
 
@@ -16,7 +16,7 @@ import java.sql.SQLException;
 
 /** Read-only local application view. The host supplies trusted paths and an independent schema. */
 public final class ApplicationService {
-    private final OpenBulletSettingsService settings;
+    private final UiSettingsReader settings;
     private final AdministrativeService administration;
 
     private final ApplicationDiagnostics diagnostics;
@@ -24,7 +24,7 @@ public final class ApplicationService {
     ApplicationService(UserDataDirectoryProvider directories, Path database, DatabaseSchema expected,
                        ApplicationDiagnostics diagnostics) {
         this.diagnostics = diagnostics;
-        settings = new OpenBulletSettingsService(directories);
+        settings = new UiSettingsReader(directories);
         administration = new AdministrativeService(new SqliteDatabase(database), expected);
     }
 
@@ -49,7 +49,7 @@ public final class ApplicationService {
             var admin = administration.load();
             if (admin.integrity().valid()) diagnostics.emit(stage, Level.DEBUG, Code.CHECKS_PASSED);
             else diagnostics.emit(stage, Level.WARNING, Code.INTEGRITY_VIOLATIONS);
-            return new Snapshot(current.localPreferences(), current.theme(), current.limitedWebJson(),
+            return new Snapshot(current.preferences(), current.theme(), current.limitedWebJson(),
                     current.customizationWebJson(), admin);
         } catch (IOException | SQLException | RuntimeException failure) {
             diagnostics.failed(stage, failure);

@@ -63,6 +63,45 @@ class ApplicationServiceTest {
         }
     }
 
+    @ParameterizedTest
+    @EnumSource(Host.class)
+    void uiLoadsWithoutDatabaseOrSchemaWhileDiagnosticsStillRequireThem(Host host) throws Exception {
+        Files.delete(web);
+        Files.delete(paths.nativeDatabase());
+        Files.writeString(work.resolve("appsettings.json"), """
+                {"Settings":{"UserDataFolder":"unused"},
+                 "ConnectionStrings":{"DefaultConnection":"Data Source=Web/OpenBullet.db;"}}
+                """);
+        Files.writeString(document, "{\"CustomizationSettings\":{\"Theme\":\"Łąka\"}}");
+        var env = Map.of("settings__userdatafolder", "Dane Łódź");
+        var ui = ApplicationBootstrap.settings(host, work, env).load();
+        assertEquals("Łąka", ui.theme());
+        assertThrows(SQLException.class, () -> ApplicationBootstrap.start(host, work, schema, env));
+        assertFalse(Files.exists(web));
+        assertFalse(Files.exists(paths.nativeDatabase()));
+    }
+
+    @Test void webUiNeedsNoConnectionAndIgnoresUnrelatedStartupOptions() throws Exception {
+        var ui = ApplicationBootstrap.settings(Host.WEB, work, Map.of()).load();
+        assertEquals("Default", ui.theme());
+        Files.writeString(work.resolve("appsettings.json"), """
+                {"Settings:UserDataFolder":"Dane Łódź","ConnectionStrings":{"DefaultConnection":false}}
+                """);
+        Files.writeString(document, "{\"GeneralSettings\":{\"Culture\":\"pl\"}}");
+        var env = Map.of("ConnectionStrings__DefaultConnection", "invalid");
+        assertEquals("pl", ApplicationBootstrap.settings(Host.WEB, work, env).load().preferences().culture());
+        assertThrows(IllegalArgumentException.class, () -> ApplicationBootstrap.prepare(Host.WEB, work, env));
+    }
+
+    @Test void uiKeepsHostConfigurationValidation() throws Exception {
+        assertThrows(java.nio.file.NoSuchFileException.class,
+                () -> ApplicationBootstrap.settings(Host.NATIVE, work, Map.of()));
+        for (String json : List.of("{", "{\"Settings\":{\"UserDataFolder\":false}}")) {
+            Files.writeString(work.resolve("appsettings.json"), json);
+            assertThrows(IllegalArgumentException.class, () -> ApplicationBootstrap.settings(Host.WEB, work, Map.of()));
+        }
+    }
+
     @Test void sharedSettingsAndSeparateDatabasesProduceRestrictedViews() throws Exception {
         Files.writeString(document, """
                 {"GeneralSettings":{"Culture":"private-locale"},"CustomizationSettings":{"Theme":"Łąka"},

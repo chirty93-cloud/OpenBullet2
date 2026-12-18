@@ -121,6 +121,9 @@ class AdminCliTest {
         run(1, "integrity", file.toString(), file.toString());
         run(1, "diagnose", "native", root.toString(), file.toString());
         Files.delete(file);
+        run(1, "diagnose", "web", root.toString(), reference.toString());
+        assertTrue(err.contains("FILE_ERROR"));
+        assertTrue(out.isEmpty());
         run(1, "integrity", file.toString(), reference.toString());
         assertFalse(Files.exists(file));
     }
