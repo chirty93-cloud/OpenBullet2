@@ -11,6 +11,7 @@
     <modules>
         <module>rurilib-values</module>
         <module>openbullet-settings</module>
+        <module>openbullet-web-settings</module>
         <module>openbullet-database</module>
         <module>openbullet-migration</module>
     </modules>

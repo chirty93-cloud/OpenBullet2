@@ -239,6 +239,30 @@ Każde `load()` zwraca nowy, niemutowalny [UiSettings](../../java/openbullet-set
 
 [Próby bez SQLite](../../java/openbullet-settings/src/test/java/org/openbullet/settings/UiSettingsReaderTest.java) obejmują wartości domyślne, odświeżanie i prywatność danych. Pełne `start`, `diagnose` i `report` nadal sprawdzają bazę.
 
+### Ograniczony odczyt ustawień przez HTTP
+
+[SafeSettingsHandler](../../java/openbullet-web-settings/src/main/java/org/openbullet/web/settings/SafeSettingsHandler.java) implementuje `GET /api/v1/settings/safe`. Adres odpowiada [wywołaniu Angular](../../openbullet2-web-client/src/app/main/services/settings.service.ts) i [kontrolerowi C#](../../OpenBullet2.Web/Controllers/SettingsController.cs). [OpenAPI 3.1](../../java/openbullet-web-settings/src/main/resources/openapi.json) jest dołączone do JAR-a jako `/openapi.json`. Moduł używa `jdk.httpserver` oraz `openbullet-settings`. Nie uruchamia serwera przy załadowaniu.
+
+Przykład rejestracji w istniejącym serwerze HTTPS. Host przekazuje `UserDataDirectoryProvider` i implementację `SafeSettingsHandler.AccessProvider` dla tego samego zakresu danych.
+
+```java
+var reader = new UiSettingsReader(directories);
+var handler = new SafeSettingsHandler(reader, accessProvider);
+server.createContext(SafeSettingsHandler.PATH, handler);
+```
+
+**Granica zaufania.** Host odpowiada za TLS, sprawdzenie autentyczności i ważności tokenu Bearer oraz aktualnego stanu konta przy każdym żądaniu. Dla JWT obejmuje to podpis, wystawcę, odbiorcę i okres ważności. Dostawca zwraca `Decision.ADMIN` wyłącznie dla zweryfikowanego administratora, a `Guest(expiresAt)` dla istniejącego gościa. Czas wygaśnięcia należy przeliczyć na `Instant` w strefie źródłowej. Zgodnie z [GuestFilter](../../OpenBullet2.Web/Auth/GuestFilter.cs) dostęp wygasa, gdy termin jest wcześniejszy niż bieżąca chwila. Przy oddzielnych katalogach użytkowników host musi powiązać tożsamość z właściwym czytnikiem. Żądanie nie wybiera katalogu.
+
+| Wynik | Warunek |
+|---|---|
+| 200 | Administrator lub aktywny gość. Obie role otrzymują wyłącznie pięć pól `limitedWebJson()`. Brak dokumentu ustawień daje wartości domyślne. |
+| 401 | Brak pojedynczego poprawnego nagłówka Bearer, `INVALID_TOKEN`, `INVALID_ROLE`, `UNKNOWN_GUEST` lub wygasłe konto. Odpowiedź zawiera `WWW-Authenticate: Bearer`. |
+| 403 | Jawna odmowa polityki hosta przez `FORBIDDEN`. |
+| 404 / 405 | Niedokładna ścieżka w kontekście lub metoda inna niż GET. |
+| 500 / 503 | Błąd odczytu ustawień lub niedostępność dostawcy tożsamości. Błędy nie zawierają szczegółów wyjątku. |
+
+[Próby HTTP](../../java/openbullet-web-settings/src/test/java/org/openbullet/web/settings/SafeSettingsHandlerTest.java) używają lokalnego serwera na losowym porcie i testowego dostawcy tożsamości. Sprawdzają obie role na [16 wzorcach](MODELE.md#test-zgodności-widoków-json), strukturę odpowiedzi OpenAPI, odmowę przed odczytem JSON i odświeżanie bez SQLite. Uruchom z katalogu `java` przez `./mvnw -B -pl openbullet-web-settings -am verify`. Przed wdrożeniem sprawdź integrację z docelowym dostawcą i TLS.
+
 ### Warstwa aplikacyjna Native i Web
 
 [ApplicationService](../../java/openbullet-migration/src/main/java/org/openbullet/migration/ApplicationService.java) łączy `UiSettingsReader` i `AdministrativeService` w jednym lokalnym odczycie. Host przekazuje zaufane ścieżki przez `UserDataDirectoryProvider` i schemat z niezależnej bazy referencyjnej.

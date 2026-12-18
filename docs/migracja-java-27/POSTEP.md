@@ -1,6 +1,6 @@
 # Stan migracji i mapa zależności
 
-Stan prac na gałęzi `migration/java-27`. **Działa lokalna diagnostyka i próba migracji offline.** Diagnostyka i podpisana kopia korzystają ze wspólnego wyboru bazy przez `ApplicationBootstrap.Prepared`. Serwer HTTP i aplikacja desktopowa nadal korzystają z implementacji C#.
+Stan prac na gałęzi `migration/java-27`. **Działa lokalna diagnostyka i próba migracji offline.** Diagnostyka i podpisana kopia korzystają ze wspólnego wyboru bazy przez `ApplicationBootstrap.Prepared`. Dostępny jest moduł Java dla ograniczonego odczytu ustawień HTTP. Dotychczasowy serwer i aplikacja desktopowa nadal działają w C#.
 
 ## Co już działa
 
@@ -10,7 +10,8 @@ Stan prac na gałęzi `migration/java-27`. **Działa lokalna diagnostyka i prób
 | [openbullet-settings](../../java/openbullet-settings/pom.xml) | 16 | 187 | Preferencje, wygląd, motywy, kopie i dwa widoki JSON. Lokalny model wyglądu obejmuje 24 właściwości, zapis wyglądu obejmuje cztery. |
 | [openbullet-database](../../java/openbullet-database/pom.xml) | 16 | 112 | JDBC, transakcje, kopie SQLite, odtwarzanie, kontrola schematu i kluczy, repozytoria administracyjne. Kontrola siedmiu tabel nie oznacza pełnego mapowania siedmiu encji. |
 | [openbullet-migration](../../java/openbullet-migration/pom.xml) | 8 | 132 | Konfiguracja, lokalny odczyt danych, CLI, raporty, porównania, rotacja i odzyskiwanie historii. Osobno działają próby migracji i podpisane sesje kopii. |
-| **Razem** | **61** | **688** | **Cztery moduły Java 27** |
+| [openbullet-web-settings](../../java/openbullet-web-settings/pom.xml) | 1 | 28 | Odczyt ograniczonego widoku przez HTTP, kontrakt OpenAPI i kontrola dostępu. |
+| **Razem** | **62** | **716** | **Pięć modułów Java 27** |
 
 Liczby plików obejmują `src/main/java`. Wyniki testów pochodzą z pełnego `clean verify` z bazami EF Core. [CI](https://github.com/chirty93-cloud/OpenBullet2/actions/workflows/java-values.yml?query=branch%3Amigration%2Fjava-27) zakończyło się sukcesem na Ubuntu i Windows dla en-US/UTC oraz pl-PL/Europe/Warsaw. Na Windows dwa testy dowiązań symbolicznych są pomijane. Dwanaście testów awarii procesu wchodzi już w liczbę testów modułu migracji.
 
@@ -25,6 +26,8 @@ flowchart LR
     M[openbullet-migration] --> S[openbullet-settings]
     M --> D[openbullet-database]
     M --> G[Gson]
+    W[openbullet-web-settings] --> S
+    W --> JH[jdk.httpserver]
     S --> G
     D --> X[Xerial SQLite JDBC]
     D --> T[Google Tink]
@@ -63,16 +66,19 @@ flowchart LR
 
 ## Kolejność kolejnych prac
 
-Poniższe pozycje są propozycją kolejnych zmian. Nazwy dwóch nowych modułów są robocze.
+Poniższe pozycje są propozycją kolejnych zmian. Nazwa modułu desktopowego jest robocza.
 
 | Priorytet | Moduł i zakres | Zależność | Warunek odbioru |
 |---|---|---|---|
-| 4a | `openbullet-web-settings` — ograniczony odczyt ustawień | Wyniki 2–3, przegląd uprawnień, [SettingsController](../../OpenBullet2.Web/Controllers/SettingsController.cs) i [klient Angular](../../openbullet2-web-client/src/app/main/services/settings.service.ts) | Uzgodnić kontrakt OpenAPI dla `GET settings/safe`, sprawdzić dostęp dozwolony i odmowę oraz zgodność z bieżącym klientem. |
 | 4b | `openbullet-desktop-settings` — lokalny podgląd wyglądu w JavaFX | Wynik 3 oraz [widok WPF](../../OpenBullet2.Native/Views/Pages/OBSettings.xaml) | Na Windows porównać wybór motywu, czytelność po skalowaniu, lokalizację i obsługę klawiaturą. Ten etap może przebiegać równolegle z 4a. |
+
+### Odczyt Web
+
+Etap 4a zakończony na poziomie modułu. [Obsługa HTTP](CORE.md#ograniczony-odczyt-ustawień-przez-http) udostępnia ograniczony widok i wymaga dostawcy tożsamości hosta. Przed przełączeniem klienta Angular pozostają integracja z rzeczywistym uwierzytelnianiem, HTTPS i testy całego połączenia.
 
 ### Wspólny model Web i Desktop
 
-Etap 3 zakończony. [Czytnik i model ustawień](CORE.md#ustawienia-web-i-desktop-bez-sqlite) można uruchomić bez SQLite. Wybór motywu jest sprawdzany osobno. Pełna diagnostyka nadal zgłasza brak bazy. Warstwa HTTP i widoki JavaFX pozostają w planie.
+Etap 3 zakończony. [Czytnik i model ustawień](CORE.md#ustawienia-web-i-desktop-bez-sqlite) można uruchomić bez SQLite. Wybór motywu jest sprawdzany osobno. Pełna diagnostyka nadal zgłasza brak bazy. Widoki JavaFX pozostają w planie.
 
 ### Zgodność widoków ustawień
 

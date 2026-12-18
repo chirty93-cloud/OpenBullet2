@@ -1,0 +1,77 @@
+{
+  "openapi": "3.1.0",
+  "info": {"title": "Restricted UI settings", "version": "1.0.0"},
+  "paths": {
+    "/api/v1/settings/safe": {
+      "get": {
+        "operationId": "getSafeSettings",
+        "summary": "Read the five UI preferences available to administrators and active guests",
+        "security": [{"bearerAuth": []}],
+        "responses": {
+          "200": {
+            "description": "Restricted settings, with defaults for absent preferences",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SafeOpenBulletSettingsDto"}}}
+          },
+          "401": {
+            "description": "Missing or invalid token, unsupported role, unknown or expired guest",
+            "headers": {"WWW-Authenticate": {"required": true, "schema": {"type": "string", "const": "Bearer"}}},
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ApiError"}}}
+          },
+          "403": {
+            "description": "Access denied by host policy",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ApiError"}}}
+          },
+          "500": {
+            "description": "Settings cannot be read or validated",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ApiError"}}}
+          },
+          "503": {
+            "description": "Identity service unavailable",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ApiError"}}}
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {"bearerAuth": {"type": "http", "scheme": "bearer"}},
+    "schemas": {
+      "SafeOpenBulletSettingsDto": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["generalSettings", "customizationSettings"],
+        "properties": {
+          "generalSettings": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["configSectionOnLoad", "jobManagerUpdateInterval", "defaultJobDisplayMode"],
+            "properties": {
+              "configSectionOnLoad": {"type": "string", "enum": ["metadata", "readme", "stacker", "loliCode", "settings", "cSharpCode", "loliScript"]},
+              "jobManagerUpdateInterval": {"type": "integer", "format": "int32", "minimum": -2147483648, "maximum": 2147483647},
+              "defaultJobDisplayMode": {"type": "string", "enum": ["standard", "detailed"]}
+            }
+          },
+          "customizationSettings": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["playSoundOnHit", "wordWrap"],
+            "properties": {
+              "playSoundOnHit": {"type": "boolean"},
+              "wordWrap": {"type": "boolean"}
+            }
+          }
+        }
+      },
+      "ApiError": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["errorCode", "message", "details"],
+        "properties": {
+          "errorCode": {"type": "string", "enum": ["MISSING_AUTH_TOKEN", "INVALID_AUTH_TOKEN", "INVALID_ROLE", "INVALID_GUEST_ACCOUNT", "EXPIRED_GUEST_ACCOUNT", "FORBIDDEN", "SETTINGS_UNAVAILABLE", "AUTH_UNAVAILABLE", "NOT_FOUND", "METHOD_NOT_ALLOWED"]},
+          "message": {"type": "string"},
+          "details": {"type": "null"}
+        }
+      }
+    }
+  }
+}

@@ -6,9 +6,11 @@
 
 [Inwentaryzacja Core](CORE.md) pokazuje pokrycie modeli, zależności i kolejność dalszych prac.
 
-**Cztery moduły działają na JDK 27.** [rurilib-values](../../java/rurilib-values) zawiera konwersję rozmiarów, czasu i typów prostych, operacje na tekście, kolekcjach i plikach lokalnych, kodowanie bajtów oraz kompresję GZip. Biblioteka korzysta wyłącznie z `java.base`. W tym module JUnit i Gson służą do testów.
+**Pięć modułów działa na JDK 27.** [rurilib-values](../../java/rurilib-values) zawiera konwersję rozmiarów, czasu i typów prostych, operacje na tekście, kolekcjach i plikach lokalnych, kodowanie bajtów oraz kompresję GZip. Biblioteka korzysta wyłącznie z `java.base`. W tym module JUnit i Gson służą do testów.
 
 [openbullet-settings](../../java/openbullet-settings) obsługuje ustawienia wyglądu w lokalnym JSON, [motywy CSS](MODELE.md#e-motywy-css) i oba widoki dla klienta przeglądarkowego. Do odczytu i zapisu JSON używa Gson 2.15.0.
+
+[openbullet-web-settings](../../java/openbullet-web-settings) obsługuje [ograniczony odczyt ustawień przez HTTP](CORE.md#ograniczony-odczyt-ustawień-przez-http). Moduł dostarcza procedurę obsługi żądania do osadzenia w serwerze JDK oraz [kontrakt OpenAPI 3.1](../../java/openbullet-web-settings/src/main/resources/openapi.json).
 
 [openbullet-database](../../java/openbullet-database) tworzy, sprawdza i odtwarza kopie SQLite przez sterownik Xerial SQLite JDBC 3.55.0.0. Szyfrowanie strumieniowe zapewnia Google Tink 1.24.0. [Wspólna warstwa JDBC](CORE.md#połączenia-i-transakcje-jdbc) obsługuje połączenia i transakcje. Moduł zawiera także [model Entity i kontrakty identyfikatorów JDBC](CORE.md#3-granica-warstwy-danych), [mapowanie wartości SQLite](CORE.md#wartości-skalarne-sqlite) i [bazowe repozytorium JDBC](CORE.md#repozytoria-jdbc). Pierwszą implementacją dla tabeli aplikacji jest [repozytorium gości](CORE.md#repozytorium-gości). [Usługa administracyjna](CORE.md#usługa-administracyjna) łączy [odczyt widoku gości i kontrolę kluczy](CORE.md#repozytoria-tylko-do-odczytu).
 
@@ -79,9 +81,10 @@
 | Podpisany zestaw trzech szyfrowanych kopii | 6 |
 | Weryfikacja podpisanego zestawu bez odszyfrowania | 8 |
 | Wybór źródeł podpisanej kopii Native i Web | 5 |
-| **Razem** | **688** |
+| [HTTP ustawień Web i kontrola dostępu](CORE.md#ograniczony-odczyt-ustawień-przez-http) | 28 |
+| **Razem** | **716** |
 
-Pełny zestaw na Linuksie obejmuje 688 testów. Na Windows oczekujemy 686 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+Pełny zestaw na Linuksie obejmuje 716 testów. Na Windows oczekujemy 714 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
@@ -664,7 +667,7 @@ Metody zgłaszają `IOException` lub `SQLException`. Korzystają z plików tymcz
 
 ## 2. Kolejność migracji pozostałych części
 
-Poniższa tabela opisuje długoterminowy zakres prac. [Bieżące priorytety](POSTEP.md#kolejność-kolejnych-prac) obejmują ograniczony odczyt ustawień Web i podgląd wyglądu Desktop. [Wspólny model](CORE.md#ustawienia-web-i-desktop-bez-sqlite) działa już bez SQLite. Diagnostyka i [podpisana kopia](MODELE.md#podpisana-sesja-kopii) mogą już używać wspólnej konfiguracji hosta. Odczyt preferencji w CLI jest już dostępny w ramach diagnostyki. Przeniesienie całej konsoli C# pozostaje odrębnym zadaniem.
+Poniższa tabela opisuje długoterminowy zakres prac. [Bieżące priorytety](POSTEP.md#kolejność-kolejnych-prac) obejmują podgląd wyglądu Desktop oraz podłączenie modułu HTTP do hosta. [Wspólny model](CORE.md#ustawienia-web-i-desktop-bez-sqlite) działa już bez SQLite. Diagnostyka i [podpisana kopia](MODELE.md#podpisana-sesja-kopii) mogą już używać wspólnej konfiguracji hosta. Odczyt preferencji w CLI jest już dostępny w ramach diagnostyki. Przeniesienie całej konsoli C# pozostaje odrębnym zadaniem.
 
 | Etap | Zakres i zależności | Co sprawdzić przed przejściem dalej |
 |---|---|---|
