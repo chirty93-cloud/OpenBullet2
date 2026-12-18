@@ -44,6 +44,7 @@
 | Konfiguracja startowa Native i Web | 16 |
 | Diagnostyka startowa, filtrowanie logów i błędy | 9 |
 | Lokalny interfejs CLI | 27 |
+| Odzyskiwanie historii po awarii procesu | 12 |
 | Repozytorium gości na kopii bazy EF Core | 1 |
 | Integralność relacji po usunięciu gościa i wycofaniu transakcji | 5 |
 | DateTime, wartości logiczne, tekst i NULL w SQLite | 17 |
@@ -73,9 +74,9 @@
 | Próba odtworzenia trzech szyfrowanych kopii | 6 |
 | Podpisany zestaw trzech szyfrowanych kopii | 6 |
 | Weryfikacja podpisanego zestawu bez odszyfrowania | 8 |
-| **Razem** | **660** |
+| **Razem** | **672** |
 
-Pełny zestaw na Linuksie obejmuje 660 testów. Na Windows oczekujemy 658 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+Pełny zestaw na Linuksie obejmuje 672 testy. Na Windows oczekujemy 670 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
@@ -123,7 +124,17 @@ java -jar openbullet-migration-0.1.0-SNAPSHOT.jar verify-history /srv/reports/na
 - `--keep N` zachowuje **N najnowszych raportów łącznie z bieżącym**, także przy nieudanej diagnostyce. Wartość od 1 do 999999999 obowiązuje dla danego wywołania. Podawaj ją przy każdym zapisie w harmonogramie. Rotacja usuwa najstarsze pliki `report-NNNNNNNNNN.json` bez ponownego numerowania. Przy limicie 1 historia traci poprzedni punkt porównania.
 - `verify-history` sprawdza poprawność struktury raportów, zgodność hosta, ciągłość numerów i sumę SHA-256 nazw oraz zawartości plików. Zwraca `valid` i `reportsVerified`. Kod 0 potwierdza spójność archiwum, nawet jeśli raport opisuje uszkodzoną bazę. Puste, niespójne lub niezweryfikowane archiwum daje kod 1. `history` i zapis również sprawdzają sumę. `compare` analizuje dwa pliki niezależnie od archiwum.
 - Starsze archiwa można czytać przez `history` z polem `verified=false`. Po sprawdzeniu ich pochodzenia wykonaj pierwszy zapis bez `--keep`, aby utworzyć plik `.history.sha256`. Suma obejmuje stan od tego momentu. Przechowuj ją razem z raportami. Osoba z prawem zmiany raportów i sumy może podmienić oba, dlatego chroń katalog przed zapisem przez osoby nieuprawnione.
-- Zapis wymaga blokad plików, dowiązań twardych i atomowego przenoszenia w obrębie katalogu. Zachowaj plik blokady `.history.lock`. Przy błędzie przed podmianą sumy CLI próbuje przywrócić przeniesione pliki. Nagłe przerwanie procesu może pozostawić katalog `.rotation-*`. W takim przypadku zabezpiecz cały katalog, sprawdź stan przez `verify-history` i w razie niespójności przywróć razem raporty i sumę z zaufanej kopii przed kolejnym zapisem.
+- Zapis wymaga blokad plików, dowiązań twardych i atomowego przenoszenia w obrębie katalogu. Zachowaj plik blokady `.history.lock`.
+
+#### Odzyskiwanie historii po awarii procesu
+
+Po przerwaniu rotacji uruchom `verify-history <katalog>`. Polecenia `history`, `verify-history` oraz kolejny zapis z `--history` automatycznie podejmują odzyskiwanie. Zwykły odczyt spójnej historii działa bez prawa zapisu. Odzyskiwanie wymaga prawa zapisu i wyłącznej blokady. Nazwy `.rotation-<cyfry>` są zarezerwowane dla tymczasowych katalogów CLI.
+
+- Przed atomową podmianą `.history.sha256` CLI sprawdza poprzedni zestaw raportów, przywraca przeniesione pliki i wycofuje nowy wpis. Ponów zapis, jeśli chcesz zachować przerwany pomiar.
+- Po podmianie sumy CLI sprawdza zatwierdzone archiwum i kończy usuwanie wygasłych raportów. Sprawdź najnowszy wpis przez `history`, aby uniknąć powtórzenia pomiaru.
+- Przerwane odzyskiwanie można wznowić tymi samymi poleceniami. W razie zajętej blokady zaczekaj na zakończenie działania drugiego procesu. Przy niezgodnej sumie, wielu katalogach rotacji lub nieznanym pliku w katalogu roboczym CLI przerywa operację. Zabezpiecz cały katalog, a w razie potrzeby przywróć razem raporty i sumę z zaufanej kopii.
+
+[Testy odporności](../../java/openbullet-migration/src/test/java/org/openbullet/migration/HistoryRecoveryTest.java) zatrzymują osobną JVM przez `Runtime.halt` podczas zapisu, rotacji i odzyskiwania. Obejmują awarię procesu. Utrata zasilania i awaria nośnika mogą wymagać odtworzenia kopii zapasowej.
 
 #### Pliki wejściowe i kody wyjścia
 

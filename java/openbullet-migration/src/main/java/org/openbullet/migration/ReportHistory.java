@@ -24,6 +24,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import static java.nio.file.StandardCopyOption.ATOMIC_MOVE;
@@ -173,10 +174,12 @@ final class ReportHistory {
         return json;
     }
 
+    private static final String REPORT = "report-[0-9]{10}\\.json";
+
     private static List<Path> entries(Path directory) throws IOException {
         require(Files.isDirectory(directory, NOFOLLOW_LINKS));
         try (var paths = Files.list(directory)) {
-            return paths.filter(path -> path.getFileName().toString().matches("report-[0-9]{10}\\.json"))
+            return paths.filter(path -> path.getFileName().toString().matches(REPORT))
                     .sorted().toList();
         }
     }
@@ -210,8 +213,12 @@ final class ReportHistory {
     }
 
     private static Archive inspect(Path directory) throws IOException {
+        return inspect(directory, entries(directory));
+    }
+
+    private static Archive inspect(Path directory, List<Path> paths) throws IOException {
         var records = new ArrayList<Entry>();
-        for (var path : entries(directory)) {
+        for (var path : paths) {
             var content = bytes(path);
             var entry = new Entry(path, parse(content), sha256().digest(content));
             require(entry.snapshot.recordedAt != null && entry.number() > 0);
@@ -241,17 +248,114 @@ final class ReportHistory {
     }
 
     static JsonObject verify(Path directory) throws IOException {
-        var archive = inspect(directory);
+        var archive = open(directory);
         return verification(archive.entries.size(), archive.verified);
     }
 
+    enum Step { PREPARED, LINKED, MOVED, COMMITTED, CLEANED, RESTORED, UNLINKED }
+
+    private static List<Path> rotations(Path directory) throws IOException {
+        require(Files.isDirectory(directory, NOFOLLOW_LINKS));
+        try (var paths = Files.list(directory)) {
+            return paths.filter(path -> path.getFileName().toString().matches("\\.rotation-[0-9]+")).toList();
+        }
+    }
+
+    private static FileChannel writer(Path directory) throws IOException {
+        return FileChannel.open(directory.resolve(".history.lock"), CREATE, WRITE, NOFOLLOW_LINKS);
+    }
+
+    private static Archive open(Path directory) throws IOException {
+        // Clean archives remain readable on read-only media.
+        if (rotations(directory).isEmpty()) return inspect(directory);
+        try (var channel = writer(directory); var lock = channel.tryLock()) {
+            require(lock != null);
+            recover(directory, ignored -> {});
+            return inspect(directory);
+        }
+    }
+
+    private static void recover(Path directory, Consumer<Step> step) throws IOException {
+        var rotations = rotations(directory);
+        if (rotations.isEmpty()) return;
+        require(rotations.size() == 1);
+        var staging = rotations.getFirst();
+        require(Files.isDirectory(staging, NOFOLLOW_LINKS));
+        var pending = staging.resolve("new.json");
+        var manifest = staging.resolve(MANIFEST);
+        try (var files = Files.list(staging)) {
+            for (var file : files.toList()) {
+                require(Files.isRegularFile(file, NOFOLLOW_LINKS));
+                require(file.equals(pending) || file.equals(manifest) || file.getFileName().toString().matches(REPORT));
+            }
+        }
+        var active = entries(directory);
+        var moved = entries(staging);
+        boolean linked = false;
+        if (!Files.notExists(pending, NOFOLLOW_LINKS)) {
+            for (var path : active) {
+                require(Files.isRegularFile(path, NOFOLLOW_LINKS));
+                if (Files.isSameFile(path, pending)) {
+                    require(path.equals(active.getLast()));
+                    linked = true;
+                }
+            }
+        }
+        if (!linked) {
+            // Interrupted preparation or final cleanup. No archived entry may be stranded.
+            require(moved.isEmpty());
+            inspect(directory);
+        } else if (!Files.notExists(manifest, NOFOLLOW_LINKS)) {
+            // The new checksum has not been published. Verify the entire old view before moving anything.
+            var previous = new ArrayList<>(moved);
+            previous.addAll(active.subList(0, active.size() - 1));
+            var old = inspect(directory, previous);
+            var target = active.getLast();
+            long next = previous.isEmpty() ? 1 : old.entries.getLast().number() + 1;
+            require(target.getFileName().toString().equals(String.format(Locale.ROOT, "report-%010d.json", next)));
+            require(moved.isEmpty() || old.verified);
+            // Restore in reverse order so a second crash still leaves a contiguous staged prefix.
+            for (var path : moved.reversed()) {
+                var destination = directory.resolve(path.getFileName());
+                require(Files.notExists(destination, NOFOLLOW_LINKS));
+                Files.move(path, destination, ATOMIC_MOVE);
+                step.accept(Step.RESTORED);
+            }
+            Files.delete(target);
+            step.accept(Step.UNLINKED);
+        } else {
+            // Successful manifest replacement is the commit point. Never resurrect expired reports.
+            var current = inspect(directory, active);
+            require(current.verified);
+            var first = current.entries.getFirst();
+            long expected = first.number() - moved.size();
+            for (var path : moved) {
+                var snapshot = read(path);
+                require(snapshot.host == first.snapshot.host && snapshot.recordedAt != null);
+                require(expected > 0 && path.getFileName().toString()
+                        .equals(String.format(Locale.ROOT, "report-%010d.json", expected++)));
+            }
+            for (var path : moved) {
+                Files.delete(path);
+                step.accept(Step.CLEANED);
+            }
+        }
+        Files.deleteIfExists(manifest);
+        Files.deleteIfExists(pending);
+        Files.delete(staging);
+    }
+
     static void append(Path directory, JsonObject report, int keep) throws IOException {
+        append(directory, report, keep, ignored -> {});
+    }
+
+    static void append(Path directory, JsonObject report, int keep, Consumer<Step> step) throws IOException {
         require(keep > 0);
         Files.createDirectories(directory);
         require(Files.isDirectory(directory, NOFOLLOW_LINKS));
-        try (var channel = FileChannel.open(directory.resolve(".history.lock"), CREATE, WRITE, NOFOLLOW_LINKS);
-             var lock = channel.tryLock()) {
+        try (var channel = writer(directory); var lock = channel.tryLock()) {
             require(lock != null);
+            recover(directory, step);
             var archive = inspect(directory);
             var records = new ArrayList<>(archive.entries);
             long next = 1;
@@ -268,38 +372,40 @@ final class ReportHistory {
             var content = saved.toString().getBytes(StandardCharsets.UTF_8);
             records.add(new Entry(target, parse(content), sha256().digest(content)));
             int split = Math.max(0, records.size() - keep);
-            publish(directory, target, content, records.subList(0, split), checksum(records.subList(split, records.size())));
+            publish(directory, target, content, records.subList(0, split), checksum(records.subList(split, records.size())), step);
         }
     }
 
     private static void publish(Path directory, Path target, byte[] content, List<Entry> expired,
-                                byte[] checksum) throws IOException {
+                                byte[] checksum, Consumer<Step> step) throws IOException {
         var staging = Files.createTempDirectory(directory, ".rotation-");
         var pending = staging.resolve("new.json");
         var manifest = staging.resolve(MANIFEST);
-        var moved = new ArrayList<Path>();
-        boolean linked = false;
         try {
             Files.write(pending, content);
             Files.write(manifest, checksum);
+            step.accept(Step.PREPARED);
             Files.createLink(target, pending);
-            linked = true;
+            step.accept(Step.LINKED);
             for (var entry : expired) {
                 require(MessageDigest.isEqual(entry.hash, sha256().digest(bytes(entry.path))));
                 Files.move(entry.path, staging.resolve(entry.path.getFileName()), ATOMIC_MOVE);
-                moved.add(entry.path);
+                step.accept(Step.MOVED);
             }
             Files.move(manifest, directory.resolve(MANIFEST), ATOMIC_MOVE, REPLACE_EXISTING);
+            step.accept(Step.COMMITTED);
         } catch (IOException | RuntimeException failure) {
-            // Keep the staging directory for recovery if rollback itself fails.
-            for (var path : moved) Files.move(staging.resolve(path.getFileName()), path);
-            if (linked) Files.delete(target);
-            Files.deleteIfExists(manifest);
-            Files.deleteIfExists(pending);
-            Files.delete(staging);
+            try {
+                recover(directory, ignored -> {});
+            } catch (IOException | RuntimeException recovery) {
+                failure.addSuppressed(recovery);
+            }
             throw failure;
         }
-        for (var path : moved) Files.delete(staging.resolve(path.getFileName()));
+        for (var entry : expired) {
+            Files.delete(staging.resolve(entry.path.getFileName()));
+            step.accept(Step.CLEANED);
+        }
         Files.delete(pending);
         Files.delete(staging);
     }
@@ -310,7 +416,7 @@ final class ReportHistory {
         String baselineFile = null;
         Host host = null;
         boolean valid = false;
-        var archive = inspect(directory);
+        var archive = open(directory);
         for (var entry : archive.entries) {
             var file = entry.path;
             var current = entry.snapshot;
