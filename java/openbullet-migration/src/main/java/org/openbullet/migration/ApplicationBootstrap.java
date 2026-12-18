@@ -19,6 +19,8 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.security.GeneralSecurityException;
+import java.security.PrivateKey;
 import java.sql.SQLException;
 import java.util.Map;
 import java.util.Objects;
@@ -56,8 +58,38 @@ public final class ApplicationBootstrap {
         return prepare(host, base, environment, sink).start(expected);
     }
 
-    record Prepared(UserDataDirectoryProvider directories, Path database, ApplicationDiagnostics diagnostics) {
-        Started start(DatabaseSchema expected) throws IOException, SQLException {
+    /** Resolve host paths once for diagnostics and a later offline backup. */
+    public static Prepared prepare(Host host, Path base) throws IOException {
+        return prepare(host, base, System.getenv());
+    }
+
+    public static Prepared prepare(Host host, Path base, Map<String, String> environment) throws IOException {
+        return prepare(host, base, environment, ApplicationDiagnostics::log);
+    }
+
+    /** The selected paths stay fixed. Their contents can change. */
+    public static final class Prepared {
+        private final UserDataDirectoryProvider directories;
+        private final Path database;
+        private final ApplicationDiagnostics diagnostics;
+
+        private Prepared(UserDataDirectoryProvider directories, Path database, ApplicationDiagnostics diagnostics) {
+            this.directories = directories;
+            this.database = database;
+            this.diagnostics = diagnostics;
+        }
+
+        Path database() { return database; }
+
+        /** Stop all writers before creating the three archives. */
+        public BackupSession createBackup(Path destination, PrivateKey signingKey,
+                                          char[] settingsPassword, char[] databasePassword, char[] themesPassword)
+                throws IOException, GeneralSecurityException, SQLException {
+            return BackupSession.create(directories.rootPath(), database, destination, signingKey,
+                    settingsPassword, databasePassword, themesPassword);
+        }
+
+        public Started start(DatabaseSchema expected) throws IOException, SQLException {
             var service = new ApplicationService(directories, database, expected, diagnostics);
             var initial = service.load();
             if (initial.administration().integrity().valid()) {

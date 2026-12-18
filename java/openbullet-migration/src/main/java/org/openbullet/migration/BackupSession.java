@@ -38,10 +38,20 @@ public record BackupSession(Path directory, UUID id) {
         Objects.requireNonNull(id);
     }
 
-    /** Keep the source closed and both directories private. Publish the signed manifest last. */
+    /** Single-directory layout only. For configured hosts use ApplicationBootstrap.Prepared.createBackup. */
     public static BackupSession create(Path source, Path destination, PrivateKey signingKey,
                                        char[] settingsPassword, char[] databasePassword, char[] themesPassword)
             throws IOException, GeneralSecurityException, SQLException {
+        return create(source, source.resolve("OpenBullet.db"), destination, signingKey,
+                settingsPassword, databasePassword, themesPassword);
+    }
+
+    static BackupSession create(Path source, Path database, Path destination, PrivateKey signingKey,
+                                char[] settingsPassword, char[] databasePassword, char[] themesPassword)
+            throws IOException, GeneralSecurityException, SQLException {
+        if (!Files.isRegularFile(database, NOFOLLOW_LINKS)) {
+            throw new IOException("Expected an existing SQLite database");
+        }
         var signer = Signature.getInstance("Ed25519");
         signer.initSign(signingKey);
         var session = new BackupSession(destination, UUID.randomUUID());
@@ -54,7 +64,7 @@ public record BackupSession(Path directory, UUID id) {
         try {
             new SettingsBackup(source).saveNew(dir.resolve(FILES.get(0)), settingsPassword);
             owned.add(dir.resolve(FILES.get(0)));
-            DatabaseBackup.saveEncrypted(source.resolve("OpenBullet.db"), dir.resolve(FILES.get(1)), databasePassword);
+            DatabaseBackup.saveEncrypted(database, dir.resolve(FILES.get(1)), databasePassword);
             owned.add(dir.resolve(FILES.get(1)));
             ThemeBackup.save(source.resolve("Themes"), dir.resolve(FILES.get(2)), themesPassword);
             owned.add(dir.resolve(FILES.get(2)));

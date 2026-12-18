@@ -60,7 +60,23 @@ Wszystkie cztery stany pozwalają dokończyć próbę. Brak wskazanego katalogu,
 
 [BackupSession](../../java/openbullet-migration/src/main/java/org/openbullet/migration/BackupSession.java) tworzy trzy zaszyfrowane archiwa w nowym katalogu i podpisuje manifest kluczem prywatnym Ed25519. Wstrzymaj zapisy na czas całej operacji. Pliki powstają kolejno, więc podpis nie gwarantuje wspólnej transakcji JSON, SQLite i CSS.
 
-Użyj prywatnego katalogu docelowego poza źródłem. Potrzebne są `OpenBulletSettings.json`, `OpenBullet.db` i katalog `Themes` (może być pusty). Katalog nadrzędny kopii musi istnieć, a system plików musi obsługiwać dowiązania twarde. W katalogu bazy SQLite powstaje tymczasowy jawny plik. Istniejąca kopia ustawień w katalogu źródłowym pozostaje bez zmian.
+Dla skonfigurowanego hosta użyj [ApplicationBootstrap.prepare](../../java/openbullet-migration/src/main/java/org/openbullet/migration/ApplicationBootstrap.java). Przygotuj konfigurację raz, aby diagnostyka i tworzenie kopii korzystały z tych samych ścieżek.
+
+```java
+var prepared = ApplicationBootstrap.prepare(ApplicationBootstrap.Host.WEB, baseDirectory);
+var started = prepared.start(DatabaseBackup.inspectSchema(trustedReference));
+var session = prepared.createBackup(newDirectory, signingKey,
+        settingsPassword, databasePassword, themesPassword);
+UUID expectedId = session.id();
+```
+
+`prepare` odczytuje `appsettings.json` i zmienne środowiskowe, w tym `ConnectionStrings__DefaultConnection`. Wariant z trzecim argumentem przyjmuje własną mapę środowiska. Web wybiera bazę przez `DefaultConnection` względem katalogu bazowego aplikacji lub ze ścieżki bezwzględnej. Native wybiera `OpenBullet.db` z katalogu danych. W obu wariantach `OpenBulletSettings.json` oraz `Themes` pochodzą z katalogu danych. Brak wskazanej bazy przerywa zapis, nawet gdy inna baza istnieje obok ustawień.
+
+Wywołanie `start` jest opcjonalną kontrolą diagnostyczną. Samo `createBackup` nie wymaga uruchomienia usługi ani wzorca schematu. Zmiana konfiguracji wymaga ponownego wywołania `prepare`. Obiekt przechowuje wybór ścieżek. Wstrzymaj zapisy i podmiany plików również pomiędzy diagnostyką a kopią.
+
+Użyj prywatnego katalogu docelowego poza źródłami. Katalog nadrzędny kopii musi istnieć, a system plików musi obsługiwać dowiązania twarde. W katalogu bazy SQLite powstaje tymczasowy jawny plik. Istniejąca kopia ustawień w katalogu źródłowym pozostaje bez zmian.
+
+Dotychczasowe wywołanie dla wspólnego katalogu zakłada nazwę `OpenBullet.db` obok ustawień i pomija konfigurację hosta. Oba warianty zachowują format OBM v1.
 
 ```java
 var session = BackupSession.create(source, newDirectory, signingKey,

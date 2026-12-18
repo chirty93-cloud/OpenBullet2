@@ -76,9 +76,10 @@
 | Próba odtworzenia trzech szyfrowanych kopii | 6 |
 | Podpisany zestaw trzech szyfrowanych kopii | 6 |
 | Weryfikacja podpisanego zestawu bez odszyfrowania | 8 |
-| **Razem** | **672** |
+| Wybór źródeł podpisanej kopii Native i Web | 5 |
+| **Razem** | **677** |
 
-Pełny zestaw na Linuksie obejmuje 672 testy. Na Windows oczekujemy 670 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+Pełny zestaw na Linuksie obejmuje 677 testów. Na Windows oczekujemy 675 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
@@ -661,7 +662,7 @@ Metody zgłaszają `IOException` lub `SQLException`. Korzystają z plików tymcz
 
 ## 2. Kolejność migracji pozostałych części
 
-Poniższa tabela opisuje długoterminowy zakres prac. [Bieżące priorytety](POSTEP.md#kolejność-kolejnych-prac) zaczynają się od ujednolicenia wyboru bazy dla diagnostyki i podpisanych kopii Web. Odczyt preferencji w CLI jest już dostępny w ramach diagnostyki. Przeniesienie całej konsoli C# pozostaje odrębnym zadaniem.
+Poniższa tabela opisuje długoterminowy zakres prac. [Bieżące priorytety](POSTEP.md#kolejność-kolejnych-prac) zaczynają się od porównania widoków ustawień JSON między C#, Javą i TypeScript. Diagnostyka i [podpisana kopia](MODELE.md#podpisana-sesja-kopii) mogą już używać wspólnej konfiguracji hosta. Odczyt preferencji w CLI jest już dostępny w ramach diagnostyki. Przeniesienie całej konsoli C# pozostaje odrębnym zadaniem.
 
 | Etap | Zakres i zależności | Co sprawdzić przed przejściem dalej |
 |---|---|---|

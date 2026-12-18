@@ -24,7 +24,7 @@ Ostatnia grupa obejmuje modele automatyzacji, testowania poświadczeń, obsługi
 
 ## Zależności i kolejność prac
 
-[Mapa modułów i hostów](POSTEP.md#mapa-zależności) pokazuje zależności Maven, połączenia usług i odwołania projektów C#. [Najbliższy etap](POSTEP.md#pierwsza-zmiana-i-test-rozstrzygający) dotyczy rozdzielonych ścieżek Web.
+[Mapa modułów i hostów](POSTEP.md#mapa-zależności) pokazuje zależności Maven, połączenia usług i odwołania projektów C#. [Test wyboru bazy](POSTEP.md#wybór-bazy-dla-podpisanych-kopii) obejmuje rozdzielone ścieżki Web.
 
 ### 1. Katalog danych i wybór bazy
 
@@ -35,7 +35,7 @@ Ostatnia grupa obejmuje modele automatyzacji, testowania poświadczeń, obsługi
 | [Native](../../OpenBullet2.Native/App.xaml.cs#L57) | Przy starcie ustawia `DefaultConnection` na `OpenBullet.db` pod katalogiem danych. |
 | [Web](../../OpenBullet2.Web/Program.cs#L117) | Czyta `ConnectionStrings:DefaultConnection` niezależnie od [opcji katalogu](../../OpenBullet2.Web/Program.cs#L44). |
 | [Fabryka EF](../../OpenBullet2.Core/ApplicationDbContextFactory.cs) | Przy projektowaniu schematu używa stałej ścieżki `UserData/OpenBullet.db`. |
-| [BackupSession w Javie](../../java/openbullet-migration/src/main/java/org/openbullet/migration/BackupSession.java#L57) | Szuka `OpenBullet.db` bezpośrednio w przekazanym katalogu. |
+| [Podpisana sesja w Javie](MODELE.md#podpisana-sesja-kopii) | `Prepared.createBackup` używa bazy wybranej przez konfigurację Native lub Web. Wariant `BackupSession.create(source, …)` zakłada wspólny katalog. |
 
 Przykład dla hosta z niestandardowym katalogiem danych i domyślną konfiguracją Web
 
@@ -48,7 +48,7 @@ Path web = paths.webDatabase("Data Source=UserData/OpenBullet.db;");
 
 Metody operują na ścieżkach systemu hosta bez odczytu plików, tworzenia katalogów i otwierania SQLite. Do `getPath` przekazujemy zaufane segmenty, ponieważ ścieżka bezwzględna zastępuje wcześniejsze segmenty. `webDatabase` obsługuje pojedyncze `Data Source` bez cudzysłowów, z opcjonalnym końcowym średnikiem. Brak wartości, dodatkowe parametry, URI SQLite i baza w pamięci powodują błąd bez wypisywania konfiguracji.
 
-[Test dwóch plików](../../java/openbullet-settings/src/test/java/org/openbullet/settings/UserDataDirectoryProviderTest.java) sprawdza wybór lokalizacji i zachowanie zawartości obu plików. Narzędzia offline nadal przyjmują jawne ścieżki. `BackupSession` nadal zakłada wspólny katalog i nie obsługuje rozdzielonego układu Web.
+[Test dwóch plików](../../java/openbullet-settings/src/test/java/org/openbullet/settings/UserDataDirectoryProviderTest.java) sprawdza wybór lokalizacji i zachowanie zawartości obu plików. [Testy podpisanych sesji](../../java/openbullet-migration/src/test/java/org/openbullet/migration/MigrationRehearsalTest.java) porównują dane odczytane przez diagnostykę z próbą odtworzenia archiwum.
 
 ### 2. Ustawienia i ich konsumenci
 

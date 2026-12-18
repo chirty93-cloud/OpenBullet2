@@ -22,6 +22,10 @@ import java.security.SignatureException;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Map;
+
+import static org.openbullet.migration.ApplicationBootstrap.Host.NATIVE;
+import static org.openbullet.migration.ApplicationBootstrap.Host.WEB;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -99,6 +103,71 @@ class MigrationRehearsalTest {
 
         private MigrationRehearsal.ThemeReport check(BackupSession session) throws Exception {
             return session.rehearse(keys.getPublic(), reference, work, jsonKey, dbKey, cssKey);
+        }
+
+        private Path configureSplitSources() throws Exception {
+            Files.writeString(root.resolve("appsettings.json"), """
+                    {"Settings":{"UserDataFolder":"source"},
+                     "ConnectionStrings":{"DefaultConnection":"Data Source=Baza Łódź/OpenBullet.db;"}}
+                    """);
+            execute(reference, "CREATE TABLE Guests(Id INTEGER PRIMARY KEY, Username TEXT, AccessExpiration TEXT)");
+            for (String name : List.of("Hits", "Jobs", "Proxies", "ProxyGroups", "Records", "Wordlists")) {
+                execute(reference, "CREATE TABLE " + name + "(Id INTEGER PRIMARY KEY)");
+            }
+            Files.copy(reference, source.resolve("OpenBullet.db"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            var web = Files.copy(reference, Files.createDirectory(root.resolve("Baza Łódź")).resolve("OpenBullet.db"));
+            execute(web, "INSERT INTO Guests VALUES(1, NULL, '2024-01-01 00:00:00')");
+            return web;
+        }
+
+        private BackupSession backup(ApplicationBootstrap.Prepared prepared) throws Exception {
+            return prepared.createBackup(destination, keys.getPrivate(), jsonKey, dbKey, cssKey);
+        }
+
+        @ParameterizedTest
+        @CsvSource({"WEB,1", "NATIVE,0"})
+        void signedSessionUsesDiagnosedDatabase(ApplicationBootstrap.Host host, int expectedGuests) throws Exception {
+            var web = configureSplitSources();
+            var local = source.resolve("OpenBullet.db");
+            var beforeWeb = Files.readAllBytes(web);
+            var beforeLocal = Files.readAllBytes(local);
+            var prepared = ApplicationBootstrap.prepare(host, root, Map.of());
+            var started = prepared.start(DatabaseBackup.inspectSchema(reference));
+            int guests = started.initial().administration().guests().size();
+            assertEquals(expectedGuests, guests);
+            // The prepared selection survives a subsequent configuration change.
+            Files.delete(root.resolve("appsettings.json"));
+            var restored = check(backup(prepared));
+            assertEquals(5L + guests, restored.database().rowCount());
+            assertEquals(1, restored.themeCount());
+            assertArrayEquals(beforeWeb, Files.readAllBytes(web));
+            assertArrayEquals(beforeLocal, Files.readAllBytes(local));
+            assertEquals("Prepared", prepared.toString());
+        }
+
+        @Test void webEnvironmentSelectsAbsoluteFileWithCustomName() throws Exception {
+            var web = configureSplitSources();
+            var selected = Files.move(web, root.resolve("custom.sqlite"));
+            var prepared = ApplicationBootstrap.prepare(WEB, root, Map.of(
+                    "ConnectionStrings__DefaultConnection", "Data Source=" + selected + ";"));
+            assertEquals(6, check(backup(prepared)).database().rowCount());
+        }
+
+        @Test void missingWebDatabaseNeverFallsBackToSettingsDirectory() throws Exception {
+            var web = configureSplitSources();
+            var prepared = ApplicationBootstrap.prepare(WEB, root, Map.of());
+            Files.delete(web);
+            assertThrows(IOException.class, () -> backup(prepared));
+            assertFalse(Files.exists(web));
+            assertFalse(Files.exists(destination));
+            assertEquals(-1L, Files.mismatch(reference, source.resolve("OpenBullet.db")));
+        }
+
+        @Test void invalidWebOverrideIsRejectedBeforeBackup() throws Exception {
+            configureSplitSources();
+            assertThrows(IllegalArgumentException.class, () -> ApplicationBootstrap.prepare(WEB, root,
+                    Map.of("ConnectionStrings__DefaultConnection", "Data Source=:memory:;")));
+            assertFalse(Files.exists(destination));
         }
 
         @Test void verifiesMovedSetAndLeavesExistingSnapshotUntouched() throws Exception {
