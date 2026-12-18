@@ -52,6 +52,16 @@ jobs:
           ${{ runner.os == 'Windows' && './mvnw.cmd' || './mvnw' }}
           -B -ntp clean verify
           "-DargLine=-Duser.language=${{ matrix.locale.language }} -Duser.country=${{ matrix.locale.country }} -Duser.timezone=${{ matrix.locale.timezone }}"
+      - name: Verify packaged diagnostics on EF Core fixtures
+        run: >-
+          python java/tools/verify_report.py "${{ runner.temp }}/empty-core"
+          "${{ matrix.locale.language }}" "${{ matrix.locale.country }}" "${{ matrix.locale.timezone }}"
+      - name: Archive validated diagnostic reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostics-${{ matrix.os }}-${{ matrix.locale.language }}
+          path: java/openbullet-migration/target/report-*.json
+          if-no-files-found: error
       - name: Identify failing Java tests
         if: failure()
         shell: bash

@@ -43,7 +43,7 @@
 | Wspólna warstwa aplikacyjna Native i Web | 6 |
 | Konfiguracja startowa Native i Web | 16 |
 | Diagnostyka startowa, filtrowanie logów i błędy | 9 |
-| Lokalny interfejs CLI | 8 |
+| Lokalny interfejs CLI | 13 |
 | Repozytorium gości na kopii bazy EF Core | 1 |
 | Integralność relacji po usunięciu gościa i wycofaniu transakcji | 5 |
 | DateTime, wartości logiczne, tekst i NULL w SQLite | 17 |
@@ -73,9 +73,9 @@
 | Próba odtworzenia trzech szyfrowanych kopii | 6 |
 | Podpisany zestaw trzech szyfrowanych kopii | 6 |
 | Weryfikacja podpisanego zestawu bez odszyfrowania | 8 |
-| **Razem** | **641** |
+| **Razem** | **646** |
 
-Pełny zestaw na Linuksie obejmuje 641 testów. Na Windows oczekujemy 639 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+Pełny zestaw na Linuksie obejmuje 646 testów. Na Windows oczekujemy 644 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
@@ -88,19 +88,23 @@ java -jar openbullet-migration-0.1.0-SNAPSHOT.jar --help
 java -jar openbullet-migration-0.1.0-SNAPSHOT.jar config native /srv/desktop
 java -jar openbullet-migration-0.1.0-SNAPSHOT.jar diagnose web /srv/web /srv/reference.db
 java -jar openbullet-migration-0.1.0-SNAPSHOT.jar integrity /srv/copy.db /srv/reference.db > report.json
+java -jar openbullet-migration-0.1.0-SNAPSHOT.jar report native /srv/desktop /srv/reference.db > summary.json
 ```
 
 - `config <native|web> <katalog>` sprawdza istniejący katalog bazowy, [konfigurację startową](CORE.md#konfiguracja-startowa) i nadpisania środowiskowe. Nie otwiera SQLite ani pliku preferencji.
 - `diagnose <native|web> <katalog> <wzorzec>` wykonuje [pierwszy odczyt aplikacji](CORE.md#warstwa-aplikacyjna-native-i-web), łącznie z kontrolą schematu i kluczy. Zdarzenia diagnostyczne trafiają na stderr zgodnie z poziomem logowania.
 - `integrity <baza> <wzorzec>` pomija konfigurację i preferencje. Sprawdza strony i indeksy przez `PRAGMA integrity_check`, porównuje schemat, zlicza nieprawidłowe identyfikatory oraz naruszenia kluczy obcych. Wszystkie kontrole badanej bazy korzystają z jednego stanu SQLite. Kontrola nie uwierzytelnia pochodzenia kopii.
+- `report <native|web> <katalog> <wzorzec>` odczytuje konfigurację raz i automatycznie wykonuje obie kontrole na wskazanej przez nią bazie. Zwraca jeden dokument JSON z sekcjami `config`, `diagnose`, `integrity` oraz wspólnym polem `valid`. Każda sekcja ma status `passed`, `failed` lub `skipped`. Błąd konfiguracji pomija obie zależne kontrole. Błąd wspólnego wzorca oznacza niepowodzenie obu kontroli. Błąd preferencji nie blokuje sprawdzenia SQLite. Liczniki dotyczą dwóch osobnych odczytów, więc nie należy ich sumować. Aby uzyskać porównywalne wyniki, wstrzymaj zapisy na czas raportu.
 
 Wzorzec musi być osobnym zaufanym, zamkniętym plikiem SQLite zgodnej wersji, bez dzienników. Obie ścieżki baz muszą wskazywać różne zwykłe pliki. Raport na stdout zawiera wyłącznie status i zagregowane liczniki. Pola `integrityCheck` i `valid` rozróżniają poprawność struktury SQLite i całościowy wynik. Przy naruszeniach kluczy struktura może być poprawna.
 
 | Kod wyjścia | Wynik |
 |---|---|
 | 0 | Kontrola zaliczona albo wyświetlono pomoc. |
-| 1 | Wykryte naruszenia dają JSON z `valid=false`. Jeżeli odczyt jest niemożliwy, np. przy błędnym schemacie, stderr zawiera kod błędu bez częściowego raportu na stdout. |
+| 1 | Wykryte naruszenia dają JSON z `valid=false`. Przy błędzie odczytu `report` zwraca JSON z kodem `error` w odpowiedniej sekcji i `valid=false`. Pozostałe polecenia wypisują wtedy kod błędu na stderr bez JSON na stdout. |
 | 2 | Błędna składnia. CLI wypisuje pomoc na stderr. |
+
+[Test pakietu](../../java/tools/verify_report.py) uruchamia JAR w CI na Windows i Linuksie dla en-US/UTC oraz pl-PL/Europe/Warsaw. Sprawdza oba hosty na kopii pustej bazy EF Core, ścieżki ze spacjami i polskimi znakami, treść JSON, strumień zdarzeń, niezmienność bazy i odrzucenie jej jako własnego wzorca. Każdy wariant CI zapisuje po udanej walidacji `report-native.json` i `report-web.json` w artefakcie `diagnostics-<system>-<język>`.
 
 Przekierowanie `>` nadpisuje wskazany plik przed uruchomieniem programu. Wybierz nową ścieżkę raportu oddzielną od plików wejściowych. [Testy CLI](../../java/openbullet-migration/src/test/java/org/openbullet/migration/AdminCliTest.java) sprawdzają kody wyjścia, rozdzielenie strumieni i pomijanie danych prywatnych.
 

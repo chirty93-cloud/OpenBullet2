@@ -21,6 +21,7 @@ public final class AdminCli {
             Usage:
               config <native|web> <base-directory>
               diagnose <native|web> <base-directory> <trusted-reference.db>
+              report <native|web> <base-directory> <trusted-reference.db>
               integrity <database.db> <trusted-reference.db>
             Exit: 0 passed, 1 check failed, 2 invalid arguments.
             """;
@@ -39,7 +40,7 @@ public final class AdminCli {
         String command = args.length == 0 ? "" : args[0];
         boolean usage = switch (command) {
             case "config" -> args.length != 3;
-            case "diagnose" -> args.length != 4;
+            case "diagnose", "report" -> args.length != 4;
             case "integrity" -> args.length != 3;
             default -> true;
         };
@@ -53,6 +54,8 @@ public final class AdminCli {
                 return 2;
             }
         }
+
+        if (command.equals("report")) return summary(args, environment, out, err);
 
         var json = new JsonObject();
         json.addProperty("command", command);
@@ -78,25 +81,97 @@ public final class AdminCli {
                     report = started.initial().administration().integrity();
                 }
             }
-            if (report != null) {
-                json.addProperty("tablesChecked", report.tablesChecked());
-                json.addProperty("invalidIds", report.invalidIds());
-                json.addProperty("foreignKeyViolations", report.foreignKeyViolations());
-            }
+            if (report != null) counts(json, report);
             boolean valid = report == null || report.valid();
             json.addProperty("valid", valid);
             out.println(json);
             return valid && !out.checkError() ? 0 : 1;
         } catch (IOException | SQLException | RuntimeException failure) {
-            String code = switch (failure) {
-                case SQLException sql -> "DATABASE_" + SqliteDatabase.classify(sql);
-                case IOException ignored -> "FILE_ERROR";
-                case IllegalArgumentException ignored -> "INVALID_INPUT";
-                default -> "UNEXPECTED";
-            };
-            err.println("Check failed: " + code);
+            err.println("Check failed: " + errorCode(failure));
             return 1;
         }
+    }
+
+    private static int summary(String[] args, Map<String, String> environment, PrintStream out, PrintStream err) {
+        var host = args[1].equals("native") ? Host.NATIVE : Host.WEB;
+        var json = new JsonObject();
+        json.addProperty("command", "report");
+        json.addProperty("host", host.name());
+        var config = stage(json, "config");
+        var diagnose = stage(json, "diagnose");
+        var integrity = stage(json, "integrity");
+
+        try {
+            var base = Path.of(args[2]);
+            if (!Files.isDirectory(base)) throw new IOException();
+            var prepared = ApplicationBootstrap.prepare(host, base, environment, err::println);
+            config.addProperty("status", "passed");
+
+            var reference = Path.of(args[3]);
+            checkFiles(prepared.database(), reference);
+            var schema = DatabaseBackup.inspectSchema(reference);
+            // Settings failures do not prevent an independent SQLite check.
+            check(diagnose, () -> prepared.start(schema).initial().administration().integrity());
+            check(integrity, () -> new CoreIntegrityRepository(new SqliteDatabase(prepared.database()))
+                    .inspectFull(schema));
+        } catch (IOException | SQLException | RuntimeException failure) {
+            if (passed(config)) {
+                failed(diagnose, failure);
+                failed(integrity, failure);
+            } else {
+                failed(config, failure);
+            }
+        }
+        boolean valid = passed(config) && passed(diagnose) && passed(integrity);
+        json.addProperty("valid", valid);
+        out.println(json);
+        return valid && !out.checkError() ? 0 : 1;
+    }
+
+    private static JsonObject stage(JsonObject json, String name) {
+        var result = new JsonObject();
+        result.addProperty("status", "skipped");
+        json.add(name, result);
+        return result;
+    }
+
+    private static boolean passed(JsonObject result) {
+        return result.get("status").getAsString().equals("passed");
+    }
+
+    @FunctionalInterface
+    private interface Check {
+        CoreIntegrityRepository.Report run() throws IOException, SQLException;
+    }
+
+    private static void check(JsonObject stage, Check check) {
+        try {
+            var report = check.run();
+            counts(stage, report);
+            stage.addProperty("status", report.valid() ? "passed" : "failed");
+        } catch (IOException | SQLException | RuntimeException failure) {
+            failed(stage, failure);
+        }
+    }
+
+    private static void counts(JsonObject json, CoreIntegrityRepository.Report report) {
+        json.addProperty("tablesChecked", report.tablesChecked());
+        json.addProperty("invalidIds", report.invalidIds());
+        json.addProperty("foreignKeyViolations", report.foreignKeyViolations());
+    }
+
+    private static void failed(JsonObject stage, Exception failure) {
+        stage.addProperty("status", "failed");
+        stage.addProperty("error", errorCode(failure));
+    }
+
+    private static String errorCode(Exception failure) {
+        return switch (failure) {
+            case SQLException sql -> "DATABASE_" + SqliteDatabase.classify(sql);
+            case IOException ignored -> "FILE_ERROR";
+            case IllegalArgumentException ignored -> "INVALID_INPUT";
+            default -> "UNEXPECTED";
+        };
     }
 
     private static void checkFiles(Path file, Path reference) throws IOException {

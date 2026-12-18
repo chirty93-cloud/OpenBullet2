@@ -134,4 +134,56 @@ class AdminCliTest {
         assertTrue(out.isEmpty());
         assertTrue(err.contains("DATABASE_"));
     }
+
+    private String status(String name) {
+        return report().getAsJsonObject(name).get("status").getAsString();
+    }
+
+    @Test void summarySupportsBothHostsAndNativePathSeparators() throws Exception {
+        var before = Files.readAllBytes(file);
+        for (String host : List.of("native", "web")) {
+            run(0, "report", host, root.resolve(".").toString(), reference.toString());
+            assertTrue(report().get("valid").getAsBoolean());
+            for (String stage : List.of("config", "diagnose", "integrity")) assertEquals("passed", status(stage));
+            assertEquals(7, report().getAsJsonObject("integrity").get("tablesChecked").getAsInt());
+            assertTrue(err.contains("READY"));
+        }
+        assertArrayEquals(before, Files.readAllBytes(file));
+    }
+
+    @Test void summarySkipsDependentChecksOnConfigurationFailure() throws Exception {
+        Files.delete(root.resolve("appsettings.json"));
+        run(1, "report", "native", root.toString(), reference.toString());
+        assertEquals("failed", status("config"));
+        assertEquals("skipped", status("diagnose"));
+        assertEquals("skipped", status("integrity"));
+        assertFalse(report().get("valid").getAsBoolean());
+    }
+
+    @Test void summaryStillChecksDatabaseAfterSettingsFailure() throws Exception {
+        Files.writeString(file.resolveSibling("OpenBulletSettings.json"), "{private-invalid");
+        run(1, "report", "web", root.toString(), reference.toString());
+        assertEquals("failed", status("diagnose"));
+        assertEquals("passed", status("integrity"));
+        assertFalse(report().get("valid").getAsBoolean());
+    }
+
+    @Test void summaryReportsViolationsSeparately() throws Exception {
+        execute("INSERT INTO links VALUES(999)");
+        run(1, "report", "native", root.toString(), reference.toString());
+        for (String stage : List.of("diagnose", "integrity")) {
+            assertEquals("failed", status(stage));
+            assertEquals(1, report().getAsJsonObject(stage).get("foreignKeyViolations").getAsInt());
+        }
+    }
+
+    @Test void summaryRejectsSameFileEvenWithRelativeSegments() {
+        run(1, "report", "native", root.toString(), file.resolveSibling(".").resolve(file.getFileName()).toString());
+        assertEquals("passed", status("config"));
+        for (String stage : List.of("diagnose", "integrity")) {
+            assertEquals("FILE_ERROR", report().getAsJsonObject(stage).get("error").getAsString());
+        }
+        run(2, "report", "native", root.toString());
+        assertTrue(out.isEmpty());
+    }
 }
