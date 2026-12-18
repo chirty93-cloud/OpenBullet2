@@ -43,6 +43,7 @@
 | Wspólna warstwa aplikacyjna Native i Web | 6 |
 | Konfiguracja startowa Native i Web | 16 |
 | Diagnostyka startowa, filtrowanie logów i błędy | 9 |
+| Lokalny interfejs CLI | 8 |
 | Repozytorium gości na kopii bazy EF Core | 1 |
 | Integralność relacji po usunięciu gościa i wycofaniu transakcji | 5 |
 | DateTime, wartości logiczne, tekst i NULL w SQLite | 17 |
@@ -72,11 +73,36 @@
 | Próba odtworzenia trzech szyfrowanych kopii | 6 |
 | Podpisany zestaw trzech szyfrowanych kopii | 6 |
 | Weryfikacja podpisanego zestawu bez odszyfrowania | 8 |
-| **Razem** | **633** |
+| **Razem** | **641** |
 
-Pełny zestaw na Linuksie obejmuje 633 testy. Na Windows oczekujemy 631 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+Pełny zestaw na Linuksie obejmuje 641 testów. Na Windows oczekujemy 639 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
+
+### Lokalne CLI
+
+[AdminCli](../../java/openbullet-migration/src/main/java/org/openbullet/migration/AdminCli.java) wykonuje lokalne kontrole tylko do odczytu. Zbuduj pakiet na JDK 27 z katalogu `java` poleceniem `./mvnw -B clean verify`. Przejdź do `openbullet-migration/target`. Przy przenoszeniu zachowaj plik JAR razem z sąsiednim katalogiem `lib`. Poniższe przykłady używają przykładowych ścieżek bezwzględnych.
+
+```sh
+java -jar openbullet-migration-0.1.0-SNAPSHOT.jar --help
+java -jar openbullet-migration-0.1.0-SNAPSHOT.jar config native /srv/desktop
+java -jar openbullet-migration-0.1.0-SNAPSHOT.jar diagnose web /srv/web /srv/reference.db
+java -jar openbullet-migration-0.1.0-SNAPSHOT.jar integrity /srv/copy.db /srv/reference.db > report.json
+```
+
+- `config <native|web> <katalog>` sprawdza istniejący katalog bazowy, [konfigurację startową](CORE.md#konfiguracja-startowa) i nadpisania środowiskowe. Nie otwiera SQLite ani pliku preferencji.
+- `diagnose <native|web> <katalog> <wzorzec>` wykonuje [pierwszy odczyt aplikacji](CORE.md#warstwa-aplikacyjna-native-i-web), łącznie z kontrolą schematu i kluczy. Zdarzenia diagnostyczne trafiają na stderr zgodnie z poziomem logowania.
+- `integrity <baza> <wzorzec>` pomija konfigurację i preferencje. Sprawdza strony i indeksy przez `PRAGMA integrity_check`, porównuje schemat, zlicza nieprawidłowe identyfikatory oraz naruszenia kluczy obcych. Wszystkie kontrole badanej bazy korzystają z jednego stanu SQLite. Kontrola nie uwierzytelnia pochodzenia kopii.
+
+Wzorzec musi być osobnym zaufanym, zamkniętym plikiem SQLite zgodnej wersji, bez dzienników. Obie ścieżki baz muszą wskazywać różne zwykłe pliki. Raport na stdout zawiera wyłącznie status i zagregowane liczniki. Pola `integrityCheck` i `valid` rozróżniają poprawność struktury SQLite i całościowy wynik. Przy naruszeniach kluczy struktura może być poprawna.
+
+| Kod wyjścia | Wynik |
+|---|---|
+| 0 | Kontrola zaliczona albo wyświetlono pomoc. |
+| 1 | Wykryte naruszenia dają JSON z `valid=false`. Jeżeli odczyt jest niemożliwy, np. przy błędnym schemacie, stderr zawiera kod błędu bez częściowego raportu na stdout. |
+| 2 | Błędna składnia. CLI wypisuje pomoc na stderr. |
+
+Przekierowanie `>` nadpisuje wskazany plik przed uruchomieniem programu. Wybierz nową ścieżkę raportu oddzielną od plików wejściowych. [Testy CLI](../../java/openbullet-migration/src/test/java/org/openbullet/migration/AdminCliTest.java) sprawdzają kody wyjścia, rozdzielenie strumieni i pomijanie danych prywatnych.
 
 ### Uruchomienie testów
 

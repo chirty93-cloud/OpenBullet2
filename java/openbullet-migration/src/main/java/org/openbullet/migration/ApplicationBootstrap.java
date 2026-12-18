@@ -53,8 +53,25 @@ public final class ApplicationBootstrap {
 
     public static Started start(Host host, Path base, DatabaseSchema expected, Map<String, String> environment,
                                 Consumer<Event> sink) throws IOException, SQLException {
+        return prepare(host, base, environment, sink).start(expected);
+    }
+
+    record Prepared(UserDataDirectoryProvider directories, Path database, ApplicationDiagnostics diagnostics) {
+        Started start(DatabaseSchema expected) throws IOException, SQLException {
+            var service = new ApplicationService(directories, database, expected, diagnostics);
+            var initial = service.load();
+            if (initial.administration().integrity().valid()) {
+                diagnostics.emit(Stage.STARTUP, Level.INFORMATION, Code.READY);
+            }
+            return new Started(service, initial);
+        }
+
+        @Override public String toString() { return "Prepared"; }
+    }
+
+    static Prepared prepare(Host host, Path base, Map<String, String> environment, Consumer<Event> sink)
+            throws IOException {
         var diagnostics = new ApplicationDiagnostics(host, Level.INFORMATION, sink);
-        ApplicationService service;
         try {
             var values = configuration(host, base, environment);
             String level = values.getOrDefault(LOGGING, values.get(SERILOG));
@@ -64,15 +81,12 @@ public final class ApplicationBootstrap {
                 case NATIVE -> directories.nativeDatabase();
                 case WEB -> directories.webDatabase(values.get(CONNECTION));
             };
-            service = new ApplicationService(directories, database, expected, diagnostics);
             diagnostics.emit(Stage.CONFIGURATION, Level.DEBUG, Code.CONFIGURED);
+            return new Prepared(directories, database, diagnostics);
         } catch (IOException | RuntimeException failure) {
             diagnostics.failed(Stage.CONFIGURATION, failure);
             throw failure;
         }
-        var initial = service.load();
-        if (initial.administration().integrity().valid()) diagnostics.emit(Stage.STARTUP, Level.INFORMATION, Code.READY);
-        return new Started(service, initial);
     }
 
     private static Map<String, String> configuration(Host host, Path base, Map<String, String> environment)

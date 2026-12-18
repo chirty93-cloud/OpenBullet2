@@ -27,6 +27,19 @@ public final class CoreIntegrityRepository {
         return database.readSnapshot(db -> inspect(db, expected));
     }
 
+    /** Include SQLite page and index checks in the same read snapshot as the key audit. */
+    public Report inspectFull(DatabaseSchema expected) throws SQLException {
+        Objects.requireNonNull(expected);
+        return database.readSnapshot(db -> {
+            try (var sql = db.createStatement(); var rows = sql.executeQuery("PRAGMA main.integrity_check")) {
+                if (!rows.next() || !"ok".equals(rows.getString(1)) || rows.next()) {
+                    throw new SQLException("SQLite integrity check failed");
+                }
+            }
+            return inspect(db, expected);
+        });
+    }
+
     static Report inspect(Connection db, DatabaseSchema expected) throws SQLException {
         try (var sql = db.createStatement()) {
             expected.requireMatch(DatabaseSchema.read(sql));
