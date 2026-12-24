@@ -1,4 +1,4 @@
-package org.openbullet.info;
+package org.openbullet.reporting;
 
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
@@ -11,21 +11,21 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-final class ReleasePdf {
+final class ReportPdf {
     private static final float MARGIN = 44;
     private static final float WIDTH = PDRectangle.A4.getWidth() - 2 * MARGIN;
     private record Line(String text, int size) {}
 
-    static byte[] render(ReleaseExport report) throws IOException {
+    static byte[] render(ReportDocument report) throws IOException {
         try (var doc = new PDDocument();
-             var input = ReleasePdf.class.getResourceAsStream("LiberationSans-Regular.ttf")) {
+             var input = ReportPdf.class.getResourceAsStream("LiberationSans-Regular.ttf")) {
             if (input == null) throw new IOException("Missing report font");
             var font = PDType0Font.load(doc, input);
             doc.getDocumentInformation().setTitle(report.title());
             var lines = new ArrayList<Line>();
-            for (var entry : report.entries()) {
+            for (var entry : report.sections()) {
                 lines.add(new Line(entry.title(), 17));
-                for (String line : entry.markdown().lines().skip(1).toList()) {
+                for (String line : entry.body().lines().toList()) {
                     if (line.isBlank()) continue;
                     boolean heading = line.startsWith("###");
                     wrap(lines, font, line.replaceFirst("^#{3,} *", "").replace("\t", "    "), heading ? 13 : 10);

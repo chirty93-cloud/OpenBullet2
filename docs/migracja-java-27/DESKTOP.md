@@ -19,7 +19,7 @@ Z [GitHub Actions](https://github.com/chirty93-cloud/OpenBullet2/actions/workflo
 Pobierz `desktop-installer-Windows-x64`. W katalogu rozpakowanego instalatora uruchom PowerShell.
 
 ```powershell
-$msi = "OpenBulletDesktop-0.1.9-windows-x64.msi"
+$msi = "OpenBulletDesktop-0.1.10-windows-x64.msi"
 $expected = (Get-Content "$msi.sha256" -Raw).Split(" ")[0]
 if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne $expected) { throw "Niezgodna suma SHA-256" }
 Start-Process -FilePath $msi -Wait
@@ -34,8 +34,8 @@ Instalacja dotyczy bieżącego użytkownika. Uruchom **OpenBulletDesktop** z men
 Pobierz `desktop-installer-Linux-x64`. W dystrybucji zgodnej z pakietami DEB i zależnościami GTK 3 wykonaj poniższe polecenia w katalogu rozpakowanego instalatora.
 
 ```sh
-sha256sum -c OpenBulletDesktop-0.1.9-linux-x64.deb.sha256 &&
-  sudo apt install ./OpenBulletDesktop-0.1.9-linux-x64.deb
+sha256sum -c OpenBulletDesktop-0.1.10-linux-x64.deb.sha256 &&
+  sudo apt install ./OpenBulletDesktop-0.1.10-linux-x64.deb
 ```
 
 W środowisku graficznym uruchom `/opt/openbullet-desktop/bin/OpenBulletDesktop`. Dane znajdują się w `$XDG_DATA_HOME/OpenBulletDesktop/UserData` lub domyślnie w `~/.local/share/OpenBulletDesktop/UserData`.
@@ -88,7 +88,7 @@ Zaznacz **Porównaj wydania** i ustaw obie wersje. Dla zakresu od 0.2.5 do 0.3.1
 
 Kliknij **Eksportuj porównanie…**, wybierz Markdown, HTML lub PDF w oknie zapisu i podaj nową nazwę pliku. Aplikacja dopisuje rozszerzenie wybranego formatu. Eksport obejmuje pełne wpisy widoczne w momencie rozpoczęcia zapisu. Pustego porównania nie można zapisać. Istniejące pliki pozostają bez zmian.
 
-Markdown zachowuje treść wpisów w UTF-8. HTML działa offline, a odsyłacze i znaczniki z historii wyświetla jako tekst. PDF ma format A4, numerację stron i osadzoną czcionkę [Liberation Sans](../../java/openbullet-app-info/src/main/fonts/LiberationSans-LICENSE.txt). Zapis odbywa się w tle.
+Markdown zachowuje treść wpisów w UTF-8. HTML działa offline, a odsyłacze i znaczniki z historii wyświetla jako tekst. PDF ma format A4, numerację stron i osadzoną czcionkę [Liberation Sans](../../java/openbullet-reporting/src/main/fonts/LiberationSans-LICENSE.txt). Zapis odbywa się w tle.
 
 Numery i daty dotyczą projektu źródłowego. Wersję instalatora sprawdzisz w zakładce „O programie”, a operacje na tym komputerze w historii aktualizacji.
 
@@ -116,6 +116,10 @@ Pulpit usuwa zakończone kopie od najstarszej, jeśli przekraczają choć jeden 
 Aplikacja nie pobiera kluczy ani informacji o ich unieważnieniu. W czasie oczekującego odzyskiwania zmiana zaufania i retencji jest zablokowana. W razie konfliktu po zmianach w innym oknie użyj F5.
 
 ## Diagnostyka
+
+Po zakończeniu kontroli kliknij **Eksportuj diagnostykę…**. Raport obejmuje stan ustawień lokalnych, wynik kontroli bazy i dostępne liczniki. **Eksportuj integralność bazy…** zapisuje wyłącznie wynik kontroli bazy. Przycisk pozostaje nieaktywny, dopóki kontrola nie zwróci liczników. Ponowienie kontroli unieważnia poprzedni wynik.
+
+Wybierz nowy plik Markdown, HTML lub PDF. Eksport zapisuje wynik z chwili rozpoczęcia zapisu, bez ponownego otwierania bazy. Raport nie zawiera ścieżek, nazwy wzorca, treści wyjątków ani rekordów użytkowników.
 
 ![Wyniki kontroli siedmiu tabel na testowej bazie EF Core](diagnostyka-javafx.png)
 

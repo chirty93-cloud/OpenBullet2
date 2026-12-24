@@ -6,7 +6,6 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import org.openbullet.info.ReleaseNotes;
 import org.openbullet.info.ReleaseExport;
-import javafx.stage.FileChooser;
 
 import java.util.ResourceBundle;
 
@@ -21,10 +20,7 @@ final class ReleaseNotesView {
     private final Label status = new Label();
     private final TextArea body = new TextArea();
     private ReleaseNotes notes;
-    private ReleaseExport report;
-    private final Button export = new Button();
-    private final Label result = new Label();
-    private final javafx.beans.property.BooleanProperty busy = new javafx.beans.property.SimpleBooleanProperty();
+    private final ReportActions actions;
 
     ReleaseNotesView(ResourceBundle texts) {
         this.texts = texts;
@@ -59,54 +55,14 @@ final class ReleaseNotesView {
         range.managedProperty().bind(range.visibleProperty());
         versions.visibleProperty().bind(compare.selectedProperty().not());
         versions.managedProperty().bind(versions.visibleProperty());
-        export.setId("releaseExport");
-        export.setText(texts.getString("releaseExport"));
-        export.setOnAction(_ -> chooseTarget());
-        export.disableProperty().bind(body.textProperty().isEmpty().or(busy));
-        var actions = new HBox(10, export, result);
+        actions = new ReportActions(texts, "releaseExport");
         actions.visibleProperty().bind(compare.selectedProperty());
         actions.managedProperty().bind(actions.visibleProperty());
         page = new VBox(12, scope, compare, range, new HBox(10, versions, search, clear), status, actions, body);
     }
 
-    private void chooseTarget() {
-        var chooser = new FileChooser();
-        chooser.setTitle(texts.getString("releaseExport"));
-        chooser.setInitialFileName("OpenBullet-" + report.from() + "-" + report.to());
-        for (var format : ReleaseExport.Format.values()) {
-            chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(format.name(), "*" + format.suffix));
-        }
-        chooser.setSelectedExtensionFilter(chooser.getExtensionFilters().getFirst());
-        var file = chooser.showSaveDialog(page.getScene().getWindow());
-        if (file == null) return;
-        var suffix = chooser.getSelectedExtensionFilter().getExtensions().getFirst().substring(1);
-        var target = file.toPath();
-        if (!file.getName().toLowerCase(java.util.Locale.ROOT).endsWith(suffix)) {
-            target = target.resolveSibling(file.getName() + suffix);
-        }
-        save(target);
-    }
-
     java.util.concurrent.Future<Void> save(java.nio.file.Path target) {
-        var snapshot = report;
-        var task = new javafx.concurrent.Task<Void>() {
-            @Override protected Void call() throws Exception {
-                snapshot.save(target);
-                return null;
-            }
-        };
-        busy.set(true);
-        result.setText(texts.getString("releaseSaving"));
-        task.setOnSucceeded(_ -> finish("releaseSaved"));
-        task.setOnFailed(_ -> finish(task.getException() instanceof java.nio.file.FileAlreadyExistsException
-                ? "releaseExists" : "releaseFailed"));
-        Thread.startVirtualThread(task);
-        return task;
-    }
-
-    private void finish(String key) {
-        busy.set(false);
-        result.setText(texts.getString(key));
+        return actions.save(target);
     }
 
     private Label endpoint(ComboBox<String> box, String key) {
@@ -145,8 +101,7 @@ final class ReleaseNotesView {
     }
 
     private void filter() {
-        report = null;
-        if (!busy.get()) result.setText("");
+        actions.update(null, null);
         if (compare.isSelected() && notes != null) {
             displayRange();
             return;
@@ -173,7 +128,10 @@ final class ReleaseNotesView {
             status.setText(entries.isEmpty() ? texts.getString("releaseSame")
                     : matches.isEmpty() ? texts.getString("releaseEmpty")
                     : texts.getString("releaseCount").formatted(matches.size(), entries.size()));
-            if (!matches.isEmpty()) report = new ReleaseExport(from.getValue(), to.getValue(), matches);
+            if (!matches.isEmpty()) {
+                var report = new ReleaseExport(from.getValue(), to.getValue(), matches);
+                actions.update(report.document(), "OpenBullet-" + report.from() + "-" + report.to());
+            }
             body.setText(ReleaseNotes.markdown(matches));
             body.positionCaret(0);
         } catch (IllegalArgumentException reversed) {

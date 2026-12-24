@@ -610,4 +610,35 @@ class DesktopSettingsTest {
         saved.get().get(15, TimeUnit.SECONDS);
         assertEquals(Files.readString(root.resolve("expected")), Files.readString(target).replace("\r", "").stripTrailing());
     }
+
+    @Test void diagnosticExportOmitsReferenceAndResetsWhenSelectionChanges() throws Exception {
+        var db = root.resolve("OpenBullet.db");
+        var reference = root.resolve("private-reference.db");
+        try (var connection = java.sql.DriverManager.getConnection("jdbc:sqlite:" + db);
+             var sql = connection.createStatement()) {
+            for (var name : java.util.List.of("Guests", "Hits", "Jobs", "Proxies", "ProxyGroups", "Records", "Wordlists"))
+                sql.execute("CREATE TABLE " + name + " (Id INTEGER PRIMARY KEY)");
+        }
+        Files.copy(db, reference);
+        var target = root.resolve("diagnostics.md");
+        var saved = new java.util.concurrent.CompletableFuture<java.util.concurrent.Future<Void>>();
+        show(Locale.forLanguageTag("pl"), view -> {
+            ((ToggleButton) view.scene.lookup("#diagnosticsTab")).fire();
+            var run = view.scene.lookup("#runChecks");
+            waitForWorker(run);
+            assertFalse(view.scene.lookup("#diagnosticsExport").isDisabled());
+            assertTrue(view.scene.lookup("#integrityExport").isDisabled());
+            view.diagnostics.selectReference(reference);
+            waitForWorker(run);
+            assertFalse(view.scene.lookup("#integrityExport").isDisabled());
+            saved.complete(view.diagnostics.diagnosticsExport.save(target));
+            view.diagnostics.selectReference(null);
+            assertTrue(view.scene.lookup("#integrityExport").isDisabled());
+            waitForWorker(run);
+        });
+        saved.get().get(15, TimeUnit.SECONDS);
+        String content = Files.readString(target);
+        assertTrue(content.contains("Ustawienia lokalne") && content.contains("Błędne identyfikatory: 0"));
+        assertFalse(content.contains("private") || content.contains(root.toString()));
+    }
 }

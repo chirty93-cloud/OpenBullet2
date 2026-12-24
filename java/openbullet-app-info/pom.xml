@@ -11,9 +11,9 @@
     <artifactId>openbullet-app-info</artifactId>
     <dependencies>
         <dependency>
-            <groupId>org.apache.pdfbox</groupId>
-            <artifactId>pdfbox</artifactId>
-            <version>3.0.8</version>
+            <groupId>org.openbullet</groupId>
+            <artifactId>openbullet-reporting</artifactId>
+            <version>${project.version}</version>
         </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
@@ -24,10 +24,6 @@
     </dependencies>
     <build>
         <resources>
-            <resource>
-                <directory>src/main/fonts</directory>
-                <targetPath>org/openbullet/info</targetPath>
-            </resource>
             <resource>
                 <directory>src/main/resources</directory>
                 <filtering>true</filtering>

@@ -72,10 +72,14 @@ def verify(fixtures, language, country, timezone):
         shutil.copyfile(fixtures / "source.db", database)
         reference = fixtures.resolve() / "reference.db"
         for host in ("native", "web"):
-            result = subprocess.run(command + ["report", host, base.name, reference, "--history", host], cwd=temp,
-                                    capture_output=True, timeout=60)
+            output = Path(temp) / f"{host}.html"
+            result = subprocess.run(command + ["report", host, base.name, reference, "--history", host,
+                                               "--export", output.name], cwd=temp, capture_output=True, timeout=60)
             if result.returncode:
                 raise RuntimeError(f"{host} exited with code {result.returncode}")
+            html = output.read_text(encoding="utf-8")
+            if html.count("Tables checked: 7") != 2 or data.name in html or str(reference) in html:
+                raise RuntimeError("Unexpected aggregate report contents")
             expected = {"command": "report", "host": host.upper(), "valid": True,
                         "config": {"status": "passed"}, "diagnose": success, "integrity": success}
             if json.loads(result.stdout) != expected or b"READY" not in result.stderr:

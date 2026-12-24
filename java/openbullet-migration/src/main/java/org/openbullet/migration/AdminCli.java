@@ -4,6 +4,8 @@ import com.google.gson.JsonObject;
 import org.openbullet.info.ApplicationInfo;
 import org.openbullet.info.ReleaseNotes;
 import org.openbullet.info.ReleaseExport;
+import org.openbullet.reporting.CheckReport;
+import org.openbullet.reporting.ReportDocument;
 import org.openbullet.database.CoreIntegrityRepository;
 import org.openbullet.database.DatabaseBackup;
 import org.openbullet.database.SqliteDatabase;
@@ -29,12 +31,12 @@ public final class AdminCli {
                 Changes after <from> through <to>, newest first.
                 Export accepts a path or a percent-encoded local file:/// URI.
               config <native|web> <base-directory>
-              diagnose <native|web> <base-directory> <trusted-reference.db>
-              report <native|web> <base-directory> <trusted-reference.db> [--history <directory> [--keep <count>]]
+              diagnose <native|web> <base-directory> <trusted-reference.db> [--export <file>]
+              report <native|web> <base-directory> <trusted-reference.db> [--history <directory> [--keep <count>]] [--export <file>]
               history <directory>
               verify-history <directory>
               compare <before.json> <after.json>
-              integrity <database.db> <trusted-reference.db>
+              integrity <database.db> <trusted-reference.db> [--export <file>]
             Exit: 0 passed, 1 check failed, 2 invalid arguments.
             """;
 
@@ -58,7 +60,30 @@ public final class AdminCli {
             return 0;
         }
         String command = args.length == 0 ? "" : args[0];
-        if (command.equals("changelog")) return changelog(args, out, err);
+        Path target = null;
+        boolean exportable = switch (command) {
+            case "changelog" -> (args.length == 6 || args.length == 8) && args[1].equals("--between");
+            case "report", "diagnose", "integrity" -> args.length >= 3;
+            default -> false;
+        };
+        if (exportable && args[args.length - 2].equals("--export")) {
+            try {
+                String destination = args[args.length - 1];
+                if (destination.startsWith("file:///")) {
+                    var uri = java.net.URI.create(destination);
+                    if (uri.getPath().startsWith("//")) throw new IllegalArgumentException("Expected a local file");
+                    target = Path.of(uri);
+                } else {
+                    target = Path.of(destination);
+                }
+                ReportDocument.Format.of(target);
+            } catch (IllegalArgumentException invalid) {
+                err.println("Choose a new .md, .html or .pdf file.");
+                return 2;
+            }
+            args = java.util.Arrays.copyOf(args, args.length - 2);
+        }
+        if (command.equals("changelog")) return changelog(args, target, out, err);
         boolean usage = switch (command) {
             case "config" -> args.length != 3;
             case "diagnose" -> args.length != 4;
@@ -83,7 +108,7 @@ public final class AdminCli {
         }
 
         try {
-            if (command.equals("report")) return summary(args, environment, out, err);
+            if (command.equals("report")) return summary(args, environment, target, out, err);
             var result = switch (command) {
                 case "history" -> ReportHistory.list(Path.of(args[1]));
                 case "verify-history" -> ReportHistory.verify(Path.of(args[1]));
@@ -127,34 +152,20 @@ public final class AdminCli {
             if (report != null) counts(json, report);
             boolean valid = report == null || report.valid();
             json.addProperty("valid", valid);
-            out.println(json);
-            return valid && !out.checkError() ? 0 : 1;
+            return emit(json, target, out, err);
         } catch (IOException | SQLException | RuntimeException failure) {
-            err.println("Check failed: " + errorCode(failure));
+            String code = errorCode(failure);
+            err.println("Check failed: " + code);
+            if (target != null) {
+                String name = command.equals("integrity") ? "Database integrity" : "Application diagnostics";
+                saveReport(new CheckReport(name).add(name, "failed (" + code + ")", null), target, err);
+            }
             return 1;
         }
     }
 
-    private static int changelog(String[] args, PrintStream out, PrintStream err) {
+    private static int changelog(String[] args, Path target, PrintStream out, PrintStream err) {
         boolean range = args.length >= 2 && args[1].equals("--between");
-        Path target = null;
-        if (range && (args.length == 6 || args.length == 8) && args[args.length - 2].equals("--export")) {
-            try {
-                String destination = args[args.length - 1];
-                if (destination.startsWith("file:///")) {
-                    var uri = java.net.URI.create(destination);
-                    if (uri.getPath().startsWith("//")) throw new IllegalArgumentException("Expected a local file");
-                    target = Path.of(uri);
-                } else {
-                    target = Path.of(destination);
-                }
-                ReleaseExport.Format.of(target);
-            } catch (IllegalArgumentException invalid) {
-                err.println("Choose a new .md, .html or .pdf file.");
-                return 2;
-            }
-            args = java.util.Arrays.copyOf(args, args.length - 2);
-        }
         int option = range ? 4 : 1;
         boolean list = args.length == option + 1 && args[option].equals("--list");
         boolean search = args.length == option + 2 && args[option].equals("--search") && !args[option + 1].isBlank();
@@ -211,7 +222,7 @@ public final class AdminCli {
         }
     }
 
-    private static int summary(String[] args, Map<String, String> environment, PrintStream out, PrintStream err) throws IOException {
+    private static int summary(String[] args, Map<String, String> environment, Path target, PrintStream out, PrintStream err) throws IOException {
         var host = args[1].equals("native") ? Host.NATIVE : Host.WEB;
         var json = new JsonObject();
         json.addProperty("command", "report");
@@ -247,8 +258,47 @@ public final class AdminCli {
             int keep = args.length == 8 ? Integer.parseInt(args[7]) : Integer.MAX_VALUE;
             ReportHistory.append(Path.of(args[5]), json, keep);
         }
+        return emit(json, target, out, err);
+    }
+
+    private static int emit(JsonObject json, Path target, PrintStream out, PrintStream err) {
         out.println(json);
+        boolean valid = json.get("valid").getAsBoolean();
+        if (target != null) {
+            String title = json.has("host") ? "Application diagnostics | " + json.get("host").getAsString()
+                    : "Database integrity";
+            var report = new CheckReport(title);
+            if (json.has("config")) {
+                report.add(title, valid ? "passed" : "failed", null);
+                addStage(report, "Configuration", json.getAsJsonObject("config"));
+                addStage(report, "Application diagnostics", json.getAsJsonObject("diagnose"));
+                addStage(report, "Database integrity", json.getAsJsonObject("integrity"));
+            } else {
+                addStage(report, title, json);
+            }
+            if (!saveReport(report, target, err)) return 1;
+        }
         return valid && !out.checkError() ? 0 : 1;
+    }
+
+    private static boolean saveReport(CheckReport report, Path target, PrintStream err) {
+        try {
+            report.document().save(target);
+            return true;
+        } catch (IOException | SecurityException failure) {
+            err.println("Cannot save report. Choose a new writable file.");
+            return false;
+        }
+    }
+
+    private static void addStage(CheckReport report, String name, JsonObject result) {
+        String status = result.has("status") ? result.get("status").getAsString()
+                : result.get("valid").getAsBoolean() ? "passed" : "failed";
+        if (result.has("error")) status += " (" + result.get("error").getAsString() + ")";
+        var counts = result.has("tablesChecked") ? new CheckReport.Counts(
+                result.get("tablesChecked").getAsInt(), result.get("invalidIds").getAsLong(),
+                result.get("foreignKeyViolations").getAsLong()) : null;
+        report.add(name, status, counts);
     }
 
     private static JsonObject stage(JsonObject json, String name) {

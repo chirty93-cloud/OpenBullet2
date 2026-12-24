@@ -7,6 +7,7 @@ import javafx.stage.FileChooser;
 import org.openbullet.database.CoreIntegrityRepository;
 import org.openbullet.database.DatabaseBackup;
 import org.openbullet.database.SqliteDatabase;
+import org.openbullet.reporting.CheckReport;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -33,6 +34,8 @@ final class DiagnosticsView {
     private Path reference;
     private Task<Result> running;
     final VBox page;
+    final ReportActions diagnosticsExport;
+    final ReportActions integrityExport;
 
     DiagnosticsView(Appearance model, ResourceBundle messages, DesktopErrors errors) {
         this.model = model;
@@ -75,7 +78,9 @@ final class DiagnosticsView {
                 new FlowPane(10, 10, choose, forget), referenceName, new Separator(), database, metrics);
         config.getStyleClass().add("card");
         data.getStyleClass().add("card");
-        page = new VBox(16, config, data, run);
+        diagnosticsExport = new ReportActions(messages, "diagnosticsExport");
+        integrityExport = new ReportActions(messages, "integrityExport");
+        page = new VBox(16, config, data, run, diagnosticsExport, integrityExport);
     }
 
     private String text(String key) { return messages.getString(key); }
@@ -124,6 +129,8 @@ final class DiagnosticsView {
 
     void refresh() {
         if (running != null) return;
+        diagnosticsExport.update(null, null);
+        integrityExport.update(null, null);
         errors.clear();
         settings.setText(text("checking"));
         database.setText(text("checking"));
@@ -145,12 +152,26 @@ final class DiagnosticsView {
         run.setDisable(busy);
     }
 
+    private CheckReport report(String title) {
+        return new CheckReport(text(title), text("tablesChecked"), text("invalidIds"), text("foreignKeys"));
+    }
+
     private void finish(Task<Result> task, Result result) {
         if (running != task) return;
         running = null;
         setBusy(false);
         settings.setText(text(result.settings()));
         database.setText(text(result.database()));
+        var metrics = result.report();
+        var values = metrics == null ? null : new CheckReport.Counts(
+                metrics.tablesChecked(), metrics.invalidIds(), metrics.foreignKeyViolations());
+        var summary = report("diagnostics").add(text("settingsCheckTitle"), settings.getText(), null)
+                .add(text("databaseTitle"), database.getText(), values);
+        diagnosticsExport.update(summary.document(), "OpenBullet-diagnostics");
+        if (values != null) {
+            var integrity = report("databaseTitle").add(text("databaseTitle"), database.getText(), values);
+            integrityExport.update(integrity.document(), "OpenBullet-integrity");
+        }
         if (result.failure() != null) errors.report(result.failure());
         if (result.report() != null) {
             var report = result.report();

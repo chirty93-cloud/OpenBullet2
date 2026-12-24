@@ -6,7 +6,7 @@
 
 [Inwentaryzacja Core](CORE.md) pokazuje pokrycie modeli, zależności i kolejność dalszych prac.
 
-**Siedem modułów działa na JDK 27.** [openbullet-app-info](../../java/openbullet-app-info) dostarcza wersję kompilacji, licencję, historię zmian i listę współtwórców dla [pulpitu](DESKTOP.md#o-programie) oraz CLI. Web ma osobną [kontrolę dostępności](CORE.md#dostępność-http).
+**Osiem modułów działa na JDK 27.** [openbullet-reporting](../../java/openbullet-reporting) obsługuje dokumenty Markdown, HTML i PDF dla porównań wydań, diagnostyki i integralności bazy. [openbullet-app-info](../../java/openbullet-app-info) dostarcza wersję kompilacji, licencję, historię zmian i listę współtwórców dla [pulpitu](DESKTOP.md#o-programie) oraz CLI. Web ma osobną [kontrolę dostępności](CORE.md#dostępność-http).
 
 [rurilib-values](../../java/rurilib-values) zawiera konwersję rozmiarów, czasu i typów prostych, operacje na tekście, kolekcjach i plikach lokalnych, kodowanie bajtów oraz kompresję GZip. Biblioteka korzysta wyłącznie z `java.base`. W tym module JUnit i Gson służą do testów.
 
@@ -55,7 +55,7 @@
 | Konfiguracja odczytu ustawień bez bazy Native i Web | 4 |
 | Konfiguracja startowa Native i Web | 16 |
 | Diagnostyka startowa, filtrowanie logów i błędy | 9 |
-| Lokalny interfejs CLI | 34 |
+| Lokalny interfejs CLI | 38 |
 | Odzyskiwanie historii po awarii procesu | 12 |
 | Repozytorium gości na kopii bazy EF Core | 1 |
 | Integralność relacji po usunięciu gościa i wycofaniu transakcji | 5 |
@@ -88,14 +88,15 @@
 | Weryfikacja podpisanego zestawu bez odszyfrowania | 8 |
 | Wybór źródeł podpisanej kopii Native i Web | 5 |
 | Informacje o aplikacji | 11 |
+| Wspólny moduł raportowania | 3 |
 | [Dostępność HTTP](CORE.md#dostępność-http) | 2 |
 | [HTTP ustawień Web i kontrola dostępu](CORE.md#ograniczony-odczyt-ustawień-przez-http) | 28 |
 | [Szyfrowana historia preferencji](DESKTOP.md#szyfrowana-historia-preferencji) | 5 |
 | [Zmiana hasła, transfer i odzyskiwanie archiwum](DESKTOP.md#przenoszenie-i-odzyskiwanie-historii) | 7 |
-| [Pulpit JavaFX, ustawienia, historia, diagnostyka i aktualizacje](DESKTOP.md) | 56 |
-| **Razem** | **804** |
+| [Pulpit JavaFX, ustawienia, historia, diagnostyka i aktualizacje](DESKTOP.md) | 57 |
+| **Razem** | **812** |
 
-Pełny zestaw na Linuksie obejmuje 804 testy. Na Windows oczekujemy 802 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+Pełny zestaw na Linuksie obejmuje 812 testów. Na Windows oczekujemy 810 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
@@ -117,6 +118,9 @@ java -jar openbullet-migration-0.1.0-SNAPSHOT.jar changelog --between 0.2.5 0.3.
 java -jar openbullet-migration-0.1.0-SNAPSHOT.jar changelog --between 0.2.5 0.3.1 --export zmiany.md
 java -jar openbullet-migration-0.1.0-SNAPSHOT.jar changelog --between 0.2.5 0.3.1 --export zmiany.html
 java -jar openbullet-migration-0.1.0-SNAPSHOT.jar changelog --between 0.2.5 0.3.1 --search "2024-07-01" --export zmiany.pdf
+java -jar openbullet-migration-0.1.0-SNAPSHOT.jar diagnose native /srv/desktop /srv/reference.db --export diagnostyka.md
+java -jar openbullet-migration-0.1.0-SNAPSHOT.jar integrity /srv/copy.db /srv/reference.db --export integralnosc.pdf
+java -jar openbullet-migration-0.1.0-SNAPSHOT.jar report web /srv/web /srv/reference.db --history archiwum --keep 10 --export raport.html
 java -jar openbullet-migration-0.1.0-SNAPSHOT.jar config native /srv/desktop
 java -jar openbullet-migration-0.1.0-SNAPSHOT.jar diagnose web /srv/web /srv/reference.db
 java -jar openbullet-migration-0.1.0-SNAPSHOT.jar integrity /srv/copy.db /srv/reference.db > report.json
@@ -127,6 +131,7 @@ java -jar openbullet-migration-0.1.0-SNAPSHOT.jar report native /srv/desktop /sr
 - `changelog` wypisuje cały [CHANGELOG.md](../../CHANGELOG.md) z pakietu. Opcja `--list` wyświetla wersje z datami w kolejności pliku. Podanie dokładnej wersji wyświetla jej wpis. Opcja `--search` zwraca wersje z datami po dosłownym wyszukaniu frazy w nagłówkach i treści bez rozróżniania wielkości liter. Kod 1 oznacza brak wyników lub błąd odczytu, a 2 błędne argumenty. Polecenie działa offline bez SQLite i profilu.
 - `changelog --between <od> <do>` wypisuje pełne wpisy po pierwszej wersji aż do drugiej włącznie, od najnowszego. Dodaj `--list` lub `--search <tekst>`, aby wypisać same wersje z datami w zakresie. Identyczne wersje dają pusty wynik i kod 0. Nieznana wersja zwraca kod 1, a odwrócona kolejność lub błędny format kod 2.
 - Dodaj `--export <plik>` na końcu polecenia `changelog --between`. Rozszerzenie `.md`, `.html` lub `.pdf` wskazuje format. Opcjonalne `--search <tekst>` wybiera pełne wpisy do raportu. Katalog docelowy musi istnieć. Jeśli `java.exe` na Windows zmienia znaki spoza systemowej strony kodowej, podaj lokalny URI z kodowaniem procentowym UTF-8, np. `--export file:///C:/Raporty/Por%C3%B3wnanie%20wyda%C5%84.pdf`. Eksport zwraca kod 0 po zapisie, 1 dla pustego wyniku, istniejącego pliku lub błędu zapisu i 2 dla nieobsługiwanego rozszerzenia albo składni.
+- `diagnose`, `integrity` i `report` przyjmują na końcu `--export <plik.md|plik.html|plik.pdf>`. Standardowe wyjście JSON pozostaje bez zmian. Zapisany dokument zawiera tylko wyniki kontroli, kody błędów i dostępne liczniki. Raport zbiorczy rozróżnia kontrole udane, nieudane i pominięte. Naruszenia i błędy zapisu zwracają kod 1, nieobsługiwane rozszerzenie kod 2. Historia JSON jest zapisywana przed eksportem, więc błąd zapisu dokumentu nie cofa archiwizacji.
 - `config <native|web> <katalog>` sprawdza istniejący katalog bazowy, [konfigurację startową](CORE.md#konfiguracja-startowa) i nadpisania środowiskowe. Nie otwiera SQLite ani pliku preferencji.
 - `diagnose <native|web> <katalog> <wzorzec>` wykonuje [pierwszy odczyt aplikacji](CORE.md#warstwa-aplikacyjna-native-i-web), łącznie z kontrolą schematu i kluczy. Zdarzenia diagnostyczne trafiają na stderr zgodnie z poziomem logowania.
 - `integrity <baza> <wzorzec>` pomija konfigurację i preferencje. Sprawdza strony i indeksy przez `PRAGMA integrity_check`, porównuje schemat, zlicza nieprawidłowe identyfikatory oraz naruszenia kluczy obcych. Wszystkie kontrole badanej bazy korzystają z jednego stanu SQLite. Kontrola nie uwierzytelnia pochodzenia kopii.

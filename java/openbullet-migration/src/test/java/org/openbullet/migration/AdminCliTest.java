@@ -483,4 +483,49 @@ class AdminCliTest {
         run(1, "changelog", "--between", "0.2.5", "0.3.1", "--search", "private-query", "--export", target.toString());
         assertFalse(Files.exists(target));
     }
+
+    @Test void diagnosticExportsLeaveJsonAndHistoryIntact() throws Exception {
+        var output = root.resolve("private-export.html");
+        var history = root.resolve("history");
+        run(0, "report", "web", root.toString(), reference.toString(), "--history", history.toString(),
+                "--keep", "2", "--export", output.toString());
+        assertTrue(report().get("valid").getAsBoolean());
+        var html = Files.readString(output);
+        assertTrue(html.contains("Configuration") && html.contains("Tables checked: 7"));
+        assertFalse(html.contains("private") || html.contains(root.toString()));
+        run(0, "verify-history", history.toString());
+        run(0, "diagnose", "web", root.toString(), reference.toString(), "--export", root.resolve("checks.pdf").toString());
+        assertEquals(7, report().get("tablesChecked").getAsInt());
+        assertTrue(Files.size(root.resolve("checks.pdf")) > 1000);
+    }
+
+    @Test void integrityExportsViolationsAndKeepsFailureExit() throws Exception {
+        execute("INSERT INTO links VALUES(999)");
+        var target = root.resolve("private-export.md");
+        run(1, "integrity", file.toString(), reference.toString(), "--export", target.toString());
+        assertFalse(report().get("valid").getAsBoolean());
+        var markdown = Files.readString(target);
+        assertTrue(markdown.contains("failed") && markdown.contains("Foreign key violations: 1"));
+        assertFalse(markdown.contains("private"));
+        run(1, "integrity", file.toString(), reference.toString(), "--export", target.toString());
+        assertTrue(err.contains("Cannot save"));
+        run(2, "integrity", file.toString(), reference.toString(), "--export", "private-file.csv");
+    }
+
+    @Test void partialReportDistinguishesFailedAndSkippedWithoutPaths() throws Exception {
+        var target = root.resolve("partial.md");
+        run(1, "report", "native", root.resolve("private-missing").toString(), reference.toString(),
+                "--export", target.toString());
+        var markdown = Files.readString(target);
+        assertTrue(markdown.contains("failed (FILE_ERROR)") && markdown.contains("skipped"));
+        assertFalse(markdown.contains("private") || markdown.contains("Tables checked"));
+    }
+
+    @Test void missingDatabaseExportsOnlyPublicFailureCode() throws Exception {
+        var target = root.resolve("failure.md");
+        run(1, "integrity", root.resolve("private-missing").toString(), reference.toString(),
+                "--export", target.toString());
+        assertTrue(out.isEmpty());
+        assertEquals("## Database integrity\nfailed (FILE_ERROR)\n", Files.readString(target));
+    }
 }
