@@ -58,7 +58,8 @@ public final class DesktopSettings {
 
         View(Appearance model, Locale locale) {
             this.model = model;
-            messages = ResourceBundle.getBundle("desktop", locale);
+            messages = ResourceBundle.getBundle("desktop", locale,
+                    ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES));
             var reload = new Button(text("reload"));
             reload.setId("reload");
             reload.setOnAction(e -> refresh());
