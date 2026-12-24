@@ -491,4 +491,17 @@ class DesktopSettingsTest {
         }
         assertEquals(1, DiagnosticsView.inspect(model, reference).report().invalidIds());
     }
+
+    @Test void packagedLauncherUsesProfileUnlessDirectoryIsExplicit() {
+        var empty = java.util.List.<String>of();
+        var env = java.util.Map.of("LOCALAPPDATA", root.toString(), "XDG_DATA_HOME", root.toString());
+        assertEquals(root.resolve("OpenBulletDesktop/UserData"),
+                DesktopSettings.dataDirectory(empty, true, "ignored", env));
+        assertEquals(Path.of("UserData"), DesktopSettings.dataDirectory(empty, false, "ignored", env));
+        assertEquals(root, DesktopSettings.dataDirectory(java.util.List.of(root.toString()), true, "ignored", env));
+        var fallback = DesktopSettings.dataDirectory(empty, true, root.toString(),
+                java.util.Map.of("LOCALAPPDATA", "relative", "XDG_DATA_HOME", "relative"));
+        assertTrue(fallback.startsWith(root));
+        assertTrue(fallback.endsWith("OpenBulletDesktop/UserData"));
+    }
 }

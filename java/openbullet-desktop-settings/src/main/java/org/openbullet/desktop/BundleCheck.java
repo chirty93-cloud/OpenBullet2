@@ -1,0 +1,55 @@
+package org.openbullet.desktop;
+
+import javafx.application.Platform;
+import javafx.stage.Stage;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.sql.DriverManager;
+import java.util.Locale;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+
+/** Run via the native launcher in an isolated packaging workspace, without a display server. */
+final class BundleCheck {
+    private BundleCheck() {}
+
+    static void run(Path scratch) throws Exception {
+        if (System.getProperty("jpackage.app-path") == null) throw new IllegalStateException("Native launcher required");
+        System.setProperty("glass.platform", "Headless");
+        System.setProperty("prism.order", "sw");
+        var model = new Appearance(Files.createDirectory(scratch.resolve("data")));
+        try (var db = DriverManager.getConnection("jdbc:sqlite::memory:");
+             var query = db.createStatement(); var rows = query.executeQuery("SELECT 1")) {
+            if (!rows.next() || rows.getInt(1) != 1) throw new IllegalStateException("SQLite unavailable");
+        }
+        var history = model.service().history();
+        var key = java.util.UUID.randomUUID().toString().toCharArray();
+        try {
+            if (!history.checkpoint(key, 2).equals(history.read(key))) throw new IllegalStateException("History unavailable");
+        } finally {
+            java.util.Arrays.fill(key, '\0');
+        }
+        var check = new FutureTask<Void>(() -> {
+            var view = new DesktopSettings.View(model, Locale.forLanguageTag("pl"));
+            var stage = new Stage();
+            try {
+                stage.setScene(view.scene);
+                stage.show();
+                if (view.scene.lookup("#diagnosticsTab") == null || view.scene.snapshot(null).getWidth() < 1)
+                    throw new IllegalStateException("Desktop unavailable");
+            } finally {
+                stage.close();
+            }
+            return null;
+        });
+        Platform.startup(check);
+        try {
+            check.get(45, TimeUnit.SECONDS);
+        } finally {
+            Platform.exit();
+        }
+        Files.writeString(scratch.resolve("verified"), System.getProperty("java.home"), StandardOpenOption.CREATE_NEW);
+    }
+}

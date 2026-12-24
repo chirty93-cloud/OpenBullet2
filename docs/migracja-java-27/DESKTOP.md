@@ -4,7 +4,43 @@
 
 ![Podgląd motywu Ocean, palety i ustawień edytora](podglad-javafx.png)
 
-## Uruchomienie
+## Instalacja bez JDK
+
+Z [GitHub Actions](https://github.com/chirty93-cloud/OpenBullet2/actions/workflows/java-values.yml?query=branch%3Amigration%2Fjava-27) pobierz archiwum odpowiednie dla systemu x64. Rozpakuj ZIP przed instalacją. Paczka zawiera instalator i jego sumę SHA-256. Instalator jest niepodpisany. Suma pomaga wykryć uszkodzenia pobranego pliku. Pobieraj obydwa pliki z zaufanego uruchomienia CI.
+
+### Windows x64
+
+Pobierz `desktop-installer-Windows-x64`. W katalogu rozpakowanego instalatora uruchom PowerShell.
+
+```powershell
+$msi = "OpenBulletDesktop-0.1.0-windows-x64.msi"
+$expected = (Get-Content "$msi.sha256" -Raw).Split(" ")[0]
+if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne $expected) { throw "Niezgodna suma SHA-256" }
+Start-Process -FilePath $msi -Wait
+```
+
+Instalacja dotyczy bieżącego użytkownika. Uruchom **OpenBulletDesktop** z menu Start. Domyślne dane aplikacji znajdują się w `%LOCALAPPDATA%\OpenBulletDesktop\UserData`.
+
+### Linux x64
+
+Pobierz `desktop-installer-Linux-x64`. W dystrybucji zgodnej z pakietami DEB i zależnościami GTK 3 wykonaj poniższe polecenia w katalogu rozpakowanego instalatora.
+
+```sh
+sha256sum -c OpenBulletDesktop-0.1.0-linux-x64.deb.sha256 &&
+  sudo apt install ./OpenBulletDesktop-0.1.0-linux-x64.deb
+```
+
+W środowisku graficznym uruchom `/opt/openbullet-desktop/bin/OpenBulletDesktop`. Dane znajdują się w `$XDG_DATA_HOME/OpenBulletDesktop/UserData` lub domyślnie w `~/.local/share/OpenBulletDesktop/UserData`.
+
+Na obu systemach można podać ścieżkę do własnego katalogu danych jako pierwszy argument programu. Program nie przenosi automatycznie plików ze starego katalogu `UserData`. Przed pierwszym uruchomieniem z istniejącymi danymi wykonaj kopię katalogu wraz z zaszyfrowaną historią i motywami.
+
+## Budowanie instalatorów
+
+[Skrypt](../../java/tools/package_desktop.py) wymaga Pythona 3.10+, JDK 27 ze zmienną `JAVA_HOME` i kompilacji na docelowym systemie x64. Windows wymaga WiX Toolset (w CI dostępne są narzędzia WiX 3). Linux wymaga `fakeroot` i `dpkg-dev`. W katalogu `java` uruchom `./mvnw -B -pl openbullet-desktop-settings -am clean verify` (Windows używa `mvnw.cmd`), a następnie `python tools/package_desktop.py`. Wyniki trafiają do `openbullet-desktop-settings/target/installers`.
+
+`jlink` tworzy środowisko uruchomieniowe z modułów JDK. `jpackage` dołącza JavaFX i biblioteki aplikacji oraz tworzy natywny program i instalator. [Test pakietu](../../java/openbullet-desktop-settings/src/main/java/org/openbullet/desktop/BundleCheck.java) uruchamia program bez systemowej Javy w PATH przed pakowaniem oraz po wyodrębnieniu instalatora. Sprawdza lokalizację JVM, renderowanie JavaFX w trybie Headless, SQLite w pamięci i zapis zaszyfrowanej historii w katalogu testowym. Weryfikacja obejmuje zawartość pakietów. Instalacja przez kreator, skróty, aktualizacja i usuwanie pozostają do sprawdzenia na komputerze użytkownika.
+
+## Uruchomienie wersji JAR z JDK
 
 Użyj JDK 27 i środowiska graficznego. W katalogu `java` uruchom `./mvnw -B -pl openbullet-desktop-settings -am clean verify` (Windows używa `mvnw.cmd`). Następnie przejdź do `openbullet-desktop-settings`. Możesz też rozpakować artefakt `desktop-settings-ubuntu-latest` lub `desktop-settings-windows-latest` z GitHub Actions i przejść do katalogu zawierającego `examples` i `target`. Biblioteki JavaFX są zależne od systemu i architektury.
 

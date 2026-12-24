@@ -24,14 +24,33 @@ import java.util.ResourceBundle;
 public final class DesktopSettings {
     private DesktopSettings() {}
 
-    public static void main(String[] args) { Application.launch(Window.class, args); }
+    public static void main(String[] args) throws Exception {
+        if (args.length == 2 && args[0].equals("--verify-bundle")) {
+            BundleCheck.run(Path.of(args[1]));
+            return;
+        }
+        Application.launch(Window.class, args);
+    }
+
+    static Path dataDirectory(List<String> args, boolean installed, String home, Map<String, String> env) {
+        if (!args.isEmpty()) return Path.of(args.getFirst());
+        if (!installed) return Path.of("UserData");
+        boolean windows = java.io.File.separatorChar == '\\';
+        String configured = env.get(windows ? "LOCALAPPDATA" : "XDG_DATA_HOME");
+        Path base = configured == null || configured.isBlank() ? null : Path.of(configured);
+        if (base == null || !base.isAbsolute()) {
+            base = windows ? Path.of(home, "AppData", "Local") : Path.of(home, ".local", "share");
+        }
+        return base.resolve("OpenBulletDesktop").resolve("UserData");
+    }
 
     public static final class Window extends Application {
         @Override public void start(Stage stage) {
             var args = getParameters().getUnnamed();
             View view;
             try {
-                var directory = Path.of(args.isEmpty() ? "UserData" : args.getFirst());
+                var directory = dataDirectory(args, System.getProperty("jpackage.app-path") != null,
+                        System.getProperty("user.home"), System.getenv());
                 view = new View(new Appearance(directory), Locale.getDefault());
             } catch (RuntimeException invalid) {
                 var messages = ResourceBundle.getBundle("desktop");

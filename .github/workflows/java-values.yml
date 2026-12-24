@@ -94,6 +94,29 @@ jobs:
             java/openbullet-desktop-settings/target/lib/*.jar
             java/openbullet-desktop-settings/examples/
           if-no-files-found: error
+      - name: Install Debian packaging tools
+        if: matrix.locale.language == 'en' && runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fakeroot dpkg-dev
+      - name: Locate WiX for jpackage
+        if: matrix.locale.language == 'en' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if ($env:WIX) {
+            Join-Path $env:WIX 'bin' | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+      - name: Build installer and verify both native launchers without system Java
+        if: matrix.locale.language == 'en'
+        run: python java/tools/package_desktop.py
+      - name: Archive verified installer and SHA-256 checksum
+        if: matrix.locale.language == 'en'
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-installer-${{ runner.os }}-x64
+          path: java/openbullet-desktop-settings/target/installers/
+          compression-level: 0
+          if-no-files-found: error
       - name: Identify failing Java tests
         if: failure()
         shell: bash

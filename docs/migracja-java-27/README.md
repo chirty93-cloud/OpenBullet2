@@ -10,7 +10,7 @@
 
 [openbullet-settings](../../java/openbullet-settings) obsługuje ustawienia wyglądu w lokalnym JSON, [motywy CSS](MODELE.md#e-motywy-css) i oba widoki dla klienta przeglądarkowego. Do odczytu i zapisu JSON używa Gson 2.15.0.
 
-[openbullet-desktop-settings](../../java/openbullet-desktop-settings) udostępnia [wspólne okno JavaFX](DESKTOP.md) z boczną nawigacją, ustawieniami, historią i odczytem integralności SQLite. Edycja ustawień działa również bez pliku bazy.
+[openbullet-desktop-settings](../../java/openbullet-desktop-settings) udostępnia [wspólne okno JavaFX](DESKTOP.md) z boczną nawigacją, ustawieniami, historią i odczytem integralności SQLite. Edycja ustawień działa również bez pliku bazy. [Instalatory MSI i DEB](DESKTOP.md#instalacja-bez-jdk) zawierają środowisko Java 27.
 
 [openbullet-web-settings](../../java/openbullet-web-settings) obsługuje [ograniczony odczyt ustawień przez HTTP](CORE.md#ograniczony-odczyt-ustawień-przez-http). Moduł dostarcza procedurę obsługi żądania do osadzenia w serwerze JDK oraz [kontrakt OpenAPI 3.1](../../java/openbullet-web-settings/src/main/resources/openapi.json).
 
@@ -86,10 +86,10 @@
 | [HTTP ustawień Web i kontrola dostępu](CORE.md#ograniczony-odczyt-ustawień-przez-http) | 28 |
 | [Szyfrowana historia preferencji](DESKTOP.md#szyfrowana-historia-preferencji) | 5 |
 | [Zmiana hasła, transfer i odzyskiwanie archiwum](DESKTOP.md#przenoszenie-i-odzyskiwanie-historii) | 7 |
-| [Pulpit JavaFX, ustawienia, historia i diagnostyka](DESKTOP.md) | 27 |
-| **Razem** | **755** |
+| [Pulpit JavaFX, ustawienia, historia i diagnostyka](DESKTOP.md) | 28 |
+| **Razem** | **756** |
 
-Pełny zestaw na Linuksie obejmuje 755 testów. Na Windows oczekujemy 753 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+Pełny zestaw na Linuksie obejmuje 756 testów. Na Windows oczekujemy 754 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
