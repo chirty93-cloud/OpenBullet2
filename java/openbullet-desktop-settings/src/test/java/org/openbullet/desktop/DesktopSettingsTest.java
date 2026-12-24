@@ -590,4 +590,24 @@ class DesktopSettingsTest {
             assertTrue(body.getText().startsWith("## "));
         });
     }
+
+    @Test void exportSnapshotsVisibleComparisonBeforeFilterChanges() throws Exception {
+        var target = root.resolve("report.md");
+        var saved = new java.util.concurrent.CompletableFuture<java.util.concurrent.Future<Void>>();
+        show(Locale.ENGLISH, view -> {
+            var releases = new ReleaseNotesView(java.util.ResourceBundle.getBundle("desktop", Locale.ENGLISH));
+            releases.enter();
+            var page = releases.page;
+            ((CheckBox) page.lookup("#releaseCompare")).fire();
+            var button = (Button) page.lookup("#releaseExport");
+            assertFalse(button.isDisabled());
+            String content = ((javafx.scene.control.TextArea) page.lookup("#releaseBody")).getText();
+            Files.writeString(root.resolve("expected"), content);
+            saved.complete(releases.save(target));
+            ((TextField) page.lookup("#releaseSearch")).setText("no-such-release-999");
+            assertTrue(button.isDisabled());
+        });
+        saved.get().get(15, TimeUnit.SECONDS);
+        assertEquals(Files.readString(root.resolve("expected")), Files.readString(target).replace("\r", "").stripTrailing());
+    }
 }

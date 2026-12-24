@@ -38,6 +38,10 @@ final class BundleCheck {
         } finally {
             java.util.Arrays.fill(key, '\0');
         }
+        var releases = org.openbullet.info.ReleaseNotes.bundled().releases();
+        var report = new org.openbullet.info.ReleaseExport(releases.get(1).version(), releases.getFirst().version(),
+                releases.subList(0, 1));
+        report.save(scratch.resolve("comparison.pdf"));
         var check = new FutureTask<Void>(() -> {
             var view = new DesktopSettings.View(model, Locale.forLanguageTag("pl"));
             var stage = new Stage();

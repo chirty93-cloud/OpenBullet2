@@ -4,10 +4,10 @@
 
 [Java 27 values](../../.github/workflows/java-values.yml) buduje instalatory na Windows i Ubuntu x64. W zadaniach z językiem angielskim [test instalatorów](../../java/tools/verify_desktop_install.py) działa na jednorazowych maszynach GitHub. Nie uruchamiaj go na komputerze użytkownika. Na Ubuntu bez pulpitu CI przygotowuje katalog menu XDG wymagany przez skrypt instalatora.
 
-1. CI buduje wersje 0.1.0 z commitu `565fd899`, 0.1.1 z `fbb2e12e` i 0.1.8 z bieżących źródeł. Sprawdza sumy trzech plików.
+1. CI buduje wersje 0.1.0 z commitu `565fd899`, 0.1.1 z `fbb2e12e` i 0.1.9 z bieżących źródeł. Sprawdza sumy trzech plików.
 2. CI instaluje starszy pakiet przez Windows Installer lub APT i uruchamia zainstalowaną aplikację bez Javy w PATH. Test JavaFX działa bez ekranu.
 3. Do pustego profilu trafiają przykładowe ustawienia JSON, dwa motywy, historia zaszyfrowana przez starszą wersję, testowa baza SQLite i plik z polskimi znakami.
-4. CI przechodzi z 0.1.0 do 0.1.1. Następnie [test Javy](../../java/openbullet-desktop-settings/src/test/java/org/openbullet/desktop/InstallerRehearsal.java) uruchamia kopię ratunkową i wymusza błąd po instalacji 0.1.8. Test sprawdza automatyczny powrót do 0.1.1. CI ponawia aktualizację narzędziem w Pythonie. Po obu próbach porównuje zawartość profilu. W CI używane są lokalne pakiety z bieżącego przebiegu, bez kluczy wydawcy.
+4. CI przechodzi z 0.1.0 do 0.1.1. Następnie [test Javy](../../java/openbullet-desktop-settings/src/test/java/org/openbullet/desktop/InstallerRehearsal.java) uruchamia kopię ratunkową i wymusza błąd po instalacji 0.1.9. Test sprawdza automatyczny powrót do 0.1.1. CI ponawia aktualizację narzędziem w Pythonie. Po obu próbach porównuje zawartość profilu. W CI używane są lokalne pakiety z bieżącego przebiegu, bez kluczy wydawcy.
 5. Po aktualizacji CI wymaga jednej zarejestrowanej wersji, poprawnej wersji w konfiguracji programu, działającej prywatnej JVM i poprawnej lokalizacji profilu. Linux zachowuje katalog, a [akcja MSI](../../java/tools/migrate_profile.cpp) przenosi profil poza katalog instalacyjny wersji 0.1.0 na Windows. Porównuje ścieżki i SHA-256 wszystkich plików profilu.
 6. Po odinstalowaniu CI ponownie porównuje profil i sprawdza usunięcie programu, jego JVM i rejestracji pakietu. Dopiero wtedy udostępnia instalator.
 
@@ -29,11 +29,11 @@ Użyj certyfikatu do podpisywania kodu z zaufanym łańcuchem. Wariant PFX wymag
 
 ## Procedura wydania
 
-1. Wybierz udane uruchomienie `Java 27 values` typu push z obu instalatorami. Sprawdź commit, a następnie utwórz na nim chroniony tag odpowiadający wersji instalatora, np. `desktop-v0.1.8`.
+1. Wybierz udane uruchomienie `Java 27 values` typu push z obu instalatorami. Sprawdź commit, a następnie utwórz na nim chroniony tag odpowiadający wersji instalatora, np. `desktop-v0.1.9`.
 2. Uruchom proces dla tego tagu z identyfikatorem liczbowym z adresu uruchomienia CI. Przykład przygotowuje szkic.
 
    ```sh
-   gh workflow run desktop-release.yml --ref desktop-v0.1.8 -f run_id="$RUN_ID" -f publish=false
+   gh workflow run desktop-release.yml --ref desktop-v0.1.9 -f run_id="$RUN_ID" -f publish=false
    ```
 
 3. Przed zatwierdzeniem podpisów sprawdź źródła i zgodność tagu z CI. SignTool podpisuje MSI algorytmem SHA-256 ze znacznikiem czasu i weryfikuje podpis. Następnie GPG podpisuje wspólny wykaz SHA-256 gotowego MSI i DEB. Pakiet DEB pozostaje bez podpisu wewnętrznego.
@@ -51,7 +51,7 @@ sha256sum --check SHA256SUMS
 Na Windows sprawdź również status `Valid` i wystawcę podpisu MSI.
 
 ```powershell
-Get-AuthenticodeSignature .\OpenBulletDesktop-0.1.8-windows-x64.msi | Format-List Status,SignerCertificate,TimeStamperCertificate
+Get-AuthenticodeSignature .\OpenBulletDesktop-0.1.9-windows-x64.msi | Format-List Status,SignerCertificate,TimeStamperCertificate
 ```
 
 ## Aktualizacja i odzyskiwanie

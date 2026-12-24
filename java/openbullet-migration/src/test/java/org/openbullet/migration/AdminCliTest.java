@@ -462,4 +462,22 @@ class AdminCliTest {
         run(2, "changelog", "--between", "private-version", "0.3.0");
         run(2, "changelog", "--between", "0.2.5", "0.3.0", "--search");
     }
+
+    @Test void exportRespectsComparisonSearchAndRefusesOverwrite() throws Exception {
+        var target = root.resolve("private-export.md");
+        run(0, "changelog", "--between", "0.2.5", "0.3.1", "--search", "2024-07-01", "--export", target.toString());
+        assertTrue(out.isEmpty());
+        String content = Files.readString(target);
+        assertEquals(List.of("## 0.3.0 (2024-07-01)"), content.lines().filter(line -> line.startsWith("## ")).toList());
+        run(1, "changelog", "--between", "0.2.5", "0.3.1", "--export", target.toString());
+        assertEquals(content, Files.readString(target));
+    }
+
+    @Test void invalidOrEmptyExportCreatesNoFile() {
+        var target = root.resolve("private-export.pdf");
+        run(2, "changelog", "--between", "0.2.5", "0.3.1", "--export", target + ".txt");
+        run(1, "changelog", "--between", "0.2.5", "0.2.5", "--export", target.toString());
+        run(1, "changelog", "--between", "0.2.5", "0.3.1", "--search", "private-query", "--export", target.toString());
+        assertFalse(Files.exists(target));
+    }
 }

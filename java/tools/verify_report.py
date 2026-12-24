@@ -31,6 +31,16 @@ def verify(fixtures, language, country, timezone):
         expected = notes[notes.index("## 0.3.1 ("):notes.index("## 0.2.5 (")]
         if changes.rstrip() != expected.rstrip():
             raise RuntimeError("Packaged release comparison differs from the changelog")
+        for extension in ("md", "html", "pdf"):
+            path = Path(temp) / f"Porównanie wydań.{extension}"
+            subprocess.run([*command, "changelog", "--between", "0.2.5", "0.3.1", "--export", str(path)],
+                           check=True, cwd=temp, timeout=30)
+            if extension == "md" and path.read_text(encoding="utf-8").rstrip() != expected.rstrip():
+                raise RuntimeError("Incorrect Markdown comparison")
+            if extension == "html" and path.read_text(encoding="utf-8").count("<section>") != 2:
+                raise RuntimeError("Incorrect HTML comparison")
+            if extension == "pdf" and not path.read_bytes().startswith(b"%PDF-"):
+                raise RuntimeError("Missing PDF comparison")
         # Exercise the missing-resource path using an isolated copy of the metadata library.
         library, = (target / "lib").glob("openbullet-app-info-*.jar")
         shutil.copytree(target / "lib", Path(temp) / "lib", ignore=shutil.ignore_patterns(library.name))

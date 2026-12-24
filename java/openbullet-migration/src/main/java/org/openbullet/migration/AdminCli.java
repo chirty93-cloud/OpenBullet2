@@ -3,6 +3,7 @@ package org.openbullet.migration;
 import com.google.gson.JsonObject;
 import org.openbullet.info.ApplicationInfo;
 import org.openbullet.info.ReleaseNotes;
+import org.openbullet.info.ReleaseExport;
 import org.openbullet.database.CoreIntegrityRepository;
 import org.openbullet.database.DatabaseBackup;
 import org.openbullet.database.SqliteDatabase;
@@ -24,6 +25,7 @@ public final class AdminCli {
               --version | --license
               changelog [--list | <version> | --search <text>]
               changelog --between <from> <to> [--list | --search <text>]
+              changelog --between <from> <to> [--search <text>] --export <new.md|new.html|new.pdf>
                 Changes after <from> through <to>, newest first.
               config <native|web> <base-directory>
               diagnose <native|web> <base-directory> <trusted-reference.db>
@@ -134,6 +136,17 @@ public final class AdminCli {
 
     private static int changelog(String[] args, PrintStream out, PrintStream err) {
         boolean range = args.length >= 2 && args[1].equals("--between");
+        Path target = null;
+        if (range && (args.length == 6 || args.length == 8) && args[args.length - 2].equals("--export")) {
+            try {
+                target = Path.of(args[args.length - 1]);
+                ReleaseExport.Format.of(target);
+            } catch (IllegalArgumentException invalid) {
+                err.println("Choose a new .md, .html or .pdf file.");
+                return 2;
+            }
+            args = java.util.Arrays.copyOf(args, args.length - 2);
+        }
         int option = range ? 4 : 1;
         boolean list = args.length == option + 1 && args[option].equals("--list");
         boolean search = args.length == option + 2 && args[option].equals("--search") && !args[option + 1].isBlank();
@@ -151,13 +164,28 @@ public final class AdminCli {
                 var entries = range ? notes.between(args[2], args[3]) : notes.releases();
                 if (range && entries.isEmpty()) {
                     err.println("No changes between identical releases.");
-                    return 0;
+                    return target == null ? 0 : 1;
                 }
                 if (search) entries = ReleaseNotes.search(entries, args[option + 1]);
-                if (version) entries = entries.stream().filter(r -> r.version().equals(args[1])).toList();
+                if (version) {
+                    String selected = args[1];
+                    entries = entries.stream().filter(r -> r.version().equals(selected)).toList();
+                }
                 if (entries.isEmpty()) {
                     err.println("No matching release.");
                     return 1;
+                }
+                if (target != null) {
+                    try {
+                        new ReleaseExport(args[2], args[3], entries).save(target);
+                        return 0;
+                    } catch (java.nio.file.FileAlreadyExistsException exists) {
+                        err.println("Export file already exists.");
+                        return 1;
+                    } catch (IOException | SecurityException failure) {
+                        err.println("Cannot save release comparison.");
+                        return 1;
+                    }
                 }
                 if (list || search) entries.forEach(entry -> out.println(entry.title()));
                 else out.println(ReleaseNotes.markdown(entries));

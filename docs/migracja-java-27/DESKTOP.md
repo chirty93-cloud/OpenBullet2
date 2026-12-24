@@ -19,7 +19,7 @@ Z [GitHub Actions](https://github.com/chirty93-cloud/OpenBullet2/actions/workflo
 Pobierz `desktop-installer-Windows-x64`. W katalogu rozpakowanego instalatora uruchom PowerShell.
 
 ```powershell
-$msi = "OpenBulletDesktop-0.1.8-windows-x64.msi"
+$msi = "OpenBulletDesktop-0.1.9-windows-x64.msi"
 $expected = (Get-Content "$msi.sha256" -Raw).Split(" ")[0]
 if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne $expected) { throw "Niezgodna suma SHA-256" }
 Start-Process -FilePath $msi -Wait
@@ -34,8 +34,8 @@ Instalacja dotyczy bieżącego użytkownika. Uruchom **OpenBulletDesktop** z men
 Pobierz `desktop-installer-Linux-x64`. W dystrybucji zgodnej z pakietami DEB i zależnościami GTK 3 wykonaj poniższe polecenia w katalogu rozpakowanego instalatora.
 
 ```sh
-sha256sum -c OpenBulletDesktop-0.1.8-linux-x64.deb.sha256 &&
-  sudo apt install ./OpenBulletDesktop-0.1.8-linux-x64.deb
+sha256sum -c OpenBulletDesktop-0.1.9-linux-x64.deb.sha256 &&
+  sudo apt install ./OpenBulletDesktop-0.1.9-linux-x64.deb
 ```
 
 W środowisku graficznym uruchom `/opt/openbullet-desktop/bin/OpenBulletDesktop`. Dane znajdują się w `$XDG_DATA_HOME/OpenBulletDesktop/UserData` lub domyślnie w `~/.local/share/OpenBulletDesktop/UserData`.
@@ -85,6 +85,10 @@ Pulpit wyświetla osobno wersję instalatora, kompilacji Maven oraz uruchomionej
 Alt+7 otwiera pierwsze wydanie z [CHANGELOG.md](../../CHANGELOG.md) dołączonego podczas budowania aplikacji. Wybierz wersję z listy albo wpisz część numeru, daty lub opisu. Filtr pomija wielkość liter. Przycisk „Wyczyść” przywraca pełną listę. Tekst Markdown można kopiować. Odsyłacze pozostają zwykłym tekstem.
 
 Zaznacz **Porównaj wydania** i ustaw obie wersje. Dla zakresu od 0.2.5 do 0.3.1 zobaczysz pełne wpisy 0.3.1 i 0.3.0. Wersja początkowa jest pomijana. O kolejności decyduje pozycja w pliku, także dla wydań z tego samego dnia. Filtr ogranicza wyniki do pasujących wpisów w tym zakresie. F5 zachowuje wybór. Odznaczenie pola przywraca podgląd pojedynczych wydań.
+
+Kliknij **Eksportuj porównanie…**, wybierz Markdown, HTML lub PDF w oknie zapisu i podaj nową nazwę pliku. Aplikacja dopisuje rozszerzenie wybranego formatu. Eksport obejmuje pełne wpisy widoczne w momencie rozpoczęcia zapisu. Pustego porównania nie można zapisać. Istniejące pliki pozostają bez zmian.
+
+Markdown zachowuje treść wpisów w UTF-8. HTML działa offline, a odsyłacze i znaczniki z historii wyświetla jako tekst. PDF ma format A4, numerację stron i osadzoną czcionkę [Liberation Sans](../../java/openbullet-app-info/src/main/fonts/LiberationSans-LICENSE.txt). Zapis odbywa się w tle.
 
 Numery i daty dotyczą projektu źródłowego. Wersję instalatora sprawdzisz w zakładce „O programie”, a operacje na tym komputerze w historii aktualizacji.
 
