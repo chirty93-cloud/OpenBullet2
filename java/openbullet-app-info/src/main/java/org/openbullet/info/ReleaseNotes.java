@@ -44,10 +44,33 @@ public final class ReleaseNotes {
     public String markdown() { return markdown; }
     public List<Release> releases() { return releases; }
 
+    /** Newest first, excluding the starting version and including the destination. */
+    public List<Release> between(String from, String to) {
+        int start = indexOf(from);
+        int end = indexOf(to);
+        if (start < end) throw new IllegalArgumentException("Starting release is newer than destination");
+        return releases.subList(end, start);
+    }
+
+    private int indexOf(String version) {
+        for (int i = 0; i < releases.size(); i++) {
+            if (releases.get(i).version().equals(version)) return i;
+        }
+        throw new java.util.NoSuchElementException("Unknown release");
+    }
+
+    public static String markdown(List<Release> entries) {
+        return entries.stream().map(Release::markdown).collect(java.util.stream.Collectors.joining("\n\n"));
+    }
+
     public List<Release> search(String query) {
+        return search(releases, query);
+    }
+
+    public static List<Release> search(List<Release> entries, String query) {
         String needle = query.strip().toLowerCase(Locale.ROOT);
-        if (needle.isEmpty()) return releases;
-        return releases.stream().filter(entry ->
+        if (needle.isEmpty()) return List.copyOf(entries);
+        return entries.stream().filter(entry ->
                 entry.markdown().toLowerCase(Locale.ROOT).contains(needle)).toList();
     }
 }

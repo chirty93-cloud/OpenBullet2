@@ -13,6 +13,9 @@ final class ReleaseNotesView {
     private final ResourceBundle texts;
     private final TextField search = new TextField();
     private final ComboBox<ReleaseNotes.Release> versions = new ComboBox<>();
+    private final CheckBox compare = new CheckBox();
+    private final ComboBox<String> from = new ComboBox<>();
+    private final ComboBox<String> to = new ComboBox<>();
     private final Label status = new Label();
     private final TextArea body = new TextArea();
     private ReleaseNotes notes;
@@ -35,12 +38,37 @@ final class ReleaseNotesView {
         versions.valueProperty().addListener((_, _, _) -> display());
         var clear = new Button(texts.getString("releaseClear"));
         clear.setOnAction(_ -> search.clear());
+        status.setId("releaseStatus");
         body.setId("releaseBody");
         body.setEditable(false);
         body.setWrapText(true);
         body.setPrefRowCount(20);
         VBox.setVgrow(body, Priority.ALWAYS);
-        page = new VBox(12, scope, new HBox(10, versions, search, clear), status, body);
+        compare.setId("releaseCompare");
+        compare.setText(texts.getString("releaseCompare"));
+        compare.selectedProperty().addListener((_, _, _) -> filter());
+        var range = new javafx.scene.layout.FlowPane(10, 8,
+                endpoint(from, "releaseFrom"), from, endpoint(to, "releaseTo"), to);
+        range.visibleProperty().bind(compare.selectedProperty());
+        range.managedProperty().bind(range.visibleProperty());
+        versions.visibleProperty().bind(compare.selectedProperty().not());
+        versions.managedProperty().bind(versions.visibleProperty());
+        page = new VBox(12, scope, compare, range, new HBox(10, versions, search, clear), status, body);
+    }
+
+    private Label endpoint(ComboBox<String> box, String key) {
+        box.setId(key);
+        box.valueProperty().addListener((_, _, _) -> filter());
+        var label = new Label(texts.getString(key));
+        label.setLabelFor(box);
+        return label;
+    }
+
+    private void populate(ComboBox<String> box, int fallback) {
+        String previous = box.getValue();
+        var values = notes.releases().stream().map(ReleaseNotes.Release::version).toList();
+        box.getItems().setAll(values);
+        box.setValue(previous != null && values.contains(previous) ? previous : values.get(fallback));
     }
 
     void enter() {
@@ -54,10 +82,20 @@ final class ReleaseNotesView {
             notes = null;
         }
         search.setDisable(notes == null);
+        compare.setDisable(notes == null || notes.releases().size() < 2);
+        if (compare.isDisabled()) compare.setSelected(false);
+        if (notes != null) {
+            populate(from, Math.min(1, notes.releases().size() - 1));
+            populate(to, 0);
+        }
         filter();
     }
 
     private void filter() {
+        if (compare.isSelected() && notes != null) {
+            displayRange();
+            return;
+        }
         var previous = versions.getValue();
         var matches = notes == null ? java.util.List.<ReleaseNotes.Release>of() : notes.search(search.getText());
         versions.getItems().setAll(matches);
@@ -69,6 +107,22 @@ final class ReleaseNotesView {
                 : matches.isEmpty() ? texts.getString("releaseEmpty")
                 : texts.getString("releaseCount").formatted(matches.size(), notes.releases().size()));
         display();
+    }
+
+    private void displayRange() {
+        body.clear();
+        if (from.getValue() == null || to.getValue() == null) return;
+        try {
+            var entries = notes.between(from.getValue(), to.getValue());
+            var matches = ReleaseNotes.search(entries, search.getText());
+            status.setText(entries.isEmpty() ? texts.getString("releaseSame")
+                    : matches.isEmpty() ? texts.getString("releaseEmpty")
+                    : texts.getString("releaseCount").formatted(matches.size(), entries.size()));
+            body.setText(ReleaseNotes.markdown(matches));
+            body.positionCaret(0);
+        } catch (IllegalArgumentException reversed) {
+            status.setText(texts.getString("releaseOrder"));
+        }
     }
 
     private void display() {

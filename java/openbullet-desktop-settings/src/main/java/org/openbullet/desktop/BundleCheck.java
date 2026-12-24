@@ -55,6 +55,8 @@ final class BundleCheck {
                 ((javafx.scene.control.ToggleButton) view.scene.lookup("#releasesTab")).fire();
                 var notes = (javafx.scene.control.TextArea) view.scene.lookup("#releaseBody");
                 if (!notes.getText().startsWith("## ")) throw new IllegalStateException("Missing release notes");
+                ((javafx.scene.control.CheckBox) view.scene.lookup("#releaseCompare")).fire();
+                if (!notes.getText().startsWith("## ")) throw new IllegalStateException("Missing release comparison");
             } finally {
                 stage.close();
             }

@@ -23,6 +23,8 @@ public final class AdminCli {
             Usage:
               --version | --license
               changelog [--list | <version> | --search <text>]
+              changelog --between <from> <to> [--list | --search <text>]
+                Changes after <from> through <to>, newest first.
               config <native|web> <base-directory>
               diagnose <native|web> <base-directory> <trusted-reference.db>
               report <native|web> <base-directory> <trusted-reference.db> [--history <directory> [--keep <count>]]
@@ -131,10 +133,14 @@ public final class AdminCli {
     }
 
     private static int changelog(String[] args, PrintStream out, PrintStream err) {
-        boolean list = args.length == 2 && args[1].equals("--list");
-        boolean version = args.length == 2 && args[1].matches("[0-9]+[.][0-9]+[.][0-9]+");
-        boolean search = args.length == 3 && args[1].equals("--search") && !args[2].isBlank();
-        if (args.length != 1 && !list && !version && !search) {
+        boolean range = args.length >= 2 && args[1].equals("--between");
+        int option = range ? 4 : 1;
+        boolean list = args.length == option + 1 && args[option].equals("--list");
+        boolean search = args.length == option + 2 && args[option].equals("--search") && !args[option + 1].isBlank();
+        String format = "[0-9]+[.][0-9]+[.][0-9]+";
+        boolean version = !range && args.length == 2 && args[1].matches(format);
+        if ((range && (args.length < 4 || !args[2].matches(format) || !args[3].matches(format)))
+                || (args.length != option && !list && !version && !search)) {
             err.print(HELP);
             return 2;
         }
@@ -142,15 +148,27 @@ public final class AdminCli {
             var notes = ReleaseNotes.bundled();
             if (args.length == 1) out.print(notes.markdown());
             else {
-                var entries = search ? notes.search(args[2]) : notes.releases();
+                var entries = range ? notes.between(args[2], args[3]) : notes.releases();
+                if (range && entries.isEmpty()) {
+                    err.println("No changes between identical releases.");
+                    return 0;
+                }
+                if (search) entries = ReleaseNotes.search(entries, args[option + 1]);
                 if (version) entries = entries.stream().filter(r -> r.version().equals(args[1])).toList();
                 if (entries.isEmpty()) {
                     err.println("No matching release.");
                     return 1;
                 }
-                for (var entry : entries) out.println(version ? entry.markdown() : entry.title());
+                if (list || search) entries.forEach(entry -> out.println(entry.title()));
+                else out.println(ReleaseNotes.markdown(entries));
             }
             return out.checkError() ? 1 : 0;
+        } catch (java.util.NoSuchElementException unknown) {
+            err.println("Unknown release. See changelog --list.");
+            return 1;
+        } catch (IllegalArgumentException reversed) {
+            err.println("Starting release must not be newer than the destination.");
+            return 2;
         } catch (IllegalStateException | java.io.UncheckedIOException | java.time.DateTimeException failure) {
             err.println("Cannot read bundled release notes.");
             return 1;

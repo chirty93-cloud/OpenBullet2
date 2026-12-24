@@ -441,4 +441,25 @@ class AdminCliTest {
         run(2, "changelog", "--search", " ");
         run(2, "changelog", "--list", "private-path");
     }
+
+    @Test void changelogRangeSupportsMarkdownTitlesAndScopedSearch() {
+        run(0, "changelog", "--between", "0.2.5", "0.3.1");
+        assertEquals(List.of("## 0.3.1 (2024-07-10)", "## 0.3.0 (2024-07-01)"),
+                out.lines().filter(line -> line.startsWith("## ")).toList());
+        run(0, "changelog", "--between", "0.2.5", "0.3.1", "--list");
+        assertEquals(List.of("0.3.1 (2024-07-10)", "0.3.0 (2024-07-01)"), out.lines().toList());
+        run(0, "changelog", "--between", "0.2.5", "0.3.1", "--search", "2024-07-01");
+        assertEquals("0.3.0 (2024-07-01)", out.strip());
+        run(1, "changelog", "--between", "0.2.5", "0.3.1", "--search", "private-query");
+    }
+
+    @Test void changelogRangeValidatesBothVersionsAndOptions() {
+        run(0, "changelog", "--between", "0.3.0", "0.3.0");
+        assertTrue(out.isEmpty());
+        run(1, "changelog", "--between", "0.3.0", "999.0.0");
+        run(2, "changelog", "--between", "0.3.0", "0.2.5");
+        run(2, "changelog", "--between", "0.3.0");
+        run(2, "changelog", "--between", "private-version", "0.3.0");
+        run(2, "changelog", "--between", "0.2.5", "0.3.0", "--search");
+    }
 }

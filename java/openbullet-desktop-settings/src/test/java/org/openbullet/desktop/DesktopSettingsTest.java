@@ -558,4 +558,36 @@ class DesktopSettingsTest {
             assertEquals(releases.size(), versions.getItems().size());
         });
     }
+
+    @Test void releaseComparisonFiltersWithinBoundsAndClearsInvalidResults() throws Exception {
+        show(Locale.forLanguageTag("pl"), view -> {
+            ((ToggleButton) view.scene.lookup("#releasesTab")).fire();
+            var compare = (CheckBox) view.scene.lookup("#releaseCompare");
+            var from = (ComboBox<?>) view.scene.lookup("#releaseFrom");
+            var to = (ComboBox<?>) view.scene.lookup("#releaseTo");
+            var body = (javafx.scene.control.TextArea) view.scene.lookup("#releaseBody");
+            var status = (javafx.scene.control.Label) view.scene.lookup("#releaseStatus");
+            var query = (TextField) view.scene.lookup("#releaseSearch");
+            compare.fire();
+            from.getSelectionModel().select(from.getItems().indexOf("0.2.5"));
+            to.getSelectionModel().select(to.getItems().indexOf("0.3.1"));
+            assertEquals(2, body.getText().lines().filter(line -> line.startsWith("## ")).count());
+            query.setText("2024-07-01");
+            assertTrue(body.getText().startsWith("## 0.3.0 "));
+            assertFalse(body.getText().contains("## 0.2.5 "));
+            view.scene.getAccelerators().get(new KeyCodeCombination(KeyCode.F5)).run();
+            assertEquals("0.2.5", from.getValue());
+            assertEquals("0.3.1", to.getValue());
+            assertTrue(body.getText().startsWith("## 0.3.0 "));
+            query.clear();
+            to.getSelectionModel().select(to.getItems().indexOf("0.2.5"));
+            assertTrue(body.getText().isEmpty());
+            assertTrue(status.getText().contains("Brak zmian"));
+            to.getSelectionModel().selectLast();
+            assertTrue(body.getText().isEmpty());
+            assertTrue(status.getText().contains("wcześniejszą"));
+            compare.fire();
+            assertTrue(body.getText().startsWith("## "));
+        });
+    }
 }

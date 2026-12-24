@@ -32,4 +32,23 @@ class ReleaseNotesTest {
         String heading = "## 1.0.0 (2025-01-01)\n";
         assertThrows(IllegalStateException.class, () -> new ReleaseNotes(heading + heading));
     }
+
+    @Test void comparisonUsesDocumentOrderEvenOnTheSameDay() {
+        var notes = new ReleaseNotes("## 1.0.10 (2025-01-02)\r\nNew\r\n"
+                + "## 1.0.9 (2025-01-02)\r\nMiddle\r\n## 1.0.1 (2025-01-01)\r\nOld");
+        var entries = notes.between("1.0.1", "1.0.10");
+        assertEquals(notes.releases().subList(0, 2), entries);
+        assertEquals("## 1.0.10 (2025-01-02)\r\nNew\n\n## 1.0.9 (2025-01-02)\r\nMiddle",
+                ReleaseNotes.markdown(entries));
+        assertTrue(ReleaseNotes.search(entries, "Old").isEmpty());
+        assertThrows(UnsupportedOperationException.class, entries::clear);
+    }
+
+    @Test void comparisonDistinguishesEmptyReversedAndUnknownRanges() {
+        var notes = ReleaseNotes.bundled();
+        assertTrue(notes.between("0.3.0", "0.3.0").isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> notes.between("0.3.0", "0.2.5"));
+        assertThrows(java.util.NoSuchElementException.class, () -> notes.between("0.2", "0.3.0"));
+        assertThrows(java.util.NoSuchElementException.class, () -> notes.between("0.2.5", "missing"));
+    }
 }

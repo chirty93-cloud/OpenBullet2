@@ -26,6 +26,11 @@ def verify(fixtures, language, country, timezone):
         notes = subprocess.check_output([*command, "changelog"], cwd=temp, timeout=30, encoding="utf-8")
         if notes != (target.parents[2] / "CHANGELOG.md").read_text(encoding="utf-8"):
             raise RuntimeError("Packaged changelog differs from the repository")
+        changes = subprocess.check_output([*command, "changelog", "--between", "0.2.5", "0.3.1"],
+                                          cwd=temp, timeout=30, encoding="utf-8")
+        expected = notes[notes.index("## 0.3.1 ("):notes.index("## 0.2.5 (")]
+        if changes.rstrip() != expected.rstrip():
+            raise RuntimeError("Packaged release comparison differs from the changelog")
         # Exercise the missing-resource path using an isolated copy of the metadata library.
         library, = (target / "lib").glob("openbullet-app-info-*.jar")
         shutil.copytree(target / "lib", Path(temp) / "lib", ignore=shutil.ignore_patterns(library.name))

@@ -2,7 +2,7 @@
 
 Na gałęzi `migration/java-27` działa siedem modułów Java 27. Można uruchomić pulpit JavaFX, przeprowadzić lokalną diagnostykę, przygotować kopie i sprawdzić próbne odtworzenie danych. Web udostępnia dwa komponenty HTTP do osadzenia w serwerze. Pełne aplikacje WPF i ASP.NET Core nadal działają w C#.
 
-**Zmiany od pulpitu 0.1.6.** Wersja 0.1.7 udostępnia lokalną historię zmian w JavaFX i CLI. Wspólny czytnik trafił do istniejącego modułu informacji o projekcie. Przybyły dwa pliki produkcyjne Java i sześć testów JUnit. Wersja Maven jest niezależna od wersji instalatora.
+**Zmiany od pulpitu 0.1.7.** Wersja 0.1.8 dodaje porównywanie wydań i wyszukiwanie w wybranym zakresie w JavaFX i CLI. Oba interfejsy korzystają ze wspólnej logiki w `ReleaseNotes`. Przybyło pięć testów JUnit.
 
 **Otwarte prace.** Do przełączenia klienta Web potrzeba integracji z hostem, HTTPS i rzeczywistym dostawcą tożsamości. W dystrybucji desktopowej pozostają próby podpisania wydania produkcyjnego i testy na fizycznych ekranach. Instalatory CI są artefaktami testowymi.
 
@@ -10,14 +10,14 @@ Na gałęzi `migration/java-27` działa siedem modułów Java 27. Można uruchom
 
 | Moduł Maven | Pliki produkcyjne Java | Testy Linux | Dostępne funkcje i granice |
 |---|---:|---:|---|
-| [openbullet-app-info](../../java/openbullet-app-info/pom.xml) | 2 | 6 | Historia zmian, wersja kompilacji, licencja MIT i współtwórcy pobierani z zasobów JAR-a. |
+| [openbullet-app-info](../../java/openbullet-app-info/pom.xml) | 2 | 8 | Historia zmian i porównania wydań, wersja kompilacji, licencja MIT i współtwórcy pobierani z zasobów JAR-a. |
 | [rurilib-values](../../java/rurilib-values/pom.xml) | 21 | 257 | Konwersje, czas, kolekcje, kompresja i lokalne pliki. [Audyt API](API.md) klasyfikuje 143 metody C# w wybranym zakresie, w tym 128 z odpowiednikiem w Javie. |
 | [openbullet-settings](../../java/openbullet-settings/pom.xml) | 18 | 199 | Preferencje, wygląd, motywy, kopie i dwa widoki JSON. Lokalny model wyglądu obejmuje 24 właściwości, zapis Web obejmuje cztery, a Desktop dwadzieścia. |
 | [openbullet-database](../../java/openbullet-database/pom.xml) | 16 | 112 | JDBC, transakcje, kopie SQLite, odtwarzanie, kontrola schematu i kluczy, repozytoria administracyjne. Kontrola siedmiu tabel nie oznacza pełnego mapowania siedmiu encji. |
-| [openbullet-migration](../../java/openbullet-migration/pom.xml) | 8 | 135 | Konfiguracja, lokalny odczyt danych, CLI, raporty, porównania, rotacja i odzyskiwanie historii. Osobno działają próby migracji i podpisane sesje kopii. |
+| [openbullet-migration](../../java/openbullet-migration/pom.xml) | 8 | 137 | Konfiguracja, lokalny odczyt danych, CLI, raporty, porównania, rotacja i odzyskiwanie historii. Osobno działają próby migracji i podpisane sesje kopii. |
 | [openbullet-web-settings](../../java/openbullet-web-settings/pom.xml) | 2 | 30 | [Dostępność HTTP](CORE.md#dostępność-http). Odczyt ograniczonego widoku przez HTTP, kontrakt OpenAPI i kontrola dostępu. |
-| [openbullet-desktop-settings](../../java/openbullet-desktop-settings/pom.xml) | 20 | 54 | [Historia zmian](DESKTOP.md#historia-zmian), [O programie](DESKTOP.md#o-programie), [Retencja kopii i rotacja kluczy](DESKTOP.md#miejsce-i-retencja), [Aktualizacje i odzyskiwanie](WYDANIA.md#aktualizacja-i-odzyskiwanie), [Instalatory MSI i DEB](DESKTOP.md#instalacja-bez-jdk), wspólne okno, [diagnostyka](DESKTOP.md#diagnostyka), preferencje ogólne, edytor kolorów, podgląd JavaFX, import i eksport palet CSS oraz [historia z wymianą archiwów, zmianą hasła i odzyskiwaniem](DESKTOP.md#przenoszenie-i-odzyskiwanie-historii). |
-| **Razem** | **87** | **793** | **Siedem modułów Java 27** |
+| [openbullet-desktop-settings](../../java/openbullet-desktop-settings/pom.xml) | 20 | 55 | [Historia zmian](DESKTOP.md#historia-zmian), [O programie](DESKTOP.md#o-programie), [Retencja kopii i rotacja kluczy](DESKTOP.md#miejsce-i-retencja), [Aktualizacje i odzyskiwanie](WYDANIA.md#aktualizacja-i-odzyskiwanie), [Instalatory MSI i DEB](DESKTOP.md#instalacja-bez-jdk), wspólne okno, [diagnostyka](DESKTOP.md#diagnostyka), preferencje ogólne, edytor kolorów, podgląd JavaFX, import i eksport palet CSS oraz [historia z wymianą archiwów, zmianą hasła i odzyskiwaniem](DESKTOP.md#przenoszenie-i-odzyskiwanie-historii). |
+| **Razem** | **87** | **798** | **Siedem modułów Java 27** |
 
 Liczby plików obejmują `src/main/java`. Wyniki testów pochodzą z pełnego `clean verify` z bazami EF Core. [CI](https://github.com/chirty93-cloud/OpenBullet2/actions/workflows/java-values.yml?query=branch%3Amigration%2Fjava-27) zakończyło się sukcesem na Ubuntu i Windows dla en-US/UTC oraz pl-PL/Europe/Warsaw. Na Windows dwa testy dowiązań symbolicznych są pomijane. Dwanaście testów awarii procesu wchodzi już w liczbę testów modułu migracji.
 
@@ -98,7 +98,7 @@ Poniższe pozycje są propozycją kolejnych zmian.
 
 | Priorytet | Moduł i zakres | Zależność | Warunek odbioru |
 |---|---|---|---|
-| 1 | Historia wydań | `ReleaseNotes`, CLI i JavaFX | Dodać wybór zakresu wersji, aby przeglądać zmiany od wskazanego wydania. |
+| 1 | Historia wydań | `ReleaseNotes`, CLI i JavaFX | Dodać eksport wybranego zakresu do pliku Markdown z zachowaniem znaków Unicode. |
 | 2 | Integracja Web | [HealthController](../../OpenBullet2.Web/Controllers/HealthController.cs), `SafeSettingsHandler`, host HTTPS | Potwierdzić dostępność HTTP niezależnie od ustawień oraz odrzucanie nieuwierzytelnionych żądań ustawień na rzeczywistym hoście. |
 | 3 | Testy pulpitu i dystrybucja | [Widok JavaFX](DESKTOP.md), [WPF](../../OpenBullet2.Native/Views/Pages/OBSettings.xaml) | Ręcznie sprawdzić klawiaturę, skalowanie 125–200% i renderowanie tekstu na fizycznych ekranach Windows i Linux. Sprawdzić kreator, skróty i [próbne podpisanie wydania](WYDANIA.md) w chronionych środowiskach. |
 
