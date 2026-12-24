@@ -27,6 +27,7 @@ public final class AdminCli {
               changelog --between <from> <to> [--list | --search <text>]
               changelog --between <from> <to> [--search <text>] --export <new.md|new.html|new.pdf>
                 Changes after <from> through <to>, newest first.
+                Export accepts a path or a percent-encoded local file:/// URI.
               config <native|web> <base-directory>
               diagnose <native|web> <base-directory> <trusted-reference.db>
               report <native|web> <base-directory> <trusted-reference.db> [--history <directory> [--keep <count>]]
@@ -139,7 +140,14 @@ public final class AdminCli {
         Path target = null;
         if (range && (args.length == 6 || args.length == 8) && args[args.length - 2].equals("--export")) {
             try {
-                target = Path.of(args[args.length - 1]);
+                String destination = args[args.length - 1];
+                if (destination.startsWith("file:///")) {
+                    var uri = java.net.URI.create(destination);
+                    if (uri.getPath().startsWith("//")) throw new IllegalArgumentException("Expected a local file");
+                    target = Path.of(uri);
+                } else {
+                    target = Path.of(destination);
+                }
                 ReleaseExport.Format.of(target);
             } catch (IllegalArgumentException invalid) {
                 err.println("Choose a new .md, .html or .pdf file.");

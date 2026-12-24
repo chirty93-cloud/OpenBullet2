@@ -471,6 +471,9 @@ class AdminCliTest {
         assertEquals(List.of("## 0.3.0 (2024-07-01)"), content.lines().filter(line -> line.startsWith("## ")).toList());
         run(1, "changelog", "--between", "0.2.5", "0.3.1", "--export", target.toString());
         assertEquals(content, Files.readString(target));
+        var unicode = root.resolve("Porównanie wydań.md");
+        run(0, "changelog", "--between", "0.2.5", "0.3.0", "--export", unicode.toUri().toASCIIString());
+        assertEquals(content, Files.readString(unicode));
     }
 
     @Test void invalidOrEmptyExportCreatesNoFile() {

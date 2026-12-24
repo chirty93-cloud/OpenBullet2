@@ -33,14 +33,22 @@ def verify(fixtures, language, country, timezone):
             raise RuntimeError("Packaged release comparison differs from the changelog")
         for extension in ("md", "html", "pdf"):
             path = Path(temp) / f"Porównanie wydań.{extension}"
-            subprocess.run([*command, "changelog", "--between", "0.2.5", "0.3.1", "--export", str(path)],
-                           check=True, cwd=temp, timeout=30)
+            # Windows java.exe may translate arguments through the system code page.
+            destination = path.as_uri() if sys.platform == "win32" else str(path)
+            exported = subprocess.run([*command, "changelog", "--between", "0.2.5", "0.3.1",
+                                       "--export", destination], cwd=temp, capture_output=True, timeout=30)
+            if exported.returncode or not path.is_file():
+                raise RuntimeError(f"{extension} export failed with code {exported.returncode}")
             if extension == "md" and path.read_text(encoding="utf-8").rstrip() != expected.rstrip():
                 raise RuntimeError("Incorrect Markdown comparison")
             if extension == "html" and path.read_text(encoding="utf-8").count("<section>") != 2:
                 raise RuntimeError("Incorrect HTML comparison")
             if extension == "pdf" and not path.read_bytes().startswith(b"%PDF-"):
                 raise RuntimeError("Missing PDF comparison")
+        relative = subprocess.run([*command, "changelog", "--between", "0.2.5", "0.3.1",
+                                   "--export", "release notes.md"], cwd=temp, timeout=30)
+        if relative.returncode or not (Path(temp) / "release notes.md").is_file():
+            raise RuntimeError(f"Relative export failed with code {relative.returncode}")
         # Exercise the missing-resource path using an isolated copy of the metadata library.
         library, = (target / "lib").glob("openbullet-app-info-*.jar")
         shutil.copytree(target / "lib", Path(temp) / "lib", ignore=shutil.ignore_patterns(library.name))
