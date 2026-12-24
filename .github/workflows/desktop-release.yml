@@ -1,0 +1,169 @@
+name: Desktop release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Java 27 values push run for the protected desktop-vX.Y.Z tag commit
+        required: true
+        type: string
+      publish:
+        description: Request approval to publish the draft
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - id: check
+        name: Require a protected version tag and a matching tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          version=$(cat java/openbullet-desktop-settings/installer-version.txt)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$GITHUB_REF" == "refs/tags/desktop-v$version" && "$GITHUB_REF_PROTECTED" == true ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" |
+            jq -e --arg sha "$(git rev-parse HEAD)" --arg repo "$GITHUB_REPOSITORY" '
+              .path == ".github/workflows/java-values.yml" and .event == "push" and
+              .head_repository.full_name == $repo and .head_sha == $sha and .conclusion == "success"'
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  authenticode:
+    needs: validate
+    runs-on: windows-latest
+    environment: desktop-windows-signing
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run_id }}
+          name: desktop-installer-Windows-x64
+          path: input
+      - name: Check MSI and sign using the Windows SDK
+        shell: pwsh
+        env:
+          PFX_DATA: ${{ secrets.DESKTOP_PFX_BASE64 }}
+          PFX_PASSWORD: ${{ secrets.DESKTOP_PFX_PASSWORD }}
+          THUMBPRINT: ${{ vars.DESKTOP_CERT_THUMBPRINT }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msi = "input/OpenBulletDesktop-$env:VERSION-windows-x64.msi"
+          if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne (Get-Content "$msi.sha256" -Raw).Split(' ')[0]) {
+            throw 'Unexpected installer digest'
+          }
+          $tool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' |
+            Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          $pfx = Join-Path $env:RUNNER_TEMP 'signing.pfx'
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_DATA))
+            $password = ConvertTo-SecureString $env:PFX_PASSWORD -AsPlainText -Force
+            $cert = Import-PfxCertificate -FilePath $pfx -Password $password -CertStoreLocation Cert:\CurrentUser\My
+            if ($env:THUMBPRINT -notmatch '^[A-F0-9]{40}$' -or $cert.Thumbprint -ne $env:THUMBPRINT) {
+              throw 'Wrong signing certificate'
+            }
+            & $tool sign /sha1 $env:THUMBPRINT /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $msi
+            if ($LASTEXITCODE -ne 0) { throw 'MSI signing failed' }
+            & $tool verify /pa /all $msi
+            if ($LASTEXITCODE -ne 0) { throw 'MSI verification failed' }
+          } finally {
+            Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+            if ($cert) { Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey }
+          }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signed-msi
+          path: input/*.msi
+          if-no-files-found: error
+
+  sign:
+    needs: [validate, authenticode]
+    runs-on: ubuntu-latest
+    environment: desktop-manifest-signing
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run_id }}
+          name: desktop-installer-Linux-x64
+          path: input
+      - uses: actions/download-artifact@v5
+        with:
+          name: signed-msi
+          path: assets
+      - name: Check DEB and sign final SHA-256 manifest
+        env:
+          DESKTOP_GPG_KEY: ${{ secrets.DESKTOP_GPG_KEY }}
+          DESKTOP_GPG_PASSPHRASE: ${{ secrets.DESKTOP_GPG_PASSPHRASE }}
+          DESKTOP_GPG_FINGERPRINT: ${{ vars.DESKTOP_GPG_FINGERPRINT }}
+        run: |
+          set -euo pipefail
+          deb="OpenBulletDesktop-$VERSION-linux-x64.deb"
+          [[ $(sha256sum "input/$deb" | cut -d' ' -f1) == "$(cut -d' ' -f1 "input/$deb.sha256")" ]]
+          cp "input/$deb" assets/
+          python java/tools/sign_desktop.py "$VERSION" assets
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signed-desktop
+          path: assets/
+          if-no-files-found: error
+
+  draft:
+    needs: [validate, sign]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: signed-desktop
+      - name: Create a draft for the existing tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          sha256sum --check SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "OpenBullet Desktop $VERSION" --generate-notes \
+            "OpenBulletDesktop-$VERSION-linux-x64.deb" "OpenBulletDesktop-$VERSION-windows-x64.msi" \
+            SHA256SUMS SHA256SUMS.asc
+
+  publish:
+    needs: draft
+    if: inputs.publish
+    environment: desktop-publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish reviewed draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DESKTOP_PUBLICATION_ENABLED: ${{ vars.DESKTOP_PUBLICATION_ENABLED }}
+        run: |
+          test "$DESKTOP_PUBLICATION_ENABLED" = true || exit 1
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false

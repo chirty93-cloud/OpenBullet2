@@ -99,6 +99,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends fakeroot dpkg-dev
+          # Headless runners lack the system menu directory used by jpackage postinst.
+          sudo install -d -m 0755 /usr/share/desktop-directories
       - name: Locate WiX for jpackage
         if: matrix.locale.language == 'en' && runner.os == 'Windows'
         shell: pwsh
