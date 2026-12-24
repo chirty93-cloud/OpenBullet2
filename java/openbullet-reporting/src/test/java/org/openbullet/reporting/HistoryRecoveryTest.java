@@ -1,11 +1,11 @@
-package org.openbullet.migration;
+package org.openbullet.reporting;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.openbullet.migration.ReportHistory.Step;
+import org.openbullet.reporting.ReportHistory.Step;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -169,5 +169,33 @@ class HistoryRecoveryTest {
         assertThrows(IllegalArgumentException.class, () -> ReportHistory.list(history));
         Files.delete(extra);
         check(3, "report-0000000003.json");
+    }
+
+    @Test void browseIsReadOnlyAndRejectsPendingOrDamagedHistory() throws Exception {
+        var entries = ReportHistory.browse(history);
+        assertEquals(3, entries.size());
+        assertEquals("baseline", entries.getFirst().trend());
+        assertEquals("unchanged", entries.getLast().since(entries.getFirst()).trend());
+        assertThrows(IllegalArgumentException.class, () -> entries.getFirst().since(entries.getLast()));
+        var pending = Files.createDirectory(history.resolve(".rotation-4"));
+        assertThrows(IllegalArgumentException.class, () -> ReportHistory.browse(history));
+        assertTrue(Files.isDirectory(pending));
+        Files.delete(pending);
+        Files.writeString(history.resolve("report-0000000002.json"), " ");
+        assertThrows(Exception.class, () -> ReportHistory.browse(history));
+    }
+
+    @Test void browseDistinguishesMissingCountsAndValidatesManifest() throws Exception {
+        var failed = JsonParser.parseString("""
+                {"command":"report","host":"NATIVE","valid":false,"config":{"status":"failed","error":"private"},
+                 "diagnose":{"status":"skipped"},"integrity":{"status":"skipped"}}
+                """).getAsJsonObject();
+        ReportHistory.append(history, failed, 2);
+        var entries = ReportHistory.browse(history);
+        assertEquals("unknown", entries.getLast().since(entries.getFirst()).trend());
+        assertNull(entries.getLast().counts());
+        assertFalse(entries.toString().contains("private"));
+        Files.delete(history.resolve(".history.sha256"));
+        assertThrows(IllegalArgumentException.class, () -> ReportHistory.browse(history));
     }
 }

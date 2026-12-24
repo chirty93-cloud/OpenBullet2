@@ -61,6 +61,9 @@ final class BundleCheck {
                 if (!notes.getText().startsWith("## ")) throw new IllegalStateException("Missing release notes");
                 ((javafx.scene.control.CheckBox) view.scene.lookup("#releaseCompare")).fire();
                 if (!notes.getText().startsWith("## ")) throw new IllegalStateException("Missing release comparison");
+                ((javafx.scene.control.ToggleButton) view.scene.lookup("#reportsTab")).fire();
+                if (!view.scene.lookup("#reportsExport").isDisabled())
+                    throw new IllegalStateException("Expected empty report browser");
             } finally {
                 stage.close();
             }

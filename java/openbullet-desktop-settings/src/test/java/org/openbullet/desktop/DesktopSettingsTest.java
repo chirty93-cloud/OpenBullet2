@@ -641,4 +641,68 @@ class DesktopSettingsTest {
         assertTrue(content.contains("Ustawienia lokalne") && content.contains("Błędne identyfikatory: 0"));
         assertFalse(content.contains("private") || content.contains(root.toString()));
     }
+
+    private void archiveMeasurement(int invalid) throws Exception {
+        var report = com.google.gson.JsonParser.parseString("""
+                {"command":"report","host":"WEB","valid":%s,"config":{"status":"passed"},
+                 "diagnose":{"status":"passed","tablesChecked":7,"invalidIds":0,"foreignKeyViolations":0},
+                 "integrity":{"status":"%s","tablesChecked":7,"invalidIds":%d,"foreignKeyViolations":0},
+                 "private":"private-value"}
+                """.formatted(invalid == 0, invalid == 0 ? "passed" : "failed", invalid)).getAsJsonObject();
+        org.openbullet.reporting.ReportHistory.append(root.resolve("archive"), report, 10);
+    }
+
+    @Test void reportBrowserComparesFilteredHistoryAndExportsSnapshot() throws Exception {
+        archiveMeasurement(0);
+        archiveMeasurement(3);
+        archiveMeasurement(1);
+        var target = root.resolve("comparison.md");
+        var saved = new java.util.concurrent.CompletableFuture<java.util.concurrent.Future<Void>>();
+        show(Locale.forLanguageTag("pl"), view -> {
+            var scene = view.scene;
+            scene.getAccelerators().get(new KeyCodeCombination(KeyCode.DIGIT8,
+                    javafx.scene.input.KeyCombination.ALT_DOWN)).run();
+            view.reports.open(root.resolve("archive"));
+            waitForWorker(scene.lookup("#reportsOpen"));
+            var list = (javafx.scene.control.ListView<?>) scene.lookup("#reportsHistory");
+            var preview = (javafx.scene.control.TextArea) scene.lookup("#reportsPreview");
+            assertFalse(preview.isEditable());
+            assertEquals(3, list.getItems().size());
+            assertTrue(preview.getText().startsWith("## #3 "));
+            assertFalse(preview.getText().contains("private"));
+            var filter = (ComboBox<?>) scene.lookup("#reportsFilter");
+            filter.getSelectionModel().select(filter.getItems().indexOf("Poprawa"));
+            assertEquals(1, list.getItems().size());
+            ((CheckBox) scene.lookup("#reportsCompare")).fire();
+            assertTrue(preview.getText().contains("Błędne identyfikatory: -2"));
+            ((ComboBox<?>) scene.lookup("#reportsEarlier")).getSelectionModel().selectLast();
+            assertTrue(preview.getText().contains("Regresja"));
+            saved.complete(view.reports.actions.save(target));
+            ((TextField) scene.lookup("#reportsQuery")).setText("no match");
+            assertTrue(preview.getText().isEmpty());
+            assertTrue(scene.lookup("#reportsExport").isDisabled());
+        });
+        saved.get().get(15, TimeUnit.SECONDS);
+        String markdown = Files.readString(target);
+        assertTrue(markdown.contains("#1 → #3") && markdown.contains("Błędne identyfikatory: +1"));
+        assertFalse(markdown.contains("private"));
+    }
+
+    @Test void reportRefreshClearsStalePreviewOnChecksumFailure() throws Exception {
+        archiveMeasurement(0);
+        show(Locale.ENGLISH, view -> {
+            var scene = view.scene;
+            ((ToggleButton) scene.lookup("#reportsTab")).fire();
+            var folder = root.resolve("archive");
+            view.reports.open(folder);
+            waitForWorker(scene.lookup("#reportsOpen"));
+            assertFalse(scene.lookup("#reportsExport").isDisabled());
+            Files.writeString(folder.resolve(".history.sha256"), "damaged");
+            scene.getAccelerators().get(new KeyCodeCombination(KeyCode.F5)).run();
+            waitForWorker(scene.lookup("#reportsOpen"));
+            assertTrue(scene.lookup("#reportsExport").isDisabled());
+            assertTrue(((javafx.scene.control.TextArea) scene.lookup("#reportsPreview")).getText().isEmpty());
+            assertTrue(((javafx.scene.control.Label) scene.lookup("#reportsStatus")).getText().contains("Cannot verify"));
+        });
+    }
 }

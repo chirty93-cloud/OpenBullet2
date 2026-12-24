@@ -88,15 +88,15 @@
 | Weryfikacja podpisanego zestawu bez odszyfrowania | 8 |
 | Wybór źródeł podpisanej kopii Native i Web | 5 |
 | Informacje o aplikacji | 11 |
-| Wspólny moduł raportowania | 3 |
+| Wspólny moduł raportowania i odczyt archiwum | 5 |
 | [Dostępność HTTP](CORE.md#dostępność-http) | 2 |
 | [HTTP ustawień Web i kontrola dostępu](CORE.md#ograniczony-odczyt-ustawień-przez-http) | 28 |
 | [Szyfrowana historia preferencji](DESKTOP.md#szyfrowana-historia-preferencji) | 5 |
 | [Zmiana hasła, transfer i odzyskiwanie archiwum](DESKTOP.md#przenoszenie-i-odzyskiwanie-historii) | 7 |
-| [Pulpit JavaFX, ustawienia, historia, diagnostyka i aktualizacje](DESKTOP.md) | 57 |
-| **Razem** | **812** |
+| [Pulpit JavaFX, ustawienia, historia, diagnostyka i aktualizacje](DESKTOP.md) | 59 |
+| **Razem** | **816** |
 
-Pełny zestaw na Linuksie obejmuje 812 testów. Na Windows oczekujemy 810 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+Pełny zestaw na Linuksie obejmuje 816 testów. Na Windows oczekujemy 814 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
@@ -166,6 +166,8 @@ java -jar openbullet-migration-0.1.0-SNAPSHOT.jar verify-history /srv/reports/na
 - Starsze archiwa można czytać przez `history` z polem `verified=false`. Po sprawdzeniu ich pochodzenia wykonaj pierwszy zapis bez `--keep`, aby utworzyć plik `.history.sha256`. Suma obejmuje stan od tego momentu. Przechowuj ją razem z raportami. Osoba z prawem zmiany raportów i sumy może podmienić oba, dlatego chroń katalog przed zapisem przez osoby nieuprawnione.
 - Zapis wymaga blokad plików, dowiązań twardych i atomowego przenoszenia w obrębie katalogu. Zachowaj plik blokady `.history.lock`.
 
+Archiwum można otworzyć w [centrum raportów JavaFX](DESKTOP.md#raporty) klawiszami Alt+8. Ekran umożliwia filtrowanie, zestawianie pomiarów i eksport do Markdown, HTML lub PDF.
+
 #### Odzyskiwanie historii po awarii procesu
 
 Po przerwaniu rotacji uruchom `verify-history <katalog>`. Polecenia `history`, `verify-history` oraz kolejny zapis z `--history` automatycznie podejmują odzyskiwanie. Zwykły odczyt spójnej historii działa bez prawa zapisu. Odzyskiwanie wymaga prawa zapisu i wyłącznej blokady. Nazwy `.rotation-<cyfry>` są zarezerwowane dla tymczasowych katalogów CLI.
@@ -174,7 +176,7 @@ Po przerwaniu rotacji uruchom `verify-history <katalog>`. Polecenia `history`, `
 - Po podmianie sumy CLI sprawdza zatwierdzone archiwum i kończy usuwanie wygasłych raportów. Sprawdź najnowszy wpis przez `history`, aby uniknąć powtórzenia pomiaru.
 - Przerwane odzyskiwanie można wznowić tymi samymi poleceniami. W razie zajętej blokady zaczekaj na zakończenie działania drugiego procesu. Przy niezgodnej sumie, wielu katalogach rotacji lub nieznanym pliku w katalogu roboczym CLI przerywa operację. Zabezpiecz cały katalog, a w razie potrzeby przywróć razem raporty i sumę z zaufanej kopii.
 
-[Testy odporności](../../java/openbullet-migration/src/test/java/org/openbullet/migration/HistoryRecoveryTest.java) zatrzymują osobną JVM przez `Runtime.halt` podczas zapisu, rotacji i odzyskiwania. Obejmują awarię procesu. Utrata zasilania i awaria nośnika mogą wymagać odtworzenia kopii zapasowej.
+[Testy odporności](../../java/openbullet-reporting/src/test/java/org/openbullet/reporting/HistoryRecoveryTest.java) zatrzymują osobną JVM przez `Runtime.halt` podczas zapisu, rotacji i odzyskiwania. Obejmują awarię procesu. Utrata zasilania i awaria nośnika mogą wymagać odtworzenia kopii zapasowej.
 
 #### Pliki wejściowe i kody wyjścia
 

@@ -5,6 +5,7 @@ import org.openbullet.info.ApplicationInfo;
 import org.openbullet.info.ReleaseNotes;
 import org.openbullet.info.ReleaseExport;
 import org.openbullet.reporting.CheckReport;
+import org.openbullet.reporting.ReportHistory;
 import org.openbullet.reporting.ReportDocument;
 import org.openbullet.database.CoreIntegrityRepository;
 import org.openbullet.database.DatabaseBackup;

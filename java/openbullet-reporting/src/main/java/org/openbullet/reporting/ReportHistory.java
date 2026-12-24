@@ -1,12 +1,11 @@
-package org.openbullet.migration;
+package org.openbullet.reporting;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
-import org.openbullet.database.CoreIntegrityRepository.Report;
-import org.openbullet.migration.ApplicationBootstrap.Host;
+import org.openbullet.reporting.CheckReport.Counts;
 
 import java.io.IOException;
 import java.io.StringReader;
@@ -33,12 +32,15 @@ import static java.nio.file.StandardOpenOption.CREATE;
 import static java.nio.file.StandardOpenOption.WRITE;
 
 /** One directory per database and host. Never echo arbitrary report fields. */
-final class ReportHistory {
+public final class ReportHistory {
+    // Version 1 archives use the seven-table Core integrity contract.
+    private static final int CORE_TABLES = 7;
+    private enum Host { NATIVE, WEB }
     private static final int LIMIT = 16384;
     private ReportHistory() {}
 
     private record Snapshot(Host host, boolean valid, String config, String diagnose,
-                            String integrity, Report counts, Instant recordedAt, boolean indexed) {}
+                            String integrity, Counts diagnostics, Counts counts, Instant recordedAt, boolean indexed) {}
 
     private static void require(boolean condition) {
         if (!condition) throw new IllegalArgumentException("Invalid report");
@@ -50,12 +52,12 @@ final class ReportHistory {
         return (Long) value;
     }
 
-    private static Report counts(Map<?, ?> stage) {
+    private static Counts counts(Map<?, ?> stage) {
         if (!stage.containsKey("tablesChecked")) {
             require(!stage.containsKey("invalidIds") && !stage.containsKey("foreignKeyViolations"));
             return null;
         }
-        var result = new Report(Math.toIntExact(number(stage, "tablesChecked")),
+        var result = new Counts(Math.toIntExact(number(stage, "tablesChecked")),
                 number(stage, "invalidIds"), number(stage, "foreignKeyViolations"));
         require(result.tablesChecked() > 0);
         return result;
@@ -70,7 +72,9 @@ final class ReportHistory {
                     && "failed".equals(status) && counts == null);
         } else {
             require(config == (counts == null));
-            require((config || counts.valid() ? "passed" : "failed").equals(status));
+            boolean passed = config || counts.tablesChecked() == CORE_TABLES
+                    && counts.invalidIds() == 0 && counts.foreignKeyViolations() == 0;
+            require((passed ? "passed" : "failed").equals(status));
         }
         return status;
     }
@@ -127,12 +131,12 @@ final class ReportHistory {
         boolean valid = !skipped && diagnose.equals("passed") && integrity.equals("passed");
         require(Boolean.valueOf(valid).equals(data.get("valid")));
         require(!data.containsKey("archiveVersion") || Long.valueOf(1).equals(data.get("archiveVersion")));
-        return new Snapshot(host, valid, config, diagnose, integrity, counts(full),
+        return new Snapshot(host, valid, config, diagnose, integrity, counts((Map<?, ?>) data.get("diagnose")), counts(full),
                 data.containsKey("recordedAt") ? Instant.parse((String) data.get("recordedAt")) : null,
                 data.containsKey("archiveVersion"));
     }
 
-    static JsonObject compare(Path before, Path after) throws IOException {
+    public static JsonObject compare(Path before, Path after) throws IOException {
         var previous = read(before);
         var current = read(after);
         require(previous.host == current.host);
@@ -160,18 +164,51 @@ final class ReportHistory {
             json.addProperty("previousDiagnose", previous.diagnose);
             json.addProperty("previousIntegrity", previous.integrity);
         }
-        String trend = "unknown";
-        if (current.counts != null && previous == null) trend = "baseline";
-        else if (previous != null && current.counts != null && previous.counts != null
-                && current.counts.tablesChecked() == previous.counts.tablesChecked()) {
-            long ids = current.counts.invalidIds() - previous.counts.invalidIds();
-            long keys = current.counts.foreignKeyViolations() - previous.counts.foreignKeyViolations();
-            json.addProperty("invalidIdsDelta", ids);
-            json.addProperty("foreignKeyViolationsDelta", keys);
-            trend = ids > 0 || keys > 0 ? "regression" : ids < 0 || keys < 0 ? "improvement" : "unchanged";
+        var change = change(previous == null ? null : previous.counts, current.counts, previous == null);
+        if (change.invalidIdsDelta != null) {
+            json.addProperty("invalidIdsDelta", change.invalidIdsDelta);
+            json.addProperty("foreignKeyViolationsDelta", change.foreignKeyViolationsDelta);
         }
-        json.addProperty("trend", trend);
+        json.addProperty("trend", change.trend);
         return json;
+    }
+
+    public record Change(String trend, Long invalidIdsDelta, Long foreignKeyViolationsDelta) {}
+
+    private static Change change(Counts before, Counts after, boolean first) {
+        if (first && after != null) return new Change("baseline", null, null);
+        if (before == null || after == null || before.tablesChecked() != after.tablesChecked())
+            return new Change("unknown", null, null);
+        long ids = after.invalidIds() - before.invalidIds();
+        long keys = after.foreignKeyViolations() - before.foreignKeyViolations();
+        return new Change(ids > 0 || keys > 0 ? "regression"
+                : ids < 0 || keys < 0 ? "improvement" : "unchanged", ids, keys);
+    }
+
+    /** Only validated fields leave the archive reader. Never expose raw JSON or exception text. */
+    public record Measurement(long number, Instant recordedAt, String host, boolean valid, String config,
+                              String diagnose, String integrity, Counts diagnostics, Counts counts, String trend) {
+        public Change since(Measurement earlier) {
+            require(earlier.number < number && earlier.host.equals(host));
+            return change(earlier.counts, counts, false);
+        }
+    }
+
+    /** Passive browsing never creates locks or attempts to repair a selected directory. */
+    public static List<Measurement> browse(Path directory) throws IOException {
+        require(rotations(directory).isEmpty());
+        var archive = inspect(directory);
+        require(archive.verified || archive.entries.isEmpty());
+        var rows = new ArrayList<Measurement>();
+        Counts previous = null;
+        for (var entry : archive.entries) {
+            var current = entry.snapshot;
+            var trend = change(previous, current.counts, previous == null).trend;
+            rows.add(new Measurement(entry.number(), current.recordedAt, current.host.name(), current.valid,
+                    current.config, current.diagnose, current.integrity, current.diagnostics, current.counts, trend));
+            if (current.counts != null) previous = current.counts;
+        }
+        return List.copyOf(rows);
     }
 
     private static final String REPORT = "report-[0-9]{10}\\.json";
@@ -239,7 +276,7 @@ final class ReportHistory {
         return new Archive(records, indexed);
     }
 
-    static JsonObject verification(int count, boolean verified) {
+    public static JsonObject verification(int count, boolean verified) {
         var json = new JsonObject();
         json.addProperty("command", "verify-history");
         json.addProperty("reportsVerified", verified ? count : 0);
@@ -247,7 +284,7 @@ final class ReportHistory {
         return json;
     }
 
-    static JsonObject verify(Path directory) throws IOException {
+    public static JsonObject verify(Path directory) throws IOException {
         var archive = open(directory);
         return verification(archive.entries.size(), archive.verified);
     }
@@ -345,7 +382,7 @@ final class ReportHistory {
         Files.delete(staging);
     }
 
-    static void append(Path directory, JsonObject report, int keep) throws IOException {
+    public static void append(Path directory, JsonObject report, int keep) throws IOException {
         append(directory, report, keep, ignored -> {});
     }
 
@@ -410,7 +447,7 @@ final class ReportHistory {
         Files.delete(staging);
     }
 
-    static JsonObject list(Path directory) throws IOException {
+    public static JsonObject list(Path directory) throws IOException {
         var rows = new JsonArray();
         Snapshot baseline = null;
         String baselineFile = null;

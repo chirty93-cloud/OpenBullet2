@@ -99,6 +99,7 @@ public final class DesktopSettings {
         final Scene scene;
         final DesktopShell shell;
         final DiagnosticsView diagnostics;
+        final ReportsView reports;
         private final Appearance model;
         private final ResourceBundle messages;
         private final ComboBox<String> themes = new ComboBox<>();
@@ -197,6 +198,8 @@ public final class DesktopSettings {
             shell.register(new DesktopShell.Page("about", about.page, idle, idle, idle, idle));
             var releases = new ReleaseNotesView(messages);
             shell.register(new DesktopShell.Page("releases", releases.page, releases::enter, idle, releases::refresh, idle));
+            reports = new ReportsView(messages);
+            shell.register(new DesktopShell.Page("reports", reports.page, reports::refresh, reports::leave, reports::refresh, idle));
             refresh();
         }
 

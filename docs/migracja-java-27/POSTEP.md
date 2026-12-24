@@ -2,7 +2,7 @@
 
 Na gałęzi `migration/java-27` działa osiem modułów Java 27. Można uruchomić pulpit JavaFX, przeprowadzić lokalną diagnostykę, przygotować kopie i sprawdzić próbne odtworzenie danych. Web udostępnia dwa komponenty HTTP do osadzenia w serwerze. Pełne aplikacje WPF i ASP.NET Core nadal działają w C#.
 
-**Zmiany od pulpitu 0.1.9.** Wersja 0.1.10 przenosi formaty eksportu i czcionkę do wspólnego modułu [openbullet-reporting](../../java/openbullet-reporting). JavaFX i CLI zapisują również raporty diagnostyczne i wyniki kontroli integralności. Przybyły trzy pliki produkcyjne Java i osiem testów JUnit.
+**Zmiany od pulpitu 0.1.10.** Wersja 0.1.11 dodaje [centrum raportów JavaFX](DESKTOP.md#raporty). CLI i pulpit korzystają z jednego czytnika archiwów oraz tych samych reguł porównywania liczników. Przybył jeden plik produkcyjny Java i cztery testy JUnit.
 
 **Otwarte prace.** Do przełączenia klienta Web potrzeba integracji z hostem, HTTPS i rzeczywistym dostawcą tożsamości. W dystrybucji desktopowej pozostają próby podpisania wydania produkcyjnego i testy na fizycznych ekranach. Instalatory CI są artefaktami testowymi.
 
@@ -10,17 +10,17 @@ Na gałęzi `migration/java-27` działa osiem modułów Java 27. Można uruchomi
 
 | Moduł Maven | Pliki produkcyjne Java | Testy Linux | Dostępne funkcje i granice |
 |---|---:|---:|---|
-| [openbullet-reporting](../../java/openbullet-reporting/pom.xml) | 3 | 3 | Model dokumentu, wyniki kontroli, eksport Markdown, HTML i PDF bez zależności od JDBC i JavaFX. |
+| [openbullet-reporting](../../java/openbullet-reporting/pom.xml) | 4 | 17 | Historia raportów, weryfikacja, rotacja, odzyskiwanie, model dokumentu, wyniki kontroli, eksport Markdown, HTML i PDF bez zależności od JDBC i JavaFX. |
 | [openbullet-app-info](../../java/openbullet-app-info/pom.xml) | 3 | 11 | Historia zmian, porównania i eksport wydań, wersja kompilacji, licencja MIT i współtwórcy pobierani z zasobów JAR-a. |
 | [rurilib-values](../../java/rurilib-values/pom.xml) | 21 | 257 | Konwersje, czas, kolekcje, kompresja i lokalne pliki. [Audyt API](API.md) klasyfikuje 143 metody C# w wybranym zakresie, w tym 128 z odpowiednikiem w Javie. |
 | [openbullet-settings](../../java/openbullet-settings/pom.xml) | 18 | 199 | Preferencje, wygląd, motywy, kopie i dwa widoki JSON. Lokalny model wyglądu obejmuje 24 właściwości, zapis Web obejmuje cztery, a Desktop dwadzieścia. |
 | [openbullet-database](../../java/openbullet-database/pom.xml) | 16 | 112 | JDBC, transakcje, kopie SQLite, odtwarzanie, kontrola schematu i kluczy, repozytoria administracyjne. Kontrola siedmiu tabel nie oznacza pełnego mapowania siedmiu encji. |
-| [openbullet-migration](../../java/openbullet-migration/pom.xml) | 8 | 143 | Konfiguracja, lokalny odczyt danych, CLI, raporty, porównania, rotacja i odzyskiwanie historii. Osobno działają próby migracji i podpisane sesje kopii. |
+| [openbullet-migration](../../java/openbullet-migration/pom.xml) | 7 | 131 | Konfiguracja, lokalny odczyt danych, CLI, raporty, porównania, rotacja i odzyskiwanie historii. Osobno działają próby migracji i podpisane sesje kopii. |
 | [openbullet-web-settings](../../java/openbullet-web-settings/pom.xml) | 2 | 30 | [Dostępność HTTP](CORE.md#dostępność-http). Odczyt ograniczonego widoku przez HTTP, kontrakt OpenAPI i kontrola dostępu. |
-| [openbullet-desktop-settings](../../java/openbullet-desktop-settings/pom.xml) | 21 | 57 | [Historia zmian](DESKTOP.md#historia-zmian), [O programie](DESKTOP.md#o-programie), [Retencja kopii i rotacja kluczy](DESKTOP.md#miejsce-i-retencja), [Aktualizacje i odzyskiwanie](WYDANIA.md#aktualizacja-i-odzyskiwanie), [Instalatory MSI i DEB](DESKTOP.md#instalacja-bez-jdk), wspólne okno, [diagnostyka](DESKTOP.md#diagnostyka), preferencje ogólne, edytor kolorów, podgląd JavaFX, import i eksport palet CSS oraz [historia z wymianą archiwów, zmianą hasła i odzyskiwaniem](DESKTOP.md#przenoszenie-i-odzyskiwanie-historii). |
-| **Razem** | **92** | **812** | **Osiem modułów Java 27** |
+| [openbullet-desktop-settings](../../java/openbullet-desktop-settings/pom.xml) | 22 | 59 | [Raporty](DESKTOP.md#raporty), [Historia zmian](DESKTOP.md#historia-zmian), [O programie](DESKTOP.md#o-programie), [Retencja kopii i rotacja kluczy](DESKTOP.md#miejsce-i-retencja), [Aktualizacje i odzyskiwanie](WYDANIA.md#aktualizacja-i-odzyskiwanie), [Instalatory MSI i DEB](DESKTOP.md#instalacja-bez-jdk), wspólne okno, [diagnostyka](DESKTOP.md#diagnostyka), preferencje ogólne, edytor kolorów, podgląd JavaFX, import i eksport palet CSS oraz [historia z wymianą archiwów, zmianą hasła i odzyskiwaniem](DESKTOP.md#przenoszenie-i-odzyskiwanie-historii). |
+| **Razem** | **93** | **816** | **Osiem modułów Java 27** |
 
-Liczby plików obejmują `src/main/java`. Wyniki testów pochodzą z pełnego `clean verify` z bazami EF Core. [CI](https://github.com/chirty93-cloud/OpenBullet2/actions/workflows/java-values.yml?query=branch%3Amigration%2Fjava-27) zakończyło się sukcesem na Ubuntu i Windows dla en-US/UTC oraz pl-PL/Europe/Warsaw. Na Windows dwa testy dowiązań symbolicznych są pomijane. Dwanaście testów awarii procesu wchodzi już w liczbę testów modułu migracji.
+Liczby plików obejmują `src/main/java`. Wyniki testów pochodzą z pełnego `clean verify` z bazami EF Core. [CI](https://github.com/chirty93-cloud/OpenBullet2/actions/workflows/java-values.yml?query=branch%3Amigration%2Fjava-27) zakończyło się sukcesem na Ubuntu i Windows dla en-US/UTC oraz pl-PL/Europe/Warsaw. Na Windows dwa testy dowiązań symbolicznych są pomijane. Dwanaście testów awarii procesu wchodzi już w liczbę testów modułu raportowania.
 
 [Inwentaryzacja Core](CORE.md#pokrycie-w-javie-27) obejmuje 53 typy. Dziewięć ma pełne lub częściowe odwzorowanie w zakresie opisanym w tabeli Core. Trzy są zachowywane w JSON bez interpretacji, jeden wymaga przeglądu ochrony danych, a 40 pozostaje poza zakresem administracyjnym. Nie ma wiarygodnego procentu ukończenia całej aplikacji. Inwentaryzacja Core nie obejmuje kosztu przeniesienia hostów, interfejsów ani dystrybucji.
 
@@ -38,6 +38,7 @@ flowchart LR
     A --> R[openbullet-reporting]
     M --> R
     UI --> R
+    R --> G
     R --> PDF[Apache PDFBox i Liberation Sans]
     PDF --> JD[java.desktop]
     A --> CLog[CHANGELOG.md w JAR]
@@ -76,7 +77,7 @@ flowchart LR
 | [UpdateDialog](../../java/openbullet-desktop-settings/src/main/java/org/openbullet/desktop/UpdateDialog.java) | `UpdatePackages` sprawdza pakiety przez `ReleaseSignature`. `DesktopInstaller` przeprowadza instalację i powrót do poprzedniej wersji. `UpdateArchive`, `UpdateStorage` i `TrustedKeys` współdzielą blokadę zmian. |
 | [AdminCli](../../java/openbullet-migration/src/main/java/org/openbullet/migration/AdminCli.java) | `config` korzysta z konfiguracji startowej. `diagnose` uruchamia odczyt aplikacji. `integrity` używa bezpośrednio wzorca schematu i pełnej kontroli SQLite. `report` łączy wyniki obu odczytów. |
 | [ApplicationBootstrap](../../java/openbullet-migration/src/main/java/org/openbullet/migration/ApplicationBootstrap.java) | Wybiera ścieżki przez `UserDataDirectoryProvider` i przygotowuje `ApplicationDiagnostics`. [ApplicationService](../../java/openbullet-migration/src/main/java/org/openbullet/migration/ApplicationService.java) łączy `UiSettingsReader` z `AdministrativeService`. Sam czytnik ustawień działa również niezależnie w `openbullet-settings`. |
-| [ReportHistory](../../java/openbullet-migration/src/main/java/org/openbullet/migration/ReportHistory.java) | Korzysta z plików JSON, blokady i sumy SHA-256. Weryfikacja archiwum działa bez otwierania SQLite. Wynik weryfikacji archiwum jest niezależny od stanu opisanej bazy. |
+| [ReportHistory](../../java/openbullet-reporting/src/main/java/org/openbullet/reporting/ReportHistory.java) | Korzysta z plików JSON, blokady i sumy SHA-256. Weryfikacja archiwum działa bez otwierania SQLite. Wynik weryfikacji archiwum jest niezależny od stanu opisanej bazy. |
 | [BackupSession](../../java/openbullet-migration/src/main/java/org/openbullet/migration/BackupSession.java) | Łączy `SettingsBackup`, `DatabaseBackup` i `ThemeBackup`. [VerifySession](../../java/openbullet-migration/src/main/java/org/openbullet/migration/VerifySession.java) sprawdza podpis i sumy. [MigrationRehearsal](../../java/openbullet-migration/src/main/java/org/openbullet/migration/MigrationRehearsal.java) sprawdza odtworzenie na kopiach roboczych. |
 
 ### Hosty i klienci w istniejącym rozwiązaniu
@@ -110,7 +111,7 @@ Poniższe pozycje są propozycją kolejnych zmian.
 
 ### Wygląd na pulpicie
 
-Etap 4b obejmuje siedem widoków ze wspólną nawigacją i obsługą błędów. Diagnostyka korzysta z mechanizmu kontroli integralności SQLite używanego przez CLI. Formularz ogólny sprawdza poprawność danych i przywraca domyślne preferencje lokalne. [Moduł JavaFX](DESKTOP.md) obsługuje wybór motywu, podgląd kolorów i zapis ustawień z kopią poprzednich wartości. Testy sceny korzystają z trybu Headless. Pozostałe ekrany WPF nadal działają w C#.
+Etap 4b obejmuje osiem widoków ze wspólną nawigacją i obsługą błędów. Diagnostyka korzysta z mechanizmu kontroli integralności SQLite używanego przez CLI. Formularz ogólny sprawdza poprawność danych i przywraca domyślne preferencje lokalne. [Moduł JavaFX](DESKTOP.md) obsługuje wybór motywu, podgląd kolorów i zapis ustawień z kopią poprzednich wartości. Testy sceny korzystają z trybu Headless. Pozostałe ekrany WPF nadal działają w C#.
 
 ### Odczyt Web
 

@@ -19,7 +19,7 @@ Z [GitHub Actions](https://github.com/chirty93-cloud/OpenBullet2/actions/workflo
 Pobierz `desktop-installer-Windows-x64`. W katalogu rozpakowanego instalatora uruchom PowerShell.
 
 ```powershell
-$msi = "OpenBulletDesktop-0.1.10-windows-x64.msi"
+$msi = "OpenBulletDesktop-0.1.11-windows-x64.msi"
 $expected = (Get-Content "$msi.sha256" -Raw).Split(" ")[0]
 if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne $expected) { throw "Niezgodna suma SHA-256" }
 Start-Process -FilePath $msi -Wait
@@ -34,8 +34,8 @@ Instalacja dotyczy bieżącego użytkownika. Uruchom **OpenBulletDesktop** z men
 Pobierz `desktop-installer-Linux-x64`. W dystrybucji zgodnej z pakietami DEB i zależnościami GTK 3 wykonaj poniższe polecenia w katalogu rozpakowanego instalatora.
 
 ```sh
-sha256sum -c OpenBulletDesktop-0.1.10-linux-x64.deb.sha256 &&
-  sudo apt install ./OpenBulletDesktop-0.1.10-linux-x64.deb
+sha256sum -c OpenBulletDesktop-0.1.11-linux-x64.deb.sha256 &&
+  sudo apt install ./OpenBulletDesktop-0.1.11-linux-x64.deb
 ```
 
 W środowisku graficznym uruchom `/opt/openbullet-desktop/bin/OpenBulletDesktop`. Dane znajdują się w `$XDG_DATA_HOME/OpenBulletDesktop/UserData` lub domyślnie w `~/.local/share/OpenBulletDesktop/UserData`.
@@ -71,6 +71,7 @@ Dla wersji angielskiej użyj `-Duser.language=en`. Bez tej opcji obowiązuje ję
 | Alt+5 | Aktualizacje | Odświeża historię, rozmiary kopii, limity i zaufane klucze. |
 | Alt+6 | O programie | Dane są częścią pakietu i pozostają stałe. |
 | Alt+7 | Historia zmian | F5 ponownie wczytuje zasób i zachowuje filtr. |
+| Alt+8 | Raporty | Ponownie sprawdza i odczytuje wybrane archiwum. |
 
 Ctrl+S działa w aktywnym formularzu. Zmiana widoku zachowuje wersje robocze obu formularzy, blokuje otwartą historię i anuluje oczekiwanie na wynik diagnostyki. [Wspólny pasek błędów](../../java/openbullet-desktop-settings/src/main/java/org/openbullet/desktop/DesktopErrors.java) wyświetla tłumaczone komunikaty bez ścieżek, zapytań SQL ani treści wyjątków. Błędy walidacji formularzy pozostają przy polach.
 
@@ -114,6 +115,15 @@ Pulpit usuwa zakończone kopie od najstarszej, jeśli przekraczają choć jeden 
 4. Aby zakończyć rotację, zaznacz stary klucz i wybierz **Usuń zaufanie**. **Zastąp wybrany klucz** umożliwia natychmiastową wymianę w jednym zapisie. Gdy stary klucz został przejęty, wycofaj go od razu. Usunięcie ostatniego klucza blokuje instalację i odzyskiwanie wymagające podpisów.
 
 Aplikacja nie pobiera kluczy ani informacji o ich unieważnieniu. W czasie oczekującego odzyskiwania zmiana zaufania i retencji jest zablokowana. W razie konfliktu po zmianach w innym oknie użyj F5.
+
+## Raporty
+
+1. Otwórz **Raporty** (Alt+8), kliknij **Otwórz archiwum…** i wskaż katalog utworzony przez [polecenie CLI](README.md) `report … --history <katalog>`. Używaj osobnego katalogu dla każdej bazy i hosta. Ekran czyta archiwalne pomiary JSON, w tym błędne i pominięte kontrole. Luźne pliki PDF, HTML i Markdown nie zawierają pełnych danych pomiarowych i nie są importowane.
+2. Wyszukaj numer raportu, datę UTC w formacie `RRRR-MM-DD` lub host. Filtr wyniku uwzględnia wszystkie etapy kontroli. Trend integralności na liście odnosi się do poprzedniego pomiaru z licznikami, także gdy jest ukryty przez filtr.
+3. Zaznacz **Porównaj z wcześniejszym raportem**. Wybierz starszy pomiar z tego archiwum. Podgląd zawiera oba wyniki oraz różnice liczników (nowszy minus starszy). Wzrost choć jednego licznika oznacza regresję. Gdy brakuje pomiaru albo liczba tabel się różni, pojawia się „Brak porównania”.
+4. Kliknij **Eksportuj raport…** i wybierz nowy plik Markdown, HTML lub PDF. Eksport obejmuje bieżący podgląd pojedynczego pomiaru lub porównania. Nazwy plików źródłowych, dodatkowe pola i dowolne komunikaty błędów z JSON pozostają poza podglądem.
+
+Odczyt i weryfikacja działają w tle bez otwierania SQLite. Archiwum pozostaje bez zmian. F5 i powrót na ekran ponownie wczytują dane. Niezgodność sumy, brak manifestu w niepustej historii lub przerwana rotacja blokują podgląd i eksport. W razie przerwanej rotacji użyj `verify-history <katalog>` w CLI, a następnie odśwież ekran. Suma SHA-256 sprawdza spójność plików, nie potwierdza ich pochodzenia.
 
 ## Diagnostyka
 
