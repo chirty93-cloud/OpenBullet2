@@ -7,6 +7,8 @@ import re
 import shutil
 import subprocess
 import tempfile
+import zipfile
+from xml.sax.saxutils import quoteattr
 
 JAVA = Path(__file__).resolve().parents[1]
 TARGET = JAVA / "openbullet-desktop-settings" / "target"
@@ -80,6 +82,31 @@ def extract(installer, target):
     return target / "opt/openbullet-desktop"
 
 
+def profile_action(work):
+    """Use the current JDK's WiX template and run before legacy MSI cleanup."""
+    resources = work / "resources"
+    resources.mkdir()
+    run("cmd.exe", "/d", "/c", JAVA / "tools/build_profile_action.cmd", cwd=resources)
+    with zipfile.ZipFile(JDK / "jmods/jdk.jpackage.jmod") as module:
+        template = module.read("classes/jdk/jpackage/internal/resources/main.wxs").decode("utf-8")
+    binary = quoteattr(str(resources / "profile.dll"))
+    hooks = {
+        "<InstallExecuteSequence>": f"""<Binary Id="ProfileDll" SourceFile={binary}/>
+    <CustomAction Id="PreserveProfile" BinaryKey="ProfileDll" DllEntry="PreserveProfile"
+                  Execute="immediate" Return="check"/>
+    <InstallExecuteSequence>""",
+        '<RemoveExistingProducts Before="CostInitialize"/>':
+            '<Custom Action="PreserveProfile" Before="RemoveExistingProducts">NOT Installed AND JP_UPGRADABLE_FOUND</Custom>\n'
+            '      <RemoveExistingProducts Before="CostInitialize"/>',
+    }
+    for marker, replacement in hooks.items():
+        if template.count(marker) != 1:
+            raise RuntimeError("Review updated jpackage MSI sequence before packaging")
+        template = template.replace(marker, replacement)
+    (resources / "main.wxs").write_text(template, encoding="utf-8")
+    return resources
+
+
 def build():
     if platform.system() not in ("Windows", "Linux") or platform.machine().lower() not in ("x86_64", "amd64"):
         raise RuntimeError("Build on Linux x64 or Windows x64")
@@ -118,7 +145,7 @@ def build():
         image = work / "image" / NAME
         verify(image, work / "test image")
         if WINDOWS:
-            options = ["--win-per-user-install", "--win-menu", "--win-shortcut",
+            options = ["--resource-dir", profile_action(work), "--win-per-user-install", "--win-menu", "--win-shortcut",
                        "--win-upgrade-uuid", "e98940cc-7480-4b44-8d74-8a6c64ba2776"]
         else:
             options = ["--linux-package-name", "openbullet-desktop", "--linux-shortcut",

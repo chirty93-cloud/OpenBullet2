@@ -106,7 +106,8 @@ def main():
     else:
         base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
     profile = base / NAME / "UserData"
-    if versions() or profile.exists():
+    upgraded_profile = base / "OpenBulletDesktopData/UserData" if WINDOWS else profile
+    if versions() or profile.exists() or upgraded_profile.exists():
         raise RuntimeError("Installation or profile already exists")
     with tempfile.TemporaryDirectory() as work:
         work = Path(work)
@@ -118,9 +119,10 @@ def main():
         (profile / "dane użytkownika.txt").write_text("Łódź", encoding="utf-8")
         expected = snapshot(profile)
         change(upgrade)
+        profile = upgraded_profile
         new = installed(VERSION, work / "after")
         if not Path((work / "after/profile").read_text(encoding="utf-8")).samefile(profile):
-            raise RuntimeError("Upgrade changed the default data directory")
+            raise RuntimeError("Unexpected data directory after upgrade")
         check_data(profile, expected)
         change(upgrade, remove=True)
         for path in (old, new):

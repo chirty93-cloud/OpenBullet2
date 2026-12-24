@@ -41,7 +41,7 @@ public final class DesktopSettings {
         if (base == null || !base.isAbsolute()) {
             base = windows ? Path.of(home, "AppData", "Local") : Path.of(home, ".local", "share");
         }
-        return base.resolve("OpenBulletDesktop").resolve("UserData");
+        return base.resolve(windows ? "OpenBulletDesktopData" : "OpenBulletDesktop").resolve("UserData");
     }
 
     public static final class Window extends Application {
