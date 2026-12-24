@@ -1,0 +1,26 @@
+# openbullet-scenarios
+
+Biblioteka zapisuje i odczytuje syntetyczne osie dostępności z [openbullet-simulation](../openbullet-simulation/README.md). [Edytor JavaFX](../../docs/migracja-java-27/DESKTOP.md#scenariusze) korzysta z tych samych klas. Moduł nie wymaga JavaFX ani bazy danych.
+
+## Wersje JSON
+
+| Wersja | Zapis czasu w sekundach | Przykład |
+|---|---|---|
+| 1 | Nieujemna liczba całkowita | [Dziennik audytowy](examples/audit-v1.json) |
+| 2 | Tekst dziesiętny z opcjonalną kropką i maksymalnie dziewięcioma cyframi po niej | [Dostępność usługi](examples/service-v2.json) |
+
+Obie wersje definiuje [JSON Schema 2020-12](src/main/resources/scenario.schema.json). To kontrakty syntetycznych scenariuszy w Javie. Wersja dotyczy formatu pliku. Zapis zawsze tworzy nowy dokument v2. Wczytanie v1 nie zmienia źródła.
+
+[ScenarioJson](src/main/java/org/openbullet/scenarios/ScenarioJson.java) sprawdza pola i typy strumieniowo w trybie ścisłym Gson. Odrzuca nieznane wersje, nieznane lub powtórzone pola, wartości null, notację wykładniczą oraz nadmiarowe dane po obiekcie. Dodatkowe reguły domenowe wymagają dodatniego czasu trwania, przesunięć rosnących ściśle od zera lub później do końca okresu z wyłączeniem jego granicy i wartości mieszczących się w nieujemnym zakresie `Duration`. Brak odczytów oznacza nieznany stan.
+
+[ScenarioStore](src/main/java/org/openbullet/scenarios/ScenarioStore.java) odczytuje zwykły plik UTF-8 do 1 MiB i najwyżej 4096 odczytów. Przy zapisie najpierw tworzy kompletny plik tymczasowy w katalogu docelowym, następnie publikuje go pod nową nazwą przez dowiązanie twarde i usuwa nazwę tymczasową. Katalog musi obsługiwać dowiązania twarde. Istniejące pliki pozostają bez zmian.
+
+## Przykład w Javie
+
+```java
+var source = ScenarioStore.read(Path.of("examples/audit-v1.json"));
+var result = new TimelineSimulation().evaluate(source.scenario());
+ScenarioStore.saveAs(Path.of("audit-v2.json"), source.scenario());
+```
+
+W katalogu `java` uruchom `./mvnw -B -pl openbullet-scenarios -am clean verify` na JDK 27. Na Windows użyj `mvnw.cmd`.

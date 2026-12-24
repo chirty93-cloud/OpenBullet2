@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 2,
+  "control": "SERVICE_AVAILABILITY",
+  "horizonSeconds": "90",
+  "allowedInterruptionSeconds": "5",
+  "readings": [
+    {"offsetSeconds": "0", "health": "AVAILABLE"},
+    {"offsetSeconds": "20.25", "health": "UNAVAILABLE"},
+    {"offsetSeconds": "25.250000001", "health": "AVAILABLE"},
+    {"offsetSeconds": "75", "health": "UNKNOWN"}
+  ]
+}

@@ -66,6 +66,7 @@ public final class DesktopSettings {
                 if (failure instanceof RuntimeException) view.shell.errors.report(failure);
                 else previous.uncaughtException(source, failure);
             });
+            stage.setOnCloseRequest(event -> { if (!view.scenarios.discard(stage)) event.consume(); });
             stage.setOnHidden(event -> {
                 thread.setUncaughtExceptionHandler(previous);
                 view.shell.close();
@@ -100,6 +101,7 @@ public final class DesktopSettings {
         final DesktopShell shell;
         final DiagnosticsView diagnostics;
         final ReportsView reports;
+        final ScenariosView scenarios;
         private final Appearance model;
         private final ResourceBundle messages;
         private final ComboBox<String> themes = new ComboBox<>();
@@ -200,6 +202,8 @@ public final class DesktopSettings {
             shell.register(new DesktopShell.Page("releases", releases.page, releases::enter, idle, releases::refresh, idle));
             reports = new ReportsView(messages);
             shell.register(new DesktopShell.Page("reports", reports.page, reports::refresh, reports::leave, reports::refresh, idle));
+            scenarios = new ScenariosView(messages);
+            shell.register(new DesktopShell.Page("scenarios", scenarios.page, idle, idle, scenarios::validate, scenarios::saveAs));
             refresh();
         }
 

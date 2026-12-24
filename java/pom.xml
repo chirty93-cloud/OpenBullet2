@@ -10,6 +10,7 @@
 
     <modules>
         <module>openbullet-simulation</module>
+        <module>openbullet-scenarios</module>
         <module>openbullet-reporting</module>
         <module>openbullet-app-info</module>
         <module>rurilib-values</module>

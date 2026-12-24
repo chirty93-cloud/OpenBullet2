@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "control": "AUDIT_LOGGING",
+  "horizonSeconds": 600,
+  "allowedInterruptionSeconds": 120,
+  "readings": [
+    {"offsetSeconds": 0, "health": "AVAILABLE"},
+    {"offsetSeconds": 180, "health": "UNAVAILABLE"},
+    {"offsetSeconds": 300, "health": "AVAILABLE"}
+  ]
+}

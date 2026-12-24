@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Synthetic control availability",
+  "type": "object",
+  "required": ["schemaVersion", "control", "horizonSeconds", "allowedInterruptionSeconds", "readings"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {"enum": [1, 2]},
+    "control": {"enum": ["ACCOUNT_LOCKOUT", "RATE_LIMITING", "AUDIT_LOGGING", "SERVICE_AVAILABILITY"]},
+    "horizonSeconds": {},
+    "allowedInterruptionSeconds": {},
+    "readings": {
+      "type": "array", "maxItems": 4096,
+      "items": {
+        "type": "object", "required": ["offsetSeconds", "health"], "additionalProperties": false,
+        "properties": {
+          "offsetSeconds": {},
+          "health": {"enum": ["AVAILABLE", "UNAVAILABLE", "UNKNOWN"]}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "whole": {"type": "integer", "minimum": 0, "maximum": 9223372036854775807},
+    "exact": {"type": "string", "pattern": "^(0|[1-9][0-9]{0,18})([.][0-9]{1,9})?$"}
+  },
+  "if": {"properties": {"schemaVersion": {"const": 1}}},
+  "then": {"properties": {
+    "horizonSeconds": {"$ref": "#/$defs/whole", "minimum": 1},
+    "allowedInterruptionSeconds": {"$ref": "#/$defs/whole"},
+    "readings": {"items": {"properties": {"offsetSeconds": {"$ref": "#/$defs/whole"}}}}
+  }},
+  "else": {"properties": {
+    "horizonSeconds": {"$ref": "#/$defs/exact", "not": {"pattern": "^0([.]0+)?$"}},
+    "allowedInterruptionSeconds": {"$ref": "#/$defs/exact"},
+    "readings": {"items": {"properties": {"offsetSeconds": {"$ref": "#/$defs/exact"}}}}
+  }}
+}

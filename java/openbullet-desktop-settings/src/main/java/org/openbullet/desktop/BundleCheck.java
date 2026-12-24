@@ -64,6 +64,12 @@ final class BundleCheck {
                 ((javafx.scene.control.ToggleButton) view.scene.lookup("#reportsTab")).fire();
                 if (!view.scene.lookup("#reportsExport").isDisabled())
                     throw new IllegalStateException("Expected empty report browser");
+                ((javafx.scene.control.ToggleButton) view.scene.lookup("#scenariosTab")).fire();
+                if (view.scenarios.validate() == null) throw new IllegalStateException("Scenario editor unavailable");
+                var scenario = scratch.resolve("scenario.json");
+                org.openbullet.scenarios.ScenarioStore.saveAs(scenario, view.scenarios.validate());
+                if (!org.openbullet.scenarios.ScenarioStore.read(scenario).scenario().equals(view.scenarios.validate()))
+                    throw new IllegalStateException("Scenario round trip failed");
             } finally {
                 stage.close();
             }

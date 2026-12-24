@@ -767,4 +767,52 @@ class DesktopSettingsTest {
             assertFalse(export.isDisabled());
         });
     }
+
+    @Test void scenarioEditorPreservesDraftAndValidatesEachReading() throws Exception {
+        show(Locale.forLanguageTag("pl"), view -> {
+            var scene = view.scene;
+            scene.getAccelerators().get(new KeyCodeCombination(KeyCode.DIGIT9,
+                    javafx.scene.input.KeyCombination.ALT_DOWN)).run();
+            var readings = (javafx.scene.control.TextArea) scene.lookup("#scenarioReadings");
+            var status = (javafx.scene.control.Label) scene.lookup("#scenarioStatus");
+            var preview = (javafx.scene.control.Label) scene.lookup("#scenarioPreview");
+            assertTrue(preview.getText().contains("W limicie"));
+            readings.setText("0 AVAILABLE\n0 UNKNOWN");
+            view.scenarios.save(root.resolve("invalid.json"));
+            assertFalse(Files.exists(root.resolve("invalid.json")));
+            assertTrue(status.getText().contains("wierszu 2"));
+            assertTrue(preview.getText().isEmpty());
+            ((ToggleButton) scene.lookup("#generalTab")).fire();
+            ((ToggleButton) scene.lookup("#scenariosTab")).fire();
+            assertEquals("0 AVAILABLE\n0 UNKNOWN", readings.getText());
+            readings.setText("0 UNAVAILABLE");
+            scene.getAccelerators().get(new KeyCodeCombination(KeyCode.F5)).run();
+            assertTrue(preview.getText().contains("Przekroczony limit"));
+        });
+    }
+
+    @Test void scenarioFileRoundTripAndFailedImportKeepEditorContents() throws Exception {
+        show(Locale.ENGLISH, view -> {
+            ((ToggleButton) view.scene.lookup("#scenariosTab")).fire();
+            var readings = (javafx.scene.control.TextArea) view.scene.lookup("#scenarioReadings");
+            var status = (javafx.scene.control.Label) view.scene.lookup("#scenarioStatus");
+            var target = root.resolve("Łódź.json");
+            var editor = view.scenarios;
+            readings.setText("0.001 UNKNOWN");
+            editor.save(target);
+            waitForWorker(editor.page);
+            assertTrue(status.getText().contains("Saved JSON v2"));
+            readings.clear();
+            editor.open(target);
+            waitForWorker(editor.page);
+            assertEquals("0.001 UNKNOWN", readings.getText());
+            editor.open(Files.writeString(root.resolve("broken.json"), "{"));
+            waitForWorker(editor.page);
+            assertEquals("0.001 UNKNOWN", readings.getText());
+            assertTrue(status.getText().contains("Cannot open"));
+            editor.save(target);
+            waitForWorker(editor.page);
+            assertTrue(status.getText().contains("already exists"));
+        });
+    }
 }
