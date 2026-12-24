@@ -82,18 +82,10 @@ def main():
         check_data(profile, expected)
         state = work / "state"
 
-        def fail_after_install(version, scratch):
-            installed(version, scratch)
-            if version == VERSION:
-                raise RuntimeError("Injected post-install failure")
-
-        try:
-            update(STABLE, VERSION, stable, upgrade, state, check=fail_after_install)
-        except RuntimeError as error:
-            if str(error.__cause__) != "Injected post-install failure":
-                raise
-        else:
-            raise RuntimeError("Failed update was accepted")
+        # Exercise the shipped Java recovery engine and a detached copy on real installers.
+        classpath = os.pathsep.join(str(TARGET / part) for part in ("test-classes", "classes", "lib/*"))
+        run("java", "-cp", classpath, "org.openbullet.desktop.InstallerRehearsal",
+            work / "java-recovery", STABLE, VERSION, stable, upgrade)
         if versions() != [STABLE] or (state / "pending.json").exists():
             raise RuntimeError("Failed upgrade did not restore the previous installation")
         check_data(profile, expected)

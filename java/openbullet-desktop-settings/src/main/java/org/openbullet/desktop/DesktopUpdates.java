@@ -12,7 +12,7 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 import javax.net.ssl.HttpsURLConnection;
 
-/** Notification only. Never use a URL supplied by release metadata. */
+/** Never use a URL supplied by release metadata. */
 final class DesktopUpdates {
     private static final String REPO = "chirty93-cloud/OpenBullet2";
     private static final String PREFIX = "desktop-v";
@@ -69,7 +69,8 @@ final class DesktopUpdates {
         return latest.equals(current) ? Optional.empty() : Optional.of(latest);
     }
 
-    private static int[] parts(String version) {
+    static int[] parts(String version) {
+        if (!VERSION.matcher(version).matches()) throw new IllegalArgumentException();
         return java.util.Arrays.stream(version.split("[.]")).mapToInt(Integer::parseInt).toArray();
     }
 

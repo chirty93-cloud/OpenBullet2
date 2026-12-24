@@ -47,6 +47,8 @@ public final class DesktopSettings {
     public static final class Window extends Application {
         @Override public void start(Stage stage) {
             var args = getParameters().getUnnamed();
+            var updates = new UpdateDialog(stage, ResourceBundle.getBundle("desktop"));
+            if (updates.start(args)) return;
             View view;
             try {
                 var directory = dataDirectory(args, System.getProperty("jpackage.app-path") != null,
@@ -82,7 +84,7 @@ public final class DesktopSettings {
                     var latest = DesktopUpdates.check(current, channel, DesktopUpdates::fetch);
                     latest.ifPresent(version -> javafx.application.Platform.runLater(() -> {
                         if (stage.isShowing()) view.shell.updateNotice(version,
-                                () -> getHostServices().showDocument(DesktopUpdates.page(version)));
+                                () -> updates.download(current, version));
                     }));
                 } catch (IOException | RuntimeException unavailable) {
                     javafx.application.Platform.runLater(() -> {
