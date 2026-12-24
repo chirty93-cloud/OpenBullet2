@@ -11,8 +11,8 @@ Stan prac na gałęzi `migration/java-27`. **Działa lokalna diagnostyka i prób
 | [openbullet-database](../../java/openbullet-database/pom.xml) | 16 | 112 | JDBC, transakcje, kopie SQLite, odtwarzanie, kontrola schematu i kluczy, repozytoria administracyjne. Kontrola siedmiu tabel nie oznacza pełnego mapowania siedmiu encji. |
 | [openbullet-migration](../../java/openbullet-migration/pom.xml) | 8 | 132 | Konfiguracja, lokalny odczyt danych, CLI, raporty, porównania, rotacja i odzyskiwanie historii. Osobno działają próby migracji i podpisane sesje kopii. |
 | [openbullet-web-settings](../../java/openbullet-web-settings/pom.xml) | 1 | 28 | Odczyt ograniczonego widoku przez HTTP, kontrakt OpenAPI i kontrola dostępu. |
-| [openbullet-desktop-settings](../../java/openbullet-desktop-settings/pom.xml) | 2 | 9 | Podgląd JavaFX, kolory i zapis wyboru motywu oraz zawijania wierszy. |
-| **Razem** | **64** | **725** | **Sześć modułów Java 27** |
+| [openbullet-desktop-settings](../../java/openbullet-desktop-settings/pom.xml) | 3 | 13 | Preferencje ogólne, podgląd JavaFX, kolory i zapis wyboru motywu oraz zawijania wierszy. |
+| **Razem** | **65** | **729** | **Sześć modułów Java 27** |
 
 Liczby plików obejmują `src/main/java`. Wyniki testów pochodzą z pełnego `clean verify` z bazami EF Core. [CI](https://github.com/chirty93-cloud/OpenBullet2/actions/workflows/java-values.yml?query=branch%3Amigration%2Fjava-27) zakończyło się sukcesem na Ubuntu i Windows dla en-US/UTC oraz pl-PL/Europe/Warsaw. Na Windows dwa testy dowiązań symbolicznych są pomijane. Dwanaście testów awarii procesu wchodzi już w liczbę testów modułu migracji.
 
@@ -78,7 +78,7 @@ Poniższe pozycje są propozycją kolejnych zmian.
 
 ### Wygląd na pulpicie
 
-Etap 4b zakończony na poziomie pierwszego widoku. [Moduł JavaFX](DESKTOP.md) obsługuje wybór motywu, podgląd kolorów i zapis ustawień z kopią poprzednich wartości. Testy sceny korzystają z trybu Headless. Pozostałe ekrany WPF nadal działają w C#.
+Etap 4b obejmuje dwa widoki ze wspólną nawigacją. Formularz ogólny sprawdza poprawność danych i przywraca domyślne preferencje lokalne. [Moduł JavaFX](DESKTOP.md) obsługuje wybór motywu, podgląd kolorów i zapis ustawień z kopią poprzednich wartości. Testy sceny korzystają z trybu Headless. Pozostałe ekrany WPF nadal działają w C#.
 
 ### Odczyt Web
 

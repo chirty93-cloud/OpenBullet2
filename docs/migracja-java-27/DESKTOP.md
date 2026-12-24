@@ -1,4 +1,4 @@
-# Ustawienia wyglądu w JavaFX
+# Ustawienia ogólne i wygląd w JavaFX
 
 [openbullet-desktop-settings](../../java/openbullet-desktop-settings) to samodzielny ekran ustawień działający lokalnie bez SQLite. Wykorzystuje [wspólny model Web i Desktop](CORE.md#ustawienia-web-i-desktop-bez-sqlite). Poniższy zrzut przedstawia polski interfejs z przykładowym motywem Ocean.
 
@@ -13,6 +13,25 @@ java -Duser.language=pl --module-path target/lib --add-modules javafx.controls -
 ```
 
 Dla wersji angielskiej użyj `-Duser.language=en`. Bez tej opcji obowiązuje język JVM. Ostatni argument to zaufany katalog danych z plikiem `OpenBulletSettings.json` i opcjonalnym podkatalogiem `Themes`. Domyślnie jest to `UserData` względem katalogu roboczego. Ekran nie przetwarza `appsettings.json`. Pracuj na kopii [przykładów](../../java/openbullet-desktop-settings/examples), jeśli zamierzasz zapisywać zmiany.
+
+## Ustawienia ogólne i nawigacja
+
+Zakładki **Wygląd** i **Ogólne** zachowują osobne wersje robocze do zamknięcia okna. Ctrl+S zapisuje tylko aktywny formularz. F5 odrzuca jego zmiany i wczytuje dane z dysku. Przed zamknięciem okna zapisz każdą zmienioną zakładkę.
+
+![Ogólne z wartościami domyślnymi](ogolne-javafx.png)
+
+[Formularz](../../java/openbullet-desktop-settings/src/main/java/org/openbullet/desktop/GeneralEditor.java) obsługuje cztery lokalne pola sekcji `GeneralSettings`.
+
+| Pole | Domyślnie | Zasady |
+|---|---|---|
+| `Culture` | `en` | Znacznik BCP 47 z językiem, np. `pl-PL`. Sprawdzana jest składnia. Język okna pozostaje zgodny z JVM. |
+| `UpdateChannel` | 0 | Stabilny (0), testowy (1) lub wyłączony (2). Nieznany numer zostaje w pliku do chwili zmiany kanału. |
+| `WarnConfigNotSaved` | włączone | Ostrzeżenie o niezapisanej konfiguracji. |
+| `WarnDangerousConfig` | włączone | Ostrzeżenie przed niebezpieczną konfiguracją. |
+
+**Przywróć domyślne** wypełnia formularz wartościami z modelu Core. Dopiero zapis zmienia plik. Przycisk zapisu jest niedostępny przy błędnych lub niezmienionych danych. Gdy preferencje na dysku różnią się od wczytanych, formularz blokuje nadpisanie i proponuje F5. Unikaj równoczesnej edycji z innych procesów.
+
+[LocalPreferencesStore](../../java/openbullet-settings/src/main/java/org/openbullet/settings/LocalPreferencesStore.java) zapisuje tylko zmienione pola i tworzy lokalną, nieszyfrowaną kopię czterech poprzednich wartości w `LocalPreferences.bak.json`. Pozostałe pola JSON pozostają bez zmian.
 
 ## Podgląd i zapis
 

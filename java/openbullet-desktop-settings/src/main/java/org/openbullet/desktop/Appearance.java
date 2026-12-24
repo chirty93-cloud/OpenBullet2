@@ -35,6 +35,8 @@ final class Appearance {
         service = new OpenBulletSettingsService(paths);
     }
 
+    OpenBulletSettingsService service() { return service; }
+
     UiSettings load() throws IOException { return reader.load(); }
 
     List<String> names() throws IOException {

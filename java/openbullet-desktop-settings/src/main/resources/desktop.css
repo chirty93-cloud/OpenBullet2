@@ -17,3 +17,9 @@
 .tile { -fx-padding: 6 10; -fx-background-radius: 6; -fx-font-size: 13px; }
 .chip { -fx-background-color: #f3f5fa; -fx-background-radius: 8; -fx-padding: 7 6; }
 .hex { -fx-font-family: monospace; -fx-font-size: 12px; }
+.toggle-button { -fx-background-color: transparent; -fx-text-fill: #435077; -fx-padding: 9 14; -fx-background-radius: 9; -fx-cursor: hand; }
+.toggle-button:hover { -fx-background-color: #e6e9f7; }
+.toggle-button:selected { -fx-background-color: #dedffd; -fx-text-fill: #373899; -fx-font-weight: bold; }
+.toggle-button:focused { -fx-effect: dropshadow(gaussian, #747bf0, 6, 0.6, 0, 0); }
+.text-field { -fx-padding: 9 12; }
+.error { -fx-text-fill: #ad233d; }

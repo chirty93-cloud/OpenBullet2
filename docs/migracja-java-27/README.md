@@ -10,7 +10,7 @@
 
 [openbullet-settings](../../java/openbullet-settings) obsługuje ustawienia wyglądu w lokalnym JSON, [motywy CSS](MODELE.md#e-motywy-css) i oba widoki dla klienta przeglądarkowego. Do odczytu i zapisu JSON używa Gson 2.15.0.
 
-[openbullet-desktop-settings](../../java/openbullet-desktop-settings) udostępnia [ekran JavaFX](DESKTOP.md) z podglądem palety i wyborem motywu bez bazy SQLite.
+[openbullet-desktop-settings](../../java/openbullet-desktop-settings) udostępnia [ekrany JavaFX](DESKTOP.md) z edytorem preferencji ogólnych, podglądem palety i wyborem motywu bez bazy SQLite.
 
 [openbullet-web-settings](../../java/openbullet-web-settings) obsługuje [ograniczony odczyt ustawień przez HTTP](CORE.md#ograniczony-odczyt-ustawień-przez-http). Moduł dostarcza procedurę obsługi żądania do osadzenia w serwerze JDK oraz [kontrakt OpenAPI 3.1](../../java/openbullet-web-settings/src/main/resources/openapi.json).
 
@@ -84,10 +84,10 @@
 | Weryfikacja podpisanego zestawu bez odszyfrowania | 8 |
 | Wybór źródeł podpisanej kopii Native i Web | 5 |
 | [HTTP ustawień Web i kontrola dostępu](CORE.md#ograniczony-odczyt-ustawień-przez-http) | 28 |
-| [Podgląd wyglądu JavaFX i motywy](DESKTOP.md) | 9 |
-| **Razem** | **725** |
+| [Preferencje ogólne i wygląd JavaFX](DESKTOP.md) | 13 |
+| **Razem** | **729** |
 
-Pełny zestaw na Linuksie obejmuje 725 testów. Na Windows oczekujemy 723 wykonane testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+Pełny zestaw na Linuksie obejmuje 729 testów. Na Windows oczekujemy 727 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
@@ -678,7 +678,7 @@ Poniższa tabela opisuje długoterminowy zakres prac. [Bieżące priorytety](POS
 | 2. Dane i konsola | [Core](../../OpenBullet2.Core/OpenBullet2.Core.csproj) używa EF Core i SQLite. Oddzielić model od dostępu do danych. Kopie SQLite korzystają już z JDBC. Można wymagać zgodności schematu przy odtworzeniu. Można wykonać plan migracji na osobnej kopii. Dla rewizji `6b244ac7` dostępny jest [plan przeniesienia zgodnej bazy](MODELE.md). Zmiany między wersjami wymagają osobnych planów. [Console](../../OpenBullet2.Console/OpenBullet2.Console.csproj) zależy bezpośrednio od RuriLib, więc lokalne operacje, np. prezentacja rozmiarów, można przetestować przed ukończeniem bazy. | Na syntetycznej kopii SQLite porównać klucze, liczby rekordów, wartości puste, Unicode i daty. Sprawdzić ponowny import i odtworzenie kopii. Dla konsoli porównać tekst, strumień błędów i kody wyjścia. |
 | 3. Serwer | [Web](../../OpenBullet2.Web/OpenBullet2.Web.csproj) zależy od Core. Zdefiniować kontrakty OpenAPI dla zachowanych funkcji, np. ustawień użytkownika. Osobno zinwentaryzować zdarzenia SignalR. Zwykły WebSocket nie gwarantuje zgodności z klientem SignalR. | Testy kontraktowe obejmują statusy HTTP, nazwy pól JSON, brak uprawnień, niezależność danych użytkowników i zgodność komunikatów z klientem. |
 | 4. Przeglądarka | [Angular 17](../../openbullet2-web-client/package.json) zachować w pierwszym wydaniu. Jeśli cały interfejs ma powstawać w Javie, po ustabilizowaniu API zastąpić widoki stronami renderowanymi na serwerze, zaczynając od ustawień. | Porównać te same scenariusze użytkownika w obu wersjach. Sprawdzić dostępność z klawiatury, lokalizację i różnicę między milisekundami klienta a czasem serwera. |
-| 5. Pulpit | [Native](../../OpenBullet2.Native/OpenBullet2.Native.csproj) to WPF na Windows. Pierwszy [ekran ustawień JavaFX](DESKTOP.md) współdzieli model z Web. | Na Windows sprawdzić zapis i odczyt ustawień, skalowanie, nawigację klawiaturą i uruchomienie pakietu na czystym systemie. |
+| 5. Pulpit | [Native](../../OpenBullet2.Native/OpenBullet2.Native.csproj) to WPF na Windows. [Ekrany ustawień JavaFX](DESKTOP.md) współdzielą model z Web. | Na Windows sprawdzić zapis i odczyt ustawień, skalowanie, nawigację klawiaturą i uruchomienie pakietu na czystym systemie. |
 | 6. Wydania | `OpenBullet2.Updater.Core`, `OpenBullet2.Web.Updater` i `OpenBullet2.Native.Updater` tworzą niezależną rodzinę. Analizę testów można zacząć po etapie 1. Ostateczny format paczek zależy od serwera i klienta desktopowego. Uwzględnić CI, kontenery, skrypty i licencję MIT. Wycofać zbędne narzędzia natywne z nowej dystrybucji. | Sprawdzić podpisy i sumy kontrolne, instalację, aktualizację, przerwanie operacji i powrót do poprzedniej wersji bez utraty ustawień. Pakiet docelowy działa bez .NET. |
 
 ## 3. Przełączenie i powrót do poprzedniej wersji

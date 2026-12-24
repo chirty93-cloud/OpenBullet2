@@ -62,8 +62,19 @@ public final class DesktopSettings {
                     ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES));
             var reload = new Button(text("reload"));
             reload.setId("reload");
-            reload.setOnAction(e -> refresh());
-            var header = new HBox(14, label("◈", "brand-icon"), label(text("title"), "title"), spacer(), reload);
+            var general = new GeneralEditor(model.service(), messages);
+            var appearanceTab = new ToggleButton(text("appearance"));
+            var generalTab = new ToggleButton(text("general"));
+            appearanceTab.setId("appearanceTab");
+            generalTab.setId("generalTab");
+            var tabs = new ToggleGroup();
+            tabs.getToggles().addAll(appearanceTab, generalTab);
+            appearanceTab.setSelected(true);
+            reload.setOnAction(e -> {
+                if (generalTab.isSelected()) general.reload();
+                else refresh();
+            });
+            var header = new HBox(14, label("◈", "brand-icon"), label(text("title"), "title"), appearanceTab, generalTab, spacer(), reload);
             header.setAlignment(Pos.CENTER_LEFT);
             themes.setId("themes");
             themes.setMaxWidth(Double.MAX_VALUE);
@@ -97,15 +108,27 @@ public final class DesktopSettings {
             right.setMinWidth(390);
             HBox.setHgrow(right, Priority.ALWAYS);
             var columns = new HBox(18, controls, right);
-            var body = new VBox(20, header, columns, status);
+            var appearance = new VBox(20, columns, status);
+            var body = new VBox(20, header, appearance);
             body.getStyleClass().add("page");
             var scroll = new ScrollPane(body);
             scroll.setFitToWidth(true);
             scroll.setPannable(true);
+            tabs.selectedToggleProperty().addListener((o, previous, selected) -> {
+                if (selected == null) {
+                    tabs.selectToggle(previous);
+                    return;
+                }
+                body.getChildren().set(1, selected == generalTab ? general.page : appearance);
+                scroll.setVvalue(0);
+            });
             scene = new Scene(scroll, 1040, 650);
             scene.getStylesheets().add(DesktopSettings.class.getResource("/desktop.css").toExternalForm());
             scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F5), reload::fire);
-            scene.getAccelerators().put(new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN), save::fire);
+            scene.getAccelerators().put(new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN), () -> {
+                if (generalTab.isSelected()) general.save.fire();
+                else save.fire();
+            });
             refresh();
         }
 

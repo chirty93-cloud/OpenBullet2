@@ -2,6 +2,8 @@ package org.openbullet.desktop;
 
 import javafx.application.Platform;
 import javafx.scene.control.Button;
+import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.input.KeyCode;
@@ -96,6 +98,115 @@ class DesktopSettingsTest {
             reload.fire();
             assertFalse(view.scene.lookup("#wrap").isDisabled());
             assertTrue(view.scene.lookup("#themes").isDisabled());
+        });
+    }
+
+    @Test void validatesBeforeSavingAndKeepsUnknownChannel() throws Exception {
+        var file = Files.writeString(root.resolve("OpenBulletSettings.json"),
+                "{\"GeneralSettings\":{\"UpdateChannel\":71,\"Other\":42}}");
+        show(Locale.forLanguageTag("pl"), view -> {
+            var scene = view.scene;
+            ((ToggleButton) scene.lookup("#generalTab")).fire();
+            var culture = (TextField) scene.lookup("#culture");
+            var save = (Button) scene.lookup("#saveGeneral");
+            assertTrue(save.isDisabled());
+            for (String invalid : new String[]{"", "pl_PL", "pl-", "  ", "x-test"}) {
+                culture.setText(invalid);
+                assertTrue(scene.lookup("#validation").isVisible());
+                assertTrue(save.isDisabled());
+                save.fire();
+                assertFalse(Files.exists(root.resolve("LocalPreferences.bak.json")));
+            }
+            culture.setText("pl-PL");
+            assertFalse(scene.lookup("#validation").isVisible());
+            assertFalse(save.isDisabled());
+            save.fire();
+            var prefs = new Appearance(root).load().preferences();
+            assertEquals("pl-PL", prefs.culture());
+            assertEquals(71, prefs.updateChannelCode());
+            assertTrue(Files.readString(file).contains("\"Other\":42"));
+            assertTrue(Files.exists(root.resolve("LocalPreferences.bak.json")));
+        });
+    }
+
+    @Test void defaultsRequireSaveAndReloadDiscardsOnlyActiveDraft() throws Exception {
+        Files.writeString(root.resolve("OpenBulletSettings.json"),
+                "{\"GeneralSettings\":{\"Culture\":\"fr\",\"WarnConfigNotSaved\":false,"
+                        + "\"WarnDangerousConfig\":false,\"UpdateChannel\":2}}");
+        show(Locale.ENGLISH, view -> {
+            var scene = view.scene;
+            var model = new Appearance(root);
+            var prior = model.load();
+            ((CheckBox) scene.lookup("#wrap")).fire();
+            ((ToggleButton) scene.lookup("#generalTab")).fire();
+            var defaults = (Button) scene.lookup("#defaults");
+            defaults.fire();
+            var culture = (TextField) scene.lookup("#culture");
+            assertEquals("en", culture.getText());
+            assertEquals(prior.preferences(), model.load().preferences());
+            ((Button) scene.lookup("#reload")).fire();
+            assertEquals("fr", culture.getText());
+            defaults.fire();
+            scene.getAccelerators().get(new KeyCodeCombination(KeyCode.S,
+                    javafx.scene.input.KeyCombination.SHORTCUT_DOWN)).run();
+            var after = model.load();
+            assertEquals(new org.openbullet.settings.SettingsMigration.LocalPreferences("en", true, true, 0),
+                    after.preferences());
+            assertEquals(prior.desktop(), after.desktop());
+            ((ToggleButton) scene.lookup("#appearanceTab")).fire();
+            var save = (Button) scene.lookup("#save");
+            assertFalse(save.isDisabled());
+            save.fire();
+            assertEquals(after.preferences(), model.load().preferences());
+            assertNotEquals(prior.desktop().wordWrap(), model.load().desktop().wordWrap());
+        });
+    }
+
+    @Test void retainsDraftAcrossTabsAndRejectsStaleWrite() throws Exception {
+        show(Locale.ENGLISH, view -> {
+            var scene = view.scene;
+            var tab = (ToggleButton) scene.lookup("#generalTab");
+            tab.fire();
+            tab.fire();
+            assertTrue(tab.isSelected());
+            ((ComboBox<?>) scene.lookup("#channel")).getSelectionModel().select(1);
+            ((CheckBox) scene.lookup("#warnUnsaved")).fire();
+            ((ToggleButton) scene.lookup("#appearanceTab")).fire();
+            tab.fire();
+            assertEquals(1, ((ComboBox<?>) scene.lookup("#channel")).getSelectionModel().getSelectedIndex());
+            assertFalse(((CheckBox) scene.lookup("#warnUnsaved")).isSelected());
+            var file = Files.writeString(root.resolve("OpenBulletSettings.json"),
+                    "{\"GeneralSettings\":{\"Culture\":\"it\"}}");
+            ((Button) scene.lookup("#saveGeneral")).fire();
+            assertEquals("it", new Appearance(root).load().preferences().culture());
+            assertFalse(Files.exists(root.resolve("LocalPreferences.bak.json")));
+            Files.writeString(file, "{");
+            ((Button) scene.lookup("#reload")).fire();
+            assertTrue(scene.lookup("#saveGeneral").isDisabled());
+            Files.delete(file);
+            ((Button) scene.lookup("#reload")).fire();
+            assertFalse(scene.lookup("#culture").isDisabled());
+        });
+    }
+
+    @Test void savesChannelAndWarningsWithoutExpandingUnchangedFields() throws Exception {
+        show(Locale.ENGLISH, view -> {
+            var scene = view.scene;
+            ((ToggleButton) scene.lookup("#generalTab")).fire();
+            var channel = (ComboBox<?>) scene.lookup("#channel");
+            var save = (Button) scene.lookup("#saveGeneral");
+            ((CheckBox) scene.lookup("#warnDangerous")).fire();
+            channel.getSelectionModel().clearSelection();
+            assertTrue(save.isDisabled());
+            assertTrue(scene.lookup("#validation").isVisible());
+            channel.getSelectionModel().select(1);
+            save.fire();
+            var prefs = new Appearance(root).load().preferences();
+            assertFalse(prefs.warnDangerousConfig());
+            assertEquals(1, prefs.updateChannelCode());
+            String json = Files.readString(root.resolve("OpenBulletSettings.json"));
+            assertFalse(json.contains("Culture"));
+            assertFalse(json.contains("WarnConfigNotSaved"));
         });
     }
 }
