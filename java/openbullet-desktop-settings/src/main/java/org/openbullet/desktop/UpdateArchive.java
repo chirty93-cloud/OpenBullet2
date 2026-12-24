@@ -1,7 +1,6 @@
 package org.openbullet.desktop;
 
 import java.io.IOException;
-import java.nio.channels.FileChannel;
 import java.nio.file.*;
 import java.time.Instant;
 import java.util.*;
@@ -75,48 +74,53 @@ final class UpdateArchive {
     enum Action { VERIFY, REMOVE, REVERT }
 
     Path manage(Entry entry, Action action) throws Exception {
-        try (var channel = FileChannel.open(root.resolve("update.lock"), StandardOpenOption.CREATE,
-                StandardOpenOption.WRITE); var lock = channel.tryLock()) {
-            var dir = session(entry.id);
-            if (lock == null || !entry.available || !completed(dir)
-                    || !Files.notExists(root.resolve("pending-desktop"), NOFOLLOW_LINKS)
-                    || !Files.notExists(root.resolve("pending.json"), NOFOLLOW_LINKS)
-                    || !entry.plan.equals(Plan.read(dir))) throw new IOException("Protected backup");
-            if (action == Action.REMOVE) {
-                cleanup(dir);
-                record(dir, entry.plan, Event.REMOVED);
-                return null;
-            }
-            var plan = entry.plan;
-            if (action == Action.VERIFY) {
-                if (!plan.equals(Plan.verified(dir, plan.previous(), plan.next())))
-                    throw new IOException("Package mismatch");
-                return null;
-            }
-            if (!Files.isSameFile(image(), runningImage())
-                    || !plan.next().equals(System.getProperty("jpackage.app-version")))
-                throw new IOException("Wrong installed version");
-            // Do not execute an archived launcher. Stage a new copy of the running image.
-            var fresh = Files.createTempDirectory(root, "run-");
-            try {
-                for (String version : List.of(plan.previous(), plan.next())) {
-                    var folder = Files.createDirectory(fresh.resolve(version));
-                    for (String name : List.of("SHA256SUMS", "SHA256SUMS.asc", UpdatePackages.name(version))) {
-                        var source = dir.resolve(version).resolve(name);
-                        if (!Files.isRegularFile(source, NOFOLLOW_LINKS)) throw new IOException("Missing asset");
-                        Files.copy(source, folder.resolve(name));
-                    }
+        return storage().exclusive(() -> manageLocked(entry, action));
+    }
+
+    UpdateStorage storage() { return new UpdateStorage(root); }
+
+    Path manageLocked(Entry entry, Action action) throws Exception {
+        var dir = session(entry.id);
+        if (!entry.available || !completed(dir)
+                || !Files.notExists(root.resolve("pending-desktop"), NOFOLLOW_LINKS)
+                || !Files.notExists(root.resolve("pending.json"), NOFOLLOW_LINKS)
+                || !entry.plan.equals(Plan.read(dir))) throw new IOException("Protected backup");
+        if (action == Action.REMOVE) {
+            cleanup(dir);
+            record(dir, entry.plan, Event.REMOVED);
+            return null;
+        }
+        var plan = entry.plan;
+        if (action == Action.VERIFY) {
+            if (!plan.equals(Plan.verified(dir, plan.previous(), plan.next())))
+                throw new IOException("Package mismatch");
+            return null;
+        }
+        if (!Files.isSameFile(image(), runningImage())
+                || !plan.next().equals(System.getProperty("jpackage.app-version")))
+            throw new IOException("Wrong installed version");
+        // Do not execute an archived launcher. Stage a new copy of the running image.
+        UpdateStorage.requireSpace(root, UpdateStorage.size(dir.resolve(plan.previous()))
+                + UpdateStorage.size(dir.resolve(plan.next())) + UpdateStorage.size(image()));
+        var fresh = Files.createTempDirectory(root, "run-");
+        try {
+            for (String version : List.of(plan.previous(), plan.next())) {
+                var folder = Files.createDirectory(fresh.resolve(version));
+                for (String name : List.of("SHA256SUMS", "SHA256SUMS.asc", UpdatePackages.name(version))) {
+                    var source = dir.resolve(version).resolve(name);
+                    if (!Files.isRegularFile(source, NOFOLLOW_LINKS)) throw new IOException("Missing asset");
+                    Files.copy(source, folder.resolve(name));
                 }
-                if (!plan.equals(Plan.verified(fresh, plan.previous(), plan.next())))
-                    throw new IOException("Package mismatch");
-                copyImage(image(), fresh.resolve("image"));
-                new NativeMachine(fresh, fresh.resolve("image"), plan).check(plan.next());
-                Files.writeString(fresh.resolve("plan"), plan.encode(), StandardOpenOption.CREATE_NEW);
-                return fresh;
-            } catch (Exception failure) {
-                cleanup(fresh);
-                throw failure;
             }
+            if (!plan.equals(Plan.verified(fresh, plan.previous(), plan.next())))
+                throw new IOException("Package mismatch");
+            copyImage(image(), fresh.resolve("image"));
+            new NativeMachine(fresh, fresh.resolve("image"), plan).check(plan.next());
+            Files.writeString(fresh.resolve("plan"), plan.encode(), StandardOpenOption.CREATE_NEW);
+            return fresh;
+        } catch (Exception failure) {
+            cleanup(fresh);
+            throw failure;
         }
     }
 }

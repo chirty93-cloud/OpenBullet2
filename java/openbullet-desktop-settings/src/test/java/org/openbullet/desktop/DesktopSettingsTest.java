@@ -511,7 +511,11 @@ class DesktopSettingsTest {
             var tab = (ToggleButton) view.scene.lookup("#updatesTab");
             assertEquals("Aktualizacje", tab.getText());
             tab.fire();
-            assertNotNull(view.scene.lookup("#updateEvents"));
+            for (String id : java.util.List.of("updateEvents", "updateStorage", "autoRetention",
+                    "backupDays", "backupCount", "backupMiB", "saveRetention", "trustedKeys", "addTrust"))
+                assertNotNull(view.scene.lookup("#" + id));
+            assertTrue(view.scene.lookup("#rotateTrust").isDisabled());
+            assertTrue(view.scene.lookup("#retireTrust").isDisabled());
             for (String id : java.util.List.of("checkBackup", "removeBackup", "rollbackBackup"))
                 assertTrue(view.scene.lookup("#" + id).isDisabled());
         });

@@ -23,6 +23,9 @@ final class UpdateHistoryView {
     private final Button remove;
     private final ProgressIndicator working = new ProgressIndicator();
     private boolean busy;
+    private final UpdatePreferences preferences;
+    private final Label disk = new Label();
+    private java.util.Map<String, Long> sizes = java.util.Map.of();
 
     UpdateHistoryView(UpdateArchive archive, ResourceBundle texts) {
         this.archive = archive;
@@ -40,7 +43,7 @@ final class UpdateHistoryView {
                 var versions = entry.event() == Event.RESTORED ? plan.next() + " → " + plan.previous()
                         : plan.previous() + " → " + plan.next();
                 setText(date.format(entry.time()) + "    " + versions + "    " + text("event" + entry.event())
-                        + (entry.available() ? "   ·   " + text("backupAvailable") : ""));
+                        + (entry.available() ? "   ·   " + text("backupAvailable") + "  " + size(entry.id()) : ""));
             }
         });
         verify = button("checkBackup", Action.VERIFY);
@@ -52,7 +55,11 @@ final class UpdateHistoryView {
         help.setWrapText(true);
         status.setWrapText(true);
         var actions = new FlowPane(10, 10, verify, restore, remove, working);
-        page = new VBox(16, help, entries, actions, status);
+        preferences = new UpdatePreferences(archive.storage(), texts, this::refreshEvents);
+        disk.setWrapText(true);
+        disk.setId("updateStorage");
+        disk.getStyleClass().add("heading");
+        page = new VBox(16, disk, help, entries, actions, status, preferences);
         entries.getSelectionModel().selectedItemProperty().addListener((o, a, b) -> controls());
         controls();
     }
@@ -76,8 +83,22 @@ final class UpdateHistoryView {
     }
 
     void refresh() {
-        run(archive::list, rows -> {
-            entries.getItems().setAll(rows);
+        preferences.reload();
+        refreshEvents();
+    }
+
+    private String size(String id) {
+        return "%.1f MiB".formatted(sizes.getOrDefault(id, 0L) / (double) UpdateStorage.MIB);
+    }
+
+    private void refreshEvents() {
+        record Data(java.util.List<Entry> rows, UpdateStorage.Usage usage) {}
+        run(() -> new Data(archive.list(), archive.storage().usage()), data -> {
+            sizes = data.usage().sizes();
+            disk.setText(text("updateStorage").formatted(data.usage().total() / (double) UpdateStorage.MIB,
+                    data.usage().free() / (double) UpdateStorage.MIB));
+            entries.getItems().setAll(data.rows());
+            entries.refresh();
             status.setText("");
         });
     }
@@ -97,7 +118,7 @@ final class UpdateHistoryView {
         run(() -> archive.manage(entry, action), session -> {
             switch (action) {
                 case VERIFY -> status.setText(text("packagesVerified"));
-                case REMOVE -> refresh();
+                case REMOVE -> refreshEvents();
                 case REVERT -> new UpdateDialog(owner, texts).handoff(session, DesktopInstaller.Mode.REVERT);
             }
         });

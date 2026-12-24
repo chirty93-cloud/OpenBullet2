@@ -64,6 +64,7 @@ final class UpdateDialog {
                     }
                     updateMessage(text("updateVerifying"));
                     var plan = Plan.verified(session, current, next);
+                    UpdateStorage.requireSpace(session, UpdateStorage.size(image()));
                     copyImage(image(), session.resolve("image"));
                     new NativeMachine(session, session.resolve("image"), plan).check(current);
                     Files.writeString(session.resolve("plan"), plan.encode(), StandardOpenOption.CREATE_NEW);
@@ -89,7 +90,7 @@ final class UpdateDialog {
         dialog.setOnCloseRequest(event -> { if (!task.isDone()) task.cancel(); });
         task.setOnFailed(event -> {
             dialog.close();
-            error("updateFailed");
+            error(task.getException() instanceof FileSystemException ? "storageError" : "updateFailed");
         });
         task.setOnSucceeded(event -> {
             dialog.close();
@@ -125,7 +126,15 @@ final class UpdateDialog {
         var session = image.getParent();
         boolean helper = ROOT.equals(session.getParent()) && session.getFileName().toString().startsWith("run-")
                 && image.equals(session.resolve("image"));
-        if (!helper && !Files.exists(PENDING)) return false;
+        if (!helper && !Files.exists(PENDING)) {
+            Thread.startVirtualThread(() -> {
+                try { new UpdateStorage(ROOT).maintain(System.getProperty("jpackage.app-version")); }
+                catch (Exception failure) {
+                    System.getLogger("desktop").log(System.Logger.Level.WARNING, "Rescue maintenance deferred");
+                }
+            });
+            return false;
+        }
         try {
             if (!helper) {
                 String id = Files.readAllLines(PENDING).getFirst();

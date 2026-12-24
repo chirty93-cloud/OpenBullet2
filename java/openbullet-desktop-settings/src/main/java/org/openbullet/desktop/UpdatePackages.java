@@ -52,6 +52,8 @@ final class UpdatePackages {
                     continue;
                 }
                 if (status != 200) throw new IOException("Asset unavailable");
+                long size = connection.getContentLengthLong();
+                UpdateStorage.requireSpace(path.getParent(), size < 0 ? max : size);
                 try (var input = connection.getInputStream()) {
                     transfer(input, path, connection.getContentLengthLong(), max, progress);
                 }
