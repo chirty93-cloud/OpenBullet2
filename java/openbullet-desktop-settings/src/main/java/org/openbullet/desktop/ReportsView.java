@@ -35,10 +35,16 @@ final class ReportsView {
     private List<Measurement> rows = List.of();
     private Task<List<Measurement>> running;
     final ReportActions actions;
+    final HistoryTrends trends;
+    private final DatePicker from = new DatePicker(), to = new DatePicker();
     final VBox page;
 
     ReportsView(ResourceBundle texts) {
         this.texts = texts;
+        trends = new HistoryTrends(texts, row -> {
+            history.getSelectionModel().select(row);
+            history.scrollTo(row);
+        });
         actions = new ReportActions(texts, "reportsExport");
         choose.setId("reportsOpen");
         choose.setText(text("reportsOpen"));
@@ -62,7 +68,11 @@ final class ReportsView {
         filter.getSelectionModel().selectFirst();
         filter.setOnAction(_ -> filterRows());
         var clear = new Button(text("releaseClear"));
-        clear.setOnAction(_ -> { query.clear(); filter.getSelectionModel().selectFirst(); });
+        clear.setOnAction(_ -> resetFilters());
+        var resetDates = new Button(text("reportsResetDates"));
+        resetDates.disableProperty().bind(from.valueProperty().isNull().and(to.valueProperty().isNull()));
+        resetDates.setOnAction(_ -> { from.setValue(null); to.setValue(null); });
+        var dates = new FlowPane(10, 6, dateLabel(from, "reportsFrom"), from, dateLabel(to, "reportsTo"), to, resetDates);
         history.setId("reportsHistory");
         history.setAccessibleText(text("reports"));
         history.setPrefHeight(145);
@@ -92,8 +102,18 @@ final class ReportsView {
         VBox.setVgrow(preview, Priority.ALWAYS);
         HBox.setHgrow(query, Priority.ALWAYS);
         page = new VBox(10, new FlowPane(12, 8, choose, status), new HBox(10, filter, query, clear),
-                history, new FlowPane(10, 8, compare, earlier), preview, actions);
+                dates, trends, history, new FlowPane(10, 8, compare, earlier), preview, actions);
         select();
+    }
+
+    private Label dateLabel(DatePicker date, String key) {
+        date.setId(key);
+        date.setEditable(false);
+        date.setPrefWidth(155);
+        date.valueProperty().addListener((_, _, _) -> filterRows());
+        var label = new Label(text(key));
+        label.setLabelFor(date);
+        return label;
     }
 
     private javafx.stage.Window pageWindow() { return page.getScene().getWindow(); }
@@ -107,10 +127,16 @@ final class ReportsView {
 
     void open(Path path) {
         directory = path;
-        query.clear();
-        filter.getSelectionModel().selectFirst();
+        resetFilters();
         compare.setSelected(false);
         refresh();
+    }
+
+    private void resetFilters() {
+        query.clear();
+        filter.getSelectionModel().selectFirst();
+        from.setValue(null);
+        to.setValue(null);
     }
 
     void leave() {
@@ -118,6 +144,7 @@ final class ReportsView {
         running = null;
         choose.setDisable(false);
         rows = List.of();
+        trends.update(rows);
         history.getItems().clear();
         select();
     }
@@ -153,15 +180,28 @@ final class ReportsView {
 
     private void filterRows() {
         if (rows.isEmpty()) return;
+        var start = from.getValue();
+        var end = to.getValue();
+        if (start != null && end != null && start.isAfter(end)) {
+            status.setText(text("reportsDateOrder"));
+            history.getItems().clear();
+            trends.update(List.of());
+            select();
+            return;
+        }
         String needle = query.getText().strip().toLowerCase(Locale.ROOT);
         int option = filter.getSelectionModel().getSelectedIndex();
-        var matches = rows.stream().filter(row -> switch (option) {
+        var matches = rows.stream().filter(row -> {
+            var day = row.recordedAt().atZone(ZoneOffset.UTC).toLocalDate();
+            return (start == null || !day.isBefore(start)) && (end == null || !day.isAfter(end));
+        }).filter(row -> switch (option) {
             case 0 -> true;
             case 1 -> row.valid();
             case 2 -> !row.valid();
             default -> text("reports." + row.trend()).equals(filter.getValue());
         }).filter(row -> description(row).toLowerCase(Locale.ROOT).contains(needle)).toList();
         status.setText(text("reportsCount").formatted(matches.size(), rows.size()));
+        trends.update(matches);
         history.getItems().setAll(matches);
         history.getSelectionModel().selectFirst();
         select();
@@ -169,6 +209,7 @@ final class ReportsView {
 
     private void select() {
         var row = history.getSelectionModel().getSelectedItem();
+        trends.select(row);
         earlier.setValue(null);
         earlier.getItems().setAll(rows.stream().filter(r -> row != null && r.number() < row.number()).toList());
         compare.setDisable(earlier.getItems().isEmpty());

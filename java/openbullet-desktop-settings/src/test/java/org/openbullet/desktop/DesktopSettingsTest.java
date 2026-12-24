@@ -705,4 +705,66 @@ class DesktopSettingsTest {
             assertTrue(((javafx.scene.control.Label) scene.lookup("#reportsStatus")).getText().contains("Cannot verify"));
         });
     }
+
+    @Test void chartsSelectReportsAndSummaryUsesFilteredSnapshot() throws Exception {
+        archiveMeasurement(0);
+        archiveMeasurement(4);
+        archiveMeasurement(2);
+        var target = root.resolve("summary.html");
+        var saved = new java.util.concurrent.CompletableFuture<java.util.concurrent.Future<Void>>();
+        show(Locale.ENGLISH, view -> {
+            var scene = view.scene;
+            ((ToggleButton) scene.lookup("#reportsTab")).fire();
+            view.reports.open(root.resolve("archive"));
+            waitForWorker(scene.lookup("#reportsOpen"));
+            var totals = (javafx.scene.control.Label) scene.lookup("#reportsTotals");
+            assertTrue(totals.getText().contains("Reports: 3") && totals.getText().contains("Regressions: 1"));
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
+            var plot = (javafx.scene.canvas.Canvas) scene.lookup("#reportsIds");
+            assertTrue(plot.getWidth() > 50);
+            plot.getOnMouseClicked().handle(new javafx.scene.input.MouseEvent(
+                    javafx.scene.input.MouseEvent.MOUSE_CLICKED, 25, 30, 25, 30, javafx.scene.input.MouseButton.PRIMARY,
+                    1, false, false, false, false, false, false, false, false, false, true, null));
+            assertTrue(((javafx.scene.control.TextArea) scene.lookup("#reportsPreview")).getText().startsWith("## #1 "));
+            var filter = (ComboBox<?>) scene.lookup("#reportsFilter");
+            filter.getSelectionModel().select(filter.getItems().indexOf("Failed"));
+            assertTrue(totals.getText().contains("Reports: 2"));
+            saved.complete(view.reports.trends.actions.save(target));
+            ((TextField) scene.lookup("#reportsQuery")).setText("no match");
+            assertTrue(scene.lookup("#reportsSummaryExport").isDisabled());
+        });
+        saved.get().get(15, TimeUnit.SECONDS);
+        String html = Files.readString(target);
+        assertTrue(html.contains("Average 3.00") && html.contains("Peak 4"));
+        assertTrue(html.contains("#2") && html.contains("#3") && !html.contains("#1 "));
+        assertFalse(html.contains("private"));
+        assertEquals(2, html.split("<svg ").length - 1);
+    }
+
+    @Test void utcRangeIsInclusiveAndRejectsReversedDates() throws Exception {
+        archiveMeasurement(1);
+        var archive = root.resolve("archive");
+        var day = org.openbullet.reporting.ReportHistory.browse(archive).getFirst()
+                .recordedAt().atZone(java.time.ZoneOffset.UTC).toLocalDate();
+        show(Locale.forLanguageTag("pl"), view -> {
+            var scene = view.scene;
+            ((ToggleButton) scene.lookup("#reportsTab")).fire();
+            view.reports.open(archive);
+            waitForWorker(scene.lookup("#reportsOpen"));
+            var from = (javafx.scene.control.DatePicker) scene.lookup("#reportsFrom");
+            var to = (javafx.scene.control.DatePicker) scene.lookup("#reportsTo");
+            var export = scene.lookup("#reportsSummaryExport");
+            from.setValue(day);
+            to.setValue(day);
+            assertFalse(export.isDisabled());
+            from.setValue(day.plusDays(1));
+            assertTrue(export.isDisabled());
+            assertTrue(((javafx.scene.control.Label) scene.lookup("#reportsStatus")).getText().contains("Data początkowa"));
+            to.setValue(null);
+            assertTrue(export.isDisabled());
+            from.setValue(null);
+            assertFalse(export.isDisabled());
+        });
+    }
 }

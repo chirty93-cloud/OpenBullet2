@@ -88,15 +88,15 @@
 | Weryfikacja podpisanego zestawu bez odszyfrowania | 8 |
 | Wybór źródeł podpisanej kopii Native i Web | 5 |
 | Informacje o aplikacji | 11 |
-| Wspólny moduł raportowania i odczyt archiwum | 5 |
+| Wspólny moduł raportowania, wykresy i odczyt archiwum | 7 |
 | [Dostępność HTTP](CORE.md#dostępność-http) | 2 |
 | [HTTP ustawień Web i kontrola dostępu](CORE.md#ograniczony-odczyt-ustawień-przez-http) | 28 |
 | [Szyfrowana historia preferencji](DESKTOP.md#szyfrowana-historia-preferencji) | 5 |
 | [Zmiana hasła, transfer i odzyskiwanie archiwum](DESKTOP.md#przenoszenie-i-odzyskiwanie-historii) | 7 |
-| [Pulpit JavaFX, ustawienia, historia, diagnostyka i aktualizacje](DESKTOP.md) | 59 |
-| **Razem** | **816** |
+| [Pulpit JavaFX, ustawienia, historia, diagnostyka i aktualizacje](DESKTOP.md) | 61 |
+| **Razem** | **820** |
 
-Pełny zestaw na Linuksie obejmuje 816 testów. Na Windows oczekujemy 814 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+Pełny zestaw na Linuksie obejmuje 820 testów. Na Windows oczekujemy 818 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
@@ -166,7 +166,7 @@ java -jar openbullet-migration-0.1.0-SNAPSHOT.jar verify-history /srv/reports/na
 - Starsze archiwa można czytać przez `history` z polem `verified=false`. Po sprawdzeniu ich pochodzenia wykonaj pierwszy zapis bez `--keep`, aby utworzyć plik `.history.sha256`. Suma obejmuje stan od tego momentu. Przechowuj ją razem z raportami. Osoba z prawem zmiany raportów i sumy może podmienić oba, dlatego chroń katalog przed zapisem przez osoby nieuprawnione.
 - Zapis wymaga blokad plików, dowiązań twardych i atomowego przenoszenia w obrębie katalogu. Zachowaj plik blokady `.history.lock`.
 
-Archiwum można otworzyć w [centrum raportów JavaFX](DESKTOP.md#raporty) klawiszami Alt+8. Ekran umożliwia filtrowanie, zestawianie pomiarów i eksport do Markdown, HTML lub PDF.
+Archiwum można otworzyć w [centrum raportów JavaFX](DESKTOP.md#raporty) klawiszami Alt+8. Ekran umożliwia filtrowanie, zestawianie pomiarów i eksport [statystyk z wykresami](DESKTOP.md#trendy-i-zestawienia) do Markdown, HTML lub PDF.
 
 #### Odzyskiwanie historii po awarii procesu
 

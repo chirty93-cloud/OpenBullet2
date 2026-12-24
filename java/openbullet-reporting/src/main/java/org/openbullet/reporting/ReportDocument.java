@@ -9,9 +9,15 @@ import java.util.List;
 import java.util.Locale;
 
 /** Immutable report. Each section contains a heading and plain Markdown body. */
-public record ReportDocument(String title, List<Section> sections) {
+public record ReportDocument(String title, List<Section> sections, List<TrendChart> charts) {
+    public ReportDocument(String title, List<Section> sections) {
+        this(title, sections, List.of());
+    }
+
     public ReportDocument {
         sections = List.copyOf(sections);
+        charts = List.copyOf(charts);
+        if (charts.size() > 2) throw new IllegalArgumentException("Too many charts");
         if (title.isBlank() || sections.isEmpty()) throw new IllegalArgumentException("Empty report");
     }
 
@@ -27,7 +33,10 @@ public record ReportDocument(String title, List<Section> sections) {
     }
 
     public String markdown() {
-        return sections.stream().map(Section::markdown).collect(java.util.stream.Collectors.joining("\n\n"));
+        var blocks = new java.util.ArrayList<String>();
+        sections.forEach(section -> blocks.add(section.markdown()));
+        charts.forEach(chart -> blocks.add(chart.markdown()));
+        return String.join("\n\n", blocks);
     }
 
     public enum Format {
@@ -52,7 +61,7 @@ public record ReportDocument(String title, List<Section> sections) {
         Files.write(target, content, StandardOpenOption.CREATE_NEW);
     }
 
-    private static String escape(String text) {
+    static String escape(String text) {
         return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
@@ -69,6 +78,11 @@ public record ReportDocument(String title, List<Section> sections) {
                 h2,h3{break-after:avoid}p{white-space:pre-wrap;overflow-wrap:anywhere;margin:.45rem 0}
                 </style></head><body><h1>%s</h1>
                 """.formatted(escape(title()), escape(title())));
+        for (int i = 0; i < charts.size(); i++) {
+            var chart = charts.get(i);
+            result.append("<h2>").append(escape(chart.label())).append("</h2>")
+                    .append(chart.svg(i == 0 ? "#00766d" : "#8052ae"));
+        }
         for (var entry : sections) {
             result.append("<section><h2>").append(escape(entry.title())).append("</h2>\n");
             entry.body().lines().forEach(line -> {

@@ -38,6 +38,12 @@ final class ReportPdf {
                 try (var stream = new PDPageContentStream(doc, page)) {
                     draw(stream, font, new Line(report.title() + "     /     " + doc.getNumberOfPages(), 9), 800);
                     float y = 772;
+                    if (doc.getNumberOfPages() == 1) {
+                        for (var chart : report.charts()) {
+                            plot(stream, font, chart, y, y == 772);
+                            y -= 127;
+                        }
+                    }
                     while (next < lines.size()) {
                         var line = lines.get(next);
                         boolean heading = line.size > 10;
@@ -54,6 +60,55 @@ final class ReportPdf {
             return buffer.toByteArray();
         } catch (IllegalArgumentException unsupported) {
             throw new IOException("Cannot encode report text", unsupported);
+        }
+    }
+
+    private static void plot(PDPageContentStream stream, PDType0Font font, TrendChart chart,
+                             float top, boolean first) throws IOException {
+        draw(stream, font, new Line(chart.label(), 13), top);
+        float base = top - 92;
+        float left = MARGIN + 38, width = WIDTH - 58;
+        stream.setStrokingColor(new java.awt.Color(190, 210, 216));
+        for (float y : new float[]{base, base + 72}) {
+            stream.moveTo(left, y);
+            stream.lineTo(left + width, y);
+            stream.stroke();
+        }
+        if (chart.maximum() > 0) draw(stream, font, new Line(Long.toString(chart.maximum()), 8), base + 70);
+        draw(stream, font, new Line("0", 8), base - 2);
+        var points = chart.points();
+        draw(stream, font, new Line("#" + points.getFirst().number(), 9), base - 15);
+        if (points.size() > 1) {
+            String end = "#" + points.getLast().number();
+            stream.beginText();
+            stream.setFont(font, 9);
+            stream.newLineAtOffset(MARGIN + WIDTH - font.getStringWidth(end) * .009f, base - 15);
+            stream.showText(end);
+            stream.endText();
+        }
+        var color = new java.awt.Color(first ? 0x00766d : 0x8052ae);
+        stream.setStrokingColor(color);
+        stream.setNonStrokingColor(color);
+        stream.setLineWidth(1.5f);
+        float previousX = 0, previousY = 0;
+        for (int i = 0; i < points.size(); i++) {
+            float x = left + width * (float) chart.x(i);
+            if (points.get(i).value() == null) {
+                stream.addRect(x - 2, base + 35, 4, 1);
+                stream.fill();
+                previousX = 0;
+                continue;
+            }
+            float y = base + 72 * (float) chart.height(i);
+            if (previousX > 0) {
+                stream.moveTo(previousX, previousY);
+                stream.lineTo(x, y);
+                stream.stroke();
+            }
+            stream.addRect(x - 2, y - 2, 4, 4);
+            stream.fill();
+            previousX = x;
+            previousY = y;
         }
     }
 

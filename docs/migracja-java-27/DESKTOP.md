@@ -19,7 +19,7 @@ Z [GitHub Actions](https://github.com/chirty93-cloud/OpenBullet2/actions/workflo
 Pobierz `desktop-installer-Windows-x64`. W katalogu rozpakowanego instalatora uruchom PowerShell.
 
 ```powershell
-$msi = "OpenBulletDesktop-0.1.11-windows-x64.msi"
+$msi = "OpenBulletDesktop-0.1.12-windows-x64.msi"
 $expected = (Get-Content "$msi.sha256" -Raw).Split(" ")[0]
 if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne $expected) { throw "Niezgodna suma SHA-256" }
 Start-Process -FilePath $msi -Wait
@@ -34,8 +34,8 @@ Instalacja dotyczy bieżącego użytkownika. Uruchom **OpenBulletDesktop** z men
 Pobierz `desktop-installer-Linux-x64`. W dystrybucji zgodnej z pakietami DEB i zależnościami GTK 3 wykonaj poniższe polecenia w katalogu rozpakowanego instalatora.
 
 ```sh
-sha256sum -c OpenBulletDesktop-0.1.11-linux-x64.deb.sha256 &&
-  sudo apt install ./OpenBulletDesktop-0.1.11-linux-x64.deb
+sha256sum -c OpenBulletDesktop-0.1.12-linux-x64.deb.sha256 &&
+  sudo apt install ./OpenBulletDesktop-0.1.12-linux-x64.deb
 ```
 
 W środowisku graficznym uruchom `/opt/openbullet-desktop/bin/OpenBulletDesktop`. Dane znajdują się w `$XDG_DATA_HOME/OpenBulletDesktop/UserData` lub domyślnie w `~/.local/share/OpenBulletDesktop/UserData`.
@@ -124,6 +124,16 @@ Aplikacja nie pobiera kluczy ani informacji o ich unieważnieniu. W czasie oczek
 4. Kliknij **Eksportuj raport…** i wybierz nowy plik Markdown, HTML lub PDF. Eksport obejmuje bieżący podgląd pojedynczego pomiaru lub porównania. Nazwy plików źródłowych, dodatkowe pola i dowolne komunikaty błędów z JSON pozostają poza podglądem.
 
 Odczyt i weryfikacja działają w tle bez otwierania SQLite. Archiwum pozostaje bez zmian. F5 i powrót na ekran ponownie wczytują dane. Niezgodność sumy, brak manifestu w niepustej historii lub przerwana rotacja blokują podgląd i eksport. W razie przerwanej rotacji użyj `verify-history <katalog>` w CLI, a następnie odśwież ekran. Suma SHA-256 sprawdza spójność plików, nie potwierdza ich pochodzenia.
+
+### Trendy i zestawienia
+
+Na ekranie **Raporty** (Alt+8) ustaw początek lub koniec okresu w kalendarzach UTC. Obie daty wchodzą do zakresu. **Wszystkie daty** usuwa tylko ograniczenia czasu, a **Wyczyść** resetuje też wyszukiwanie i filtr wyniku. Pusty albo odwrócony zakres blokuje eksport zestawienia.
+
+Wykresy pokazują błędne identyfikatory oraz naruszenia kluczy obcych. Oś pozioma to kolejne widoczne raporty w kolejności archiwum, od najstarszego, w równych odstępach. Każdy wykres ma własną skalę od zera do maksimum. Najedź na punkt, aby odczytać wartość i czas UTC, albo kliknij, aby zaznaczyć raport. Wybór na liście wyróżnia ten sam pomiar na obu wykresach.
+
+Podsumowanie uwzględnia wyłącznie pasujące raporty. Liczba regresji korzysta z trendów obliczonych względem poprzednich pomiarów w całym archiwum. Średnie i maksima pomijają brakujące liczniki. Kreska oznacza brak pomiaru, a zero jest prawidłowym wynikiem.
+
+**Eksportuj zestawienie z wykresami…** zapisuje statystyki, wartości i czas każdego widocznego pomiaru oraz oba wykresy. PDF i HTML zawierają grafikę wektorową, a Markdown wykresy tekstowe. Pliki nie wymagają połączenia z siecią.
 
 ## Diagnostyka
 
