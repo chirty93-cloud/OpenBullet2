@@ -53,7 +53,7 @@ public final class DesktopSettings {
             try {
                 var directory = dataDirectory(args, System.getProperty("jpackage.app-path") != null,
                         System.getProperty("user.home"), System.getenv());
-                view = new View(new Appearance(directory), Locale.getDefault());
+                view = new View(new Appearance(directory), Locale.getDefault(), uri -> getHostServices().showDocument(uri));
             } catch (RuntimeException invalid) {
                 var messages = ResourceBundle.getBundle("desktop");
                 new Alert(Alert.AlertType.ERROR, messages.getString("startupError")).showAndWait();
@@ -119,6 +119,10 @@ public final class DesktopSettings {
         private final Button applyPalette = new Button();
 
         View(Appearance model, Locale locale) {
+            this(model, locale, ignored -> {});
+        }
+
+        View(Appearance model, Locale locale, java.util.function.Consumer<String> open) {
             this.model = model;
             messages = ResourceBundle.getBundle("desktop", locale,
                     ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES));
@@ -189,6 +193,8 @@ public final class DesktopSettings {
                     diagnostics::leave, diagnostics::refresh, idle));
             var updates = new UpdateHistoryView(new UpdateArchive(DesktopInstaller.ROOT), messages);
             shell.register(new DesktopShell.Page("updates", updates.page, updates::refresh, idle, updates::refresh, idle));
+            var about = new AboutView(messages, shell.errors, open);
+            shell.register(new DesktopShell.Page("about", about.page, idle, idle, idle, idle));
             refresh();
         }
 

@@ -12,6 +12,11 @@
 
     <dependencies>
         <dependency>
+            <groupId>org.openbullet</groupId>
+            <artifactId>openbullet-app-info</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
             <groupId>org.bouncycastle</groupId>
             <artifactId>bcpg-jdk18on</artifactId>
             <version>1.87</version>

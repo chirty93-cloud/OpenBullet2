@@ -66,6 +66,17 @@ class AdminCliTest {
         return JsonParser.parseString(out).getAsJsonObject();
     }
 
+    @Test void metadataCommandsWorkWithoutConfigurationOrDatabase() throws Exception {
+        Files.delete(file);
+        Files.delete(root.resolve("appsettings.json"));
+        run(0, "--version");
+        assertEquals("OpenBullet Migration " + org.openbullet.info.ApplicationInfo.buildVersion(), out.strip());
+        run(0, "--license");
+        assertEquals(org.openbullet.info.ApplicationInfo.license(), out);
+        run(2, "--license", "private-arg");
+        assertTrue(out.isEmpty());
+    }
+
     @Test void helpAndUsageDoNotEchoInput() {
         run(0, "--help");
         assertTrue(out.contains("integrity"));

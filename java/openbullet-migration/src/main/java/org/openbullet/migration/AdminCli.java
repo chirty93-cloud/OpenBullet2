@@ -1,6 +1,7 @@
 package org.openbullet.migration;
 
 import com.google.gson.JsonObject;
+import org.openbullet.info.ApplicationInfo;
 import org.openbullet.database.CoreIntegrityRepository;
 import org.openbullet.database.DatabaseBackup;
 import org.openbullet.database.SqliteDatabase;
@@ -19,6 +20,7 @@ import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 public final class AdminCli {
     private static final String HELP = """
             Usage:
+              --version | --license
               config <native|web> <base-directory>
               diagnose <native|web> <base-directory> <trusted-reference.db>
               report <native|web> <base-directory> <trusted-reference.db> [--history <directory> [--keep <count>]]
@@ -36,6 +38,14 @@ public final class AdminCli {
     }
 
     static int run(String[] args, Map<String, String> environment, PrintStream out, PrintStream err) {
+        if (args.length == 1 && args[0].equals("--version")) {
+            out.println("OpenBullet Migration " + ApplicationInfo.buildVersion());
+            return 0;
+        }
+        if (args.length == 1 && args[0].equals("--license")) {
+            out.print(ApplicationInfo.license());
+            return 0;
+        }
         if (args.length == 1 && (args[0].equals("--help") || args[0].equals("-h"))) {
             out.print(HELP);
             return 0;

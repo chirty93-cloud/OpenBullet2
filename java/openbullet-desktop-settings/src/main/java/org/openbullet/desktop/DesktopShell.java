@@ -59,7 +59,13 @@ final class DesktopShell {
         var content = new VBox(toolbar, scroll);
         VBox.setVgrow(scroll, Priority.ALWAYS);
         var root = new BorderPane(content);
-        root.setLeft(sidebar);
+        var navigation = new ScrollPane(sidebar);
+        navigation.setFitToWidth(true);
+        navigation.setFitToHeight(true);
+        navigation.setFocusTraversable(false);
+        navigation.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        navigation.setPrefViewportWidth(218);
+        root.setLeft(navigation);
         scene = new Scene(root, 1250, 770);
         scene.getStylesheets().add(DesktopShell.class.getResource("/desktop.css").toExternalForm());
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F5), reload::fire);

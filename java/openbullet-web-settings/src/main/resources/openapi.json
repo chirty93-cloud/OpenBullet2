@@ -1,7 +1,17 @@
 {
   "openapi": "3.1.0",
-  "info": {"title": "Restricted UI settings", "version": "1.0.0"},
+  "info": {"title": "UI settings and liveness", "version": "1.1.0"},
   "paths": {
+    "/api/v1/health": {
+      "get": {
+        "operationId": "healthCheck",
+        "summary": "Check HTTP liveness without testing storage or returning server metadata",
+        "security": [],
+        "responses": {
+          "200": {"description": "HTTP handler is running, empty response"}
+        }
+      }
+    },
     "/api/v1/settings/safe": {
       "get": {
         "operationId": "getSafeSettings",

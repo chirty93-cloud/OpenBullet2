@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - 'java/**'
+      - 'LICENSE'
+      - 'CONTRIBUTORS.md'
       - 'OpenBullet2.Native/appsettings.json'
       - 'OpenBullet2.Web/appsettings.json'
       - 'OpenBullet2.Core/Migrations/**'
@@ -17,6 +19,8 @@ on:
   pull_request:
     paths:
       - 'java/**'
+      - 'LICENSE'
+      - 'CONTRIBUTORS.md'
       - 'OpenBullet2.Native/appsettings.json'
       - 'OpenBullet2.Web/appsettings.json'
       - 'OpenBullet2.Core/Migrations/**'

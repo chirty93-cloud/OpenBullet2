@@ -46,6 +46,12 @@ final class BundleCheck {
                 stage.show();
                 if (view.scene.lookup("#diagnosticsTab") == null || view.scene.snapshot(null).getWidth() < 1)
                     throw new IllegalStateException("Desktop unavailable");
+                ((javafx.scene.control.ToggleButton) view.scene.lookup("#aboutTab")).fire();
+                var version = (javafx.scene.control.Label) view.scene.lookup("#aboutVersion");
+                var license = (javafx.scene.control.TextArea) view.scene.lookup("#projectLicense");
+                if (!version.getText().contains(System.getProperty("jpackage.app-version"))
+                        || !license.getText().contains("MIT License"))
+                    throw new IllegalStateException("Missing desktop metadata");
             } finally {
                 stage.close();
             }

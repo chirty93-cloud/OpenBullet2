@@ -63,6 +63,7 @@ class SafeSettingsHandlerTest {
         }, Clock.fixed(NOW, ZoneOffset.UTC));
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext(PATH, handler);
+        server.createContext(HealthHandler.PATH, new HealthHandler());
         server.start();
         url = "http://127.0.0.1:" + server.getAddress().getPort() + PATH;
         client = HttpClient.newHttpClient();
@@ -192,10 +193,43 @@ class SafeSettingsHandlerTest {
         }
     }
 
-    @Test void packagedContractRequiresBearerAndOnlyExposesOneOperation() throws Exception {
+    private HttpResponse<String> health(String method, String suffix) throws Exception {
+        var uri = URI.create(url).resolve(HealthHandler.PATH + suffix);
+        return client.send(HttpRequest.newBuilder(uri).timeout(java.time.Duration.ofSeconds(5))
+                .method(method, HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test void livenessHasNoBodyOrIdentityAndStorageDependencies() throws Exception {
+        save("invalid private-document");
+        var response = health("GET", "");
+        assertEquals(200, response.statusCode());
+        assertEquals("", response.body());
+        assertEquals("no-store", response.headers().firstValue("Cache-Control").orElseThrow());
+        assertEquals(0, checks.get());
+        assertEquals(401, send("GET", "").statusCode());
+    }
+
+    @Test void livenessRejectsWritesAndPathAliases() throws Exception {
+        var response = health("POST", "");
+        assertEquals(405, response.statusCode());
+        assertEquals("GET", response.headers().firstValue("Allow").orElseThrow());
+        for (String suffix : Set.of("/extra", "%2Fextra", "check")) {
+            var alias = health("GET", suffix);
+            assertEquals(404, alias.statusCode());
+            // The host may reject unmatched prefixes before dispatching to the handler.
+            if (alias.headers().firstValue("Cache-Control").isPresent()) assertEquals("", alias.body());
+        }
+    }
+
+    @Test void packagedContractKeepsBearerOnSettingsOnly() throws Exception {
         var api = contract();
         var paths = api.getAsJsonObject("paths");
-        assertEquals(Set.of(PATH), paths.keySet());
+        assertEquals(Set.of(PATH, HealthHandler.PATH), paths.keySet());
+        var health = paths.getAsJsonObject(HealthHandler.PATH);
+        assertEquals(Set.of("get"), health.keySet());
+        var probe = health.getAsJsonObject("get");
+        assertTrue(probe.getAsJsonArray("security").isEmpty());
+        assertFalse(probe.getAsJsonObject("responses").getAsJsonObject("200").has("content"));
         assertEquals(Set.of("get"), paths.getAsJsonObject(PATH).keySet());
         var get = paths.getAsJsonObject(PATH).getAsJsonObject("get");
         assertEquals(JsonParser.parseString("[{\"bearerAuth\":[]}]"), get.get("security"));

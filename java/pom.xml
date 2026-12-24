@@ -9,6 +9,7 @@
     <packaging>pom</packaging>
 
     <modules>
+        <module>openbullet-app-info</module>
         <module>rurilib-values</module>
         <module>openbullet-settings</module>
         <module>openbullet-web-settings</module>

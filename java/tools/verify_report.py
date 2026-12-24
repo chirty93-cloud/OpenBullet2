@@ -14,6 +14,13 @@ def verify(fixtures, language, country, timezone):
                f"-Duser.timezone={timezone}", "-jar", str(jar)]
     success = {"status": "passed", "tablesChecked": 7, "invalidIds": 0, "foreignKeyViolations": 0}
     with tempfile.TemporaryDirectory() as temp:
+        # Run outside the checkout so neither command can rely on local project files.
+        version = subprocess.check_output([*command, "--version"], cwd=temp, timeout=30, text=True)
+        if version.strip() != "OpenBullet Migration " + jar.stem.removeprefix("openbullet-migration-"):
+            raise RuntimeError("Incorrect packaged CLI version")
+        license_text = subprocess.check_output([*command, "--license"], cwd=temp, timeout=30, encoding="utf-8")
+        if license_text != (target.parents[2] / "LICENSE").read_text(encoding="utf-8"):
+            raise RuntimeError("Packaged license differs from the repository")
         base = Path(temp) / "Test directory"
         data = base / "Dane Łódź"
         data.mkdir(parents=True)

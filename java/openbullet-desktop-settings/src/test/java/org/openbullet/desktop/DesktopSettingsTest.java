@@ -520,4 +520,18 @@ class DesktopSettingsTest {
                 assertTrue(view.scene.lookup("#" + id).isDisabled());
         });
     }
+
+    @Test void aboutShowsLocalMetadataAndReadOnlyLicense() throws Exception {
+        show(Locale.forLanguageTag("pl"), view -> {
+            assertEquals("O programie", ((ToggleButton) view.scene.lookup("#aboutTab")).getText());
+            view.scene.getAccelerators().get(new KeyCodeCombination(KeyCode.DIGIT6,
+                    KeyCombination.ALT_DOWN)).run();
+            var license = (javafx.scene.control.TextArea) view.scene.lookup("#projectLicense");
+            assertFalse(license.isEditable());
+            assertEquals(org.openbullet.info.ApplicationInfo.license().replace("\r", ""), license.getText());
+            var version = (javafx.scene.control.Label) view.scene.lookup("#aboutVersion");
+            assertTrue(version.getText().contains(org.openbullet.info.ApplicationInfo.buildVersion()));
+            assertTrue(version.getText().contains(Runtime.version().toString()));
+        });
+    }
 }
