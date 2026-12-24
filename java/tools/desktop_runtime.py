@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import platform
+import shutil
 import subprocess
 
 NAME = "OpenBulletDesktop"
@@ -23,7 +24,7 @@ def run(*args, **kwargs):
         raise RuntimeError(f"{label} exited with {result.returncode}: {detail}")
 
 
-def verify(image, scratch):
+def verify(image, scratch, signatures=None):
     """The native process must render a scene, load JDBC and use crypto from its own runtime."""
     launcher = image / (NAME + ".exe" if WINDOWS else "bin/" + NAME)
     runtime = image / "runtime" if WINDOWS else image / "lib/runtime"
@@ -32,7 +33,11 @@ def verify(image, scratch):
         env.pop(key, None)
     env["PATH"] = str(Path(os.environ["SYSTEMROOT"]) / "System32") if WINDOWS else ""
     scratch.mkdir()
+    if signatures:
+        shutil.copytree(signatures, scratch / "release-signatures")
     run(launcher, "--verify-bundle", scratch, env=env, cwd=scratch)
+    if signatures and not (scratch / "signature-verified").is_file():
+        raise RuntimeError("Bundled OpenPGP verification did not finish")
     marker = scratch / "verified"
     if not marker.is_file():
         raise RuntimeError(f"Native verification did not finish in {scratch.name}")

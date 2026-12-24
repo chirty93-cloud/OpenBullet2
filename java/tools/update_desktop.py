@@ -35,14 +35,11 @@ def stage(folder, version, keyring, work):
         if not source.is_file() or source.is_symlink():
             raise ValueError(f"Missing regular file: {item}")
         shutil.copyfile(source, target / item)
-    manifest = target / "SHA256SUMS"
-    subprocess.run(["gpgv", "--keyring", keyring.resolve(strict=True),
-                    target / "SHA256SUMS.asc", manifest], check=True, timeout=30)
-    package = target / name
-    expected = f"{digest(package)}  {name}"
-    if manifest.read_text(encoding="ascii").splitlines().count(expected) != 1:
-        raise ValueError("Package does not match signed manifest")
-    return package
+    build = Path(__file__).resolve().parents[1] / "openbullet-desktop-settings/target"
+    classpath = os.pathsep.join(str(build / part) for part in ("classes", "lib/*"))
+    subprocess.run(["java", "-cp", classpath, "org.openbullet.desktop.ReleaseSignature",
+                    work, version, keyring.resolve(strict=True)], check=True, timeout=60)
+    return target / name
 
 
 def install(package, remove=False):
@@ -119,7 +116,7 @@ def main():
     parser.add_argument("old")
     parser.add_argument("new")
     parser.add_argument("releases", type=Path, help="Local directory with a subdirectory for each version")
-    parser.add_argument("keyring", type=Path, help="Dedicated trusted release keyring for gpgv")
+    parser.add_argument("keyring", type=Path, help="Trusted OpenPGP release keyring")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as temporary:
         packages = []

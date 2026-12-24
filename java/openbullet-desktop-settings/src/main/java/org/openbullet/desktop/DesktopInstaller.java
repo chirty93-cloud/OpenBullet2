@@ -41,22 +41,24 @@ final class DesktopInstaller {
         void change(String version, boolean remove) throws Exception;
     }
 
+    enum Mode { APPLY, RECOVER, REVERT }
     enum Result { INSTALLED, RESTORED }
 
-    static Result execute(Path pending, String sessionId, Plan plan, Machine machine, boolean recover)
+    static Result execute(Path pending, String sessionId, Plan plan, Machine machine, Mode mode)
             throws Exception {
         String record = sessionId + "\n" + plan.encode();
-        if (recover) {
+        if (mode == Mode.RECOVER) {
             if (!Files.readString(pending).equals(record)) throw new IOException("Journal mismatch");
         } else {
             if (Files.exists(pending)) throw new IOException("Unfinished update");
-            machine.check(plan.previous);
+            machine.check(mode == Mode.REVERT ? plan.next : plan.previous);
             try (var journal = java.nio.channels.FileChannel.open(pending, StandardOpenOption.CREATE_NEW,
                     StandardOpenOption.WRITE)) {
                 var bytes = java.nio.charset.StandardCharsets.UTF_8.encode(record);
                 while (bytes.hasRemaining()) journal.write(bytes);
                 journal.force(true);
             }
+            if (mode == Mode.REVERT) return restore(pending, plan, machine);
             try {
                 machine.change(plan.next, false);
                 machine.check(plan.next);

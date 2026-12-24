@@ -187,6 +187,8 @@ public final class DesktopSettings {
             shell.group("system");
             shell.register(new DesktopShell.Page("diagnostics", diagnostics.page, diagnostics::refresh,
                     diagnostics::leave, diagnostics::refresh, idle));
+            var updates = new UpdateHistoryView(new UpdateArchive(DesktopInstaller.ROOT), messages);
+            shell.register(new DesktopShell.Page("updates", updates.page, updates::refresh, idle, updates::refresh, idle));
             refresh();
         }
 

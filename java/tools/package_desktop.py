@@ -123,7 +123,7 @@ def build():
             "--dest", work / "packages", *options)
         package, = (work / "packages").glob("*." + TYPE)
         extracted = extract(package, work / "extracted")
-        verify(extracted, work / "test extraction")
+        verify(extracted, work / "test extraction", TARGET.parent / "src/test/resources/release-signatures")
         name = f"{NAME}-{version}-{platform.system().lower()}-x64.{TYPE}"
         destination = output / name
         shutil.copy2(package, destination)

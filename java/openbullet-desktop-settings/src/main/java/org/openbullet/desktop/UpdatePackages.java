@@ -94,16 +94,14 @@ final class UpdatePackages {
         var signature = folder.resolve(MANIFEST + ".asc");
         for (var item : new Path[]{keyring, file, manifest, signature})
             if (!Files.isRegularFile(item, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Missing asset");
-        var process = new ProcessBuilder("gpgv", "--keyring", keyring.toAbsolutePath().toString(),
-                signature.toString(), manifest.toString()).redirectError(ProcessBuilder.Redirect.DISCARD).start();
-        try {
-            if (!process.waitFor(30, java.util.concurrent.TimeUnit.SECONDS) || process.exitValue() != 0)
-                throw new GeneralSecurityException("Signature rejected");
-        } finally {
-            if (process.isAlive()) process.destroyForcibly();
-        }
+        byte[] content = ReleaseSignature.read(manifest, 65536);
+        ReleaseSignature.verify(ReleaseSignature.read(keyring, 4 * 1024 * 1024),
+                ReleaseSignature.read(signature, 65536), content, java.time.Instant.now());
         String hash = digest(file);
-        if (!Files.readAllLines(manifest).contains(hash + "  " + file.getFileName()))
+        String filename = file.getFileName().toString();
+        var rows = new String(content, java.nio.charset.StandardCharsets.US_ASCII).lines()
+                .filter(row -> row.endsWith("  " + filename)).toList();
+        if (!rows.equals(java.util.List.of(hash + "  " + filename)))
             throw new GeneralSecurityException("Unexpected digest");
         return hash;
     }

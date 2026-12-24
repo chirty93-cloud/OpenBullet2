@@ -19,6 +19,13 @@ final class BundleCheck {
         if (System.getProperty("jpackage.app-path") == null) throw new IllegalStateException("Native launcher required");
         System.setProperty("glass.platform", "Headless");
         System.setProperty("prism.order", "sw");
+        var sample = scratch.resolve("release-signatures");
+        if (Files.isDirectory(sample)) {
+            ReleaseSignature.verify(ReleaseSignature.read(sample.resolve("subkey.asc"), 65536),
+                    ReleaseSignature.read(sample.resolve("subkey.sig.asc"), 65536),
+                    ReleaseSignature.read(sample.resolve("SHA256SUMS"), 65536), java.time.Instant.now());
+            Files.createFile(scratch.resolve("signature-verified"));
+        }
         var model = new Appearance(Files.createDirectory(scratch.resolve("data")));
         try (var db = DriverManager.getConnection("jdbc:sqlite::memory:");
              var query = db.createStatement(); var rows = query.executeQuery("SELECT 1")) {

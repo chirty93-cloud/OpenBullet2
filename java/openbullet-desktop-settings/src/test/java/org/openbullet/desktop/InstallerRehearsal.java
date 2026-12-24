@@ -33,7 +33,7 @@ public final class InstallerRehearsal {
                 }
             }
         };
-        if (execute(pending, "rehearsal", plan, machine, false) != Result.RESTORED
+        if (execute(pending, "rehearsal", plan, machine, Mode.APPLY) != Result.RESTORED
                 || !machine.injected || Files.exists(pending) || !machine.version().equals(old))
             throw new AssertionError("Java recovery failed");
     }

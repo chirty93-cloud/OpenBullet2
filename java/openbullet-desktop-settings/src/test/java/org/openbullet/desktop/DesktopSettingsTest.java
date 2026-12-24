@@ -505,4 +505,15 @@ class DesktopSettingsTest {
         assertTrue(fallback.startsWith(root));
         assertTrue(fallback.endsWith(profile));
     }
+
+    @Test void updatesTabProtectsActionsUntilACopyIsSelected() throws Exception {
+        show(Locale.forLanguageTag("pl"), view -> {
+            var tab = (ToggleButton) view.scene.lookup("#updatesTab");
+            assertEquals("Aktualizacje", tab.getText());
+            tab.fire();
+            assertNotNull(view.scene.lookup("#updateEvents"));
+            for (String id : java.util.List.of("checkBackup", "removeBackup", "rollbackBackup"))
+                assertTrue(view.scene.lookup("#" + id).isDisabled());
+        });
+    }
 }

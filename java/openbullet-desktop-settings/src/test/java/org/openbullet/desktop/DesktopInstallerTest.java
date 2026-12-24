@@ -30,7 +30,7 @@ class DesktopInstallerTest {
     @Test void healthyUpgradeClearsJournal() throws Exception {
         var pending = temp.resolve("pending");
         var machine = new MachineStub();
-        assertEquals(Result.INSTALLED, execute(pending, "run-1", plan, machine, false));
+        assertEquals(Result.INSTALLED, execute(pending, "run-1", plan, machine, Mode.APPLY));
         assertEquals(plan.next(), machine.version);
         assertFalse(Files.exists(pending));
     }
@@ -38,7 +38,7 @@ class DesktopInstallerTest {
     @Test void failedHealthCheckRollsBack() throws Exception {
         var machine = new MachineStub();
         machine.fail = true;
-        assertEquals(Result.RESTORED, execute(temp.resolve("pending"), "run-1", plan, machine, false));
+        assertEquals(Result.RESTORED, execute(temp.resolve("pending"), "run-1", plan, machine, Mode.APPLY));
         assertEquals(plan.previous(), machine.version);
     }
 
@@ -46,12 +46,12 @@ class DesktopInstallerTest {
         Path pending = Files.writeString(temp.resolve("pending"), "run-1\n" + plan.encode());
         var machine = new MachineStub();
         machine.version = "1.0.0";
-        assertThrows(IOException.class, () -> execute(pending, "run-1", plan, machine, true));
+        assertThrows(IOException.class, () -> execute(pending, "run-1", plan, machine, Mode.RECOVER));
         machine.version = null;
-        assertThrows(IOException.class, () -> execute(pending, "run-2", plan, machine, true));
-        assertThrows(IOException.class, () -> execute(pending, "run-1", plan, machine, false));
+        assertThrows(IOException.class, () -> execute(pending, "run-2", plan, machine, Mode.RECOVER));
+        assertThrows(IOException.class, () -> execute(pending, "run-1", plan, machine, Mode.APPLY));
         assertEquals(0, machine.installs);
-        assertEquals(Result.RESTORED, execute(pending, "run-1", plan, machine, true));
+        assertEquals(Result.RESTORED, execute(pending, "run-1", plan, machine, Mode.RECOVER));
         assertFalse(Files.exists(pending));
     }
 

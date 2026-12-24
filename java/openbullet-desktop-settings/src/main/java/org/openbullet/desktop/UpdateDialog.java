@@ -94,7 +94,7 @@ final class UpdateDialog {
         task.setOnSucceeded(event -> {
             dialog.close();
             var session = task.getValue();
-            if (confirm("updateConfirm", next)) handoff(session, true);
+            if (confirm("updateConfirm", next)) handoff(session, Mode.APPLY);
             else Thread.startVirtualThread(() -> {
                 try { cleanup(session); } catch (IOException ignored) { /* No installation started. */ }
             });
@@ -103,10 +103,14 @@ final class UpdateDialog {
         Thread.startVirtualThread(task);
     }
 
-    private void handoff(Path session, boolean apply) {
+    void handoff(Path session, Mode mode) {
         try {
             var exe = launcher(session.resolve("image"));
-            new ProcessBuilder(exe.toString(), apply ? "--apply-update" : "--restore-update",
+            new ProcessBuilder(exe.toString(), switch (mode) {
+                case APPLY -> "--apply-update";
+                case REVERT -> "--revert-update";
+                case RECOVER -> "--restore-update";
+            },
                     Long.toString(ProcessHandle.current().pid())).directory(session.toFile()).start();
             Platform.exit();
         } catch (IOException failed) {
@@ -121,10 +125,7 @@ final class UpdateDialog {
         var session = image.getParent();
         boolean helper = ROOT.equals(session.getParent()) && session.getFileName().toString().startsWith("run-")
                 && image.equals(session.resolve("image"));
-        if (!helper && !Files.exists(PENDING)) {
-            if (Files.isDirectory(ROOT)) Thread.startVirtualThread(UpdateDialog::removeFinished);
-            return false;
-        }
+        if (!helper && !Files.exists(PENDING)) return false;
         try {
             if (!helper) {
                 String id = Files.readAllLines(PENDING).getFirst();
@@ -134,12 +135,14 @@ final class UpdateDialog {
             var plan = Plan.read(session);
             boolean apply = helper && args.size() == 2 && args.getFirst().equals("--apply-update");
             boolean restore = helper && args.size() == 2 && args.getFirst().equals("--restore-update");
-            if (!apply && !restore && (!Files.exists(PENDING) || !confirm("updateRecover", plan.previous()))) {
+            boolean revert = helper && args.size() == 2 && args.getFirst().equals("--revert-update");
+            if (!apply && !restore && !revert && (!Files.exists(PENDING) || !confirm("updateRecover", plan.previous()))) {
                 Platform.exit();
                 return true;
             }
-            if (helper) run(session, plan, apply, apply || restore ? Long.parseLong(args.getLast()) : 0);
-            else handoff(session, false);
+            if (helper) run(session, plan, apply ? Mode.APPLY : revert ? Mode.REVERT : Mode.RECOVER,
+                    apply || restore || revert ? Long.parseLong(args.getLast()) : 0);
+            else handoff(session, Mode.RECOVER);
         } catch (Exception failure) {
             error("updateRecoveryFailed");
             Platform.exit();
@@ -147,18 +150,8 @@ final class UpdateDialog {
         return true;
     }
 
-    private static void removeFinished() {
-        try (var sessions = Files.newDirectoryStream(ROOT, "run-*")) {
-            for (var session : sessions) {
-                if (!Files.isDirectory(session, LinkOption.NOFOLLOW_LINKS)
-                        || !Files.isRegularFile(session.resolve("finished"), LinkOption.NOFOLLOW_LINKS)) continue;
-                try { cleanup(session); } catch (IOException ignored) { /* Helper may still be open. */ }
-            }
-        } catch (IOException ignored) { /* Cleanup can wait for the next launch. */ }
-    }
-
-    private void run(Path session, Plan plan, boolean apply, long parent) {
-        var status = new Label(text(apply ? "updateInstalling" : "updateRestoring"));
+    private void run(Path session, Plan plan, Mode mode, long parent) {
+        var status = new Label(text(mode == Mode.APPLY ? "updateInstalling" : "updateRestoring"));
         status.setWrapText(true);
         var box = new VBox(16, status, new ProgressBar());
         box.setStyle("-fx-padding: 24;");
@@ -173,13 +166,27 @@ final class UpdateDialog {
                     parentProcess.get().onExit().get(60, TimeUnit.SECONDS);
                 try (var channel = FileChannel.open(ROOT.resolve("update.lock"), StandardOpenOption.CREATE,
                         StandardOpenOption.WRITE); var lock = channel.tryLock()) {
-                    if (lock == null || Files.exists(ROOT.resolve("pending.json"))
-                            || !plan.equals(Plan.verified(session, plan.previous(), plan.next())))
+                    if (lock == null || Files.exists(ROOT.resolve("pending.json")))
                         throw new IOException("Update cannot proceed");
-                    var result = execute(PENDING, session.getFileName().toString(), plan,
-                            new NativeMachine(session, image(), plan), !apply);
-                    try { Files.createFile(session.resolve("finished")); }
-                    catch (IOException ignored) { /* Never retry a successful install for cleanup. */ }
+                    var archive = new UpdateArchive(ROOT);
+                    Result result;
+                    try {
+                        try { archive.record(session, plan, UpdateArchive.Event.STARTED); }
+                        catch (IOException ignored) { /* The recovery journal takes priority. */ }
+                        if (!plan.equals(Plan.verified(session, plan.previous(), plan.next())))
+                            throw new IOException("Update cannot proceed");
+                        result = execute(PENDING, session.getFileName().toString(), plan,
+                                new NativeMachine(session, image(), plan), mode);
+                    } catch (Exception failure) {
+                        try { archive.record(session, plan, UpdateArchive.Event.FAILED); }
+                        catch (IOException logging) { failure.addSuppressed(logging); }
+                        throw failure;
+                    }
+                    try {
+                        Files.createFile(session.resolve("finished"));
+                        archive.record(session, plan, result == Result.INSTALLED
+                                ? UpdateArchive.Event.INSTALLED : UpdateArchive.Event.RESTORED);
+                    } catch (IOException ignored) { /* Do not repeat installation on logging failure. */ }
                     return result;
                 }
             }
