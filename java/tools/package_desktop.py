@@ -44,7 +44,7 @@ def verify(image, scratch):
     env = os.environ.copy()
     for key in ("JAVA_HOME", "JRE_HOME", "CLASSPATH", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS"):
         env.pop(key, None)
-    env["PATH"] = str(Path(env["SystemRoot"]) / "System32") if WINDOWS else ""
+    env["PATH"] = str(Path(os.environ["SYSTEMROOT"]) / "System32") if WINDOWS else ""
     scratch.mkdir()
     run(launcher, "--verify-bundle", scratch, env=env, cwd=scratch)
     marker = scratch / "verified"
