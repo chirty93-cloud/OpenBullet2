@@ -73,6 +73,23 @@ public final class DesktopSettings {
             stage.setMinWidth(760);
             stage.setMinHeight(440);
             stage.show();
+            String current = System.getProperty("jpackage.app-version");
+            if (current != null) Thread.startVirtualThread(() -> {
+                try {
+                    var model = view.model;
+                    var channel = model.hasDocument() ? model.service().load().localPreferences().updateChannel()
+                            : org.openbullet.settings.UpdateChannel.RELEASE;
+                    var latest = DesktopUpdates.check(current, channel, DesktopUpdates::fetch);
+                    latest.ifPresent(version -> javafx.application.Platform.runLater(() -> {
+                        if (stage.isShowing()) view.shell.updateNotice(version,
+                                () -> getHostServices().showDocument(DesktopUpdates.page(version)));
+                    }));
+                } catch (IOException | RuntimeException unavailable) {
+                    javafx.application.Platform.runLater(() -> {
+                        if (stage.isShowing()) view.shell.updateUnavailable();
+                    });
+                }
+            });
         }
     }
 

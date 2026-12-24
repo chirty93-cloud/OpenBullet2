@@ -8,8 +8,12 @@ import sys
 import tempfile
 import traceback
 
-from package_desktop import JAVA, NAME, TARGET, TYPE, WINDOWS, verify, run
+from package_desktop import TARGET
+from desktop_runtime import NAME, TYPE, WINDOWS, installed, versions, run
 
+from update_desktop import update
+
+STABLE = "0.1.1"
 PREVIOUS = "0.1.0"
 VERSION = (TARGET.parent / "installer-version.txt").read_text().strip()
 
@@ -21,32 +25,6 @@ def package(folder, version):
     if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
         raise RuntimeError("Installer checksum mismatch")
     return path
-
-
-def versions():
-    if WINDOWS:
-        import winreg
-        found = []
-        for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
-            for view in (winreg.KEY_WOW64_32KEY, winreg.KEY_WOW64_64KEY):
-                try:
-                    key = winreg.OpenKey(hive, r"Software\Microsoft\Windows\CurrentVersion\Uninstall",
-                                         0, winreg.KEY_READ | view)
-                except FileNotFoundError:
-                    continue
-                with key:
-                    for i in range(winreg.QueryInfoKey(key)[0]):
-                        product = winreg.EnumKey(key, i)
-                        try:
-                            with winreg.OpenKey(key, product, 0, winreg.KEY_READ | view) as item:
-                                if winreg.QueryValueEx(item, "DisplayName")[0] == NAME:
-                                    found.append((product, winreg.QueryValueEx(item, "DisplayVersion")[0]))
-                        except FileNotFoundError:
-                            continue
-        return sorted(v for _, v in set(found))
-    result = subprocess.run(["dpkg-query", "-W", "-f=${Status} ${Version}", "openbullet-desktop"],
-                            capture_output=True, text=True)
-    return [result.stdout.split()[-1]] if result.stdout.startswith("install ok installed ") else []
 
 
 def change(installer, remove=False):
@@ -66,26 +44,6 @@ def change(installer, remove=False):
         run("sudo", "apt-get", "install", "-y", "--no-install-recommends", installer)
 
 
-def installed(version, scratch):
-    actual = versions()
-    if actual != [version]:
-        raise RuntimeError(f"Expected one installed version {version}, found {actual}")
-    if WINDOWS:
-        matches = list(Path(os.environ["LOCALAPPDATA"]).rglob(NAME + ".exe"))
-        # The packaging work directory has already been removed.
-        if len(matches) != 1:
-            raise RuntimeError(f"Expected one per-user launcher, found {len(matches)}")
-        image = matches[0].parent
-        config = image / "app" / (NAME + ".cfg")
-    else:
-        image = Path("/opt/openbullet-desktop")
-        config = image / "lib/app" / (NAME + ".cfg")
-    if f"java-options=-Djpackage.app-version={version}" not in config.read_text().splitlines():
-        raise RuntimeError(f"Unexpected installed launcher configuration for {version}")
-    verify(image, scratch)
-    return image
-
-
 def snapshot(profile):
     return {p.relative_to(profile): hashlib.sha256(p.read_bytes()).digest()
             for p in profile.rglob("*") if p.is_file()}
@@ -100,6 +58,7 @@ def main():
     if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("DESKTOP_RUNNER_KIND") != "github-hosted":
         raise RuntimeError("Use a disposable GitHub-hosted runner")
     baseline = package(Path(sys.argv[1]).resolve(), PREVIOUS)
+    stable = package(Path(sys.argv[2]).resolve(), STABLE)
     upgrade = package(TARGET / "installers", VERSION)
     if WINDOWS:
         base = Path(os.environ["LOCALAPPDATA"])
@@ -118,8 +77,27 @@ def main():
         shutil.copy2(Path(os.environ["RUNNER_TEMP"]) / "empty-core/reference.db", profile / "OpenBullet.db")
         (profile / "dane użytkownika.txt").write_text("Łódź", encoding="utf-8")
         expected = snapshot(profile)
-        change(upgrade)
+        change(stable)
         profile = upgraded_profile
+        check_data(profile, expected)
+        state = work / "state"
+
+        def fail_after_install(version, scratch):
+            installed(version, scratch)
+            if version == VERSION:
+                raise RuntimeError("Injected post-install failure")
+
+        try:
+            update(STABLE, VERSION, stable, upgrade, state, check=fail_after_install)
+        except RuntimeError as error:
+            if str(error.__cause__) != "Injected post-install failure":
+                raise
+        else:
+            raise RuntimeError("Failed update was accepted")
+        if versions() != [STABLE] or (state / "pending.json").exists():
+            raise RuntimeError("Failed upgrade did not restore the previous installation")
+        check_data(profile, expected)
+        update(STABLE, VERSION, stable, upgrade, state)
         new = installed(VERSION, work / "after")
         if not Path((work / "after/profile").read_text(encoding="utf-8")).samefile(profile):
             raise RuntimeError("Unexpected data directory after upgrade")
@@ -133,13 +111,16 @@ def main():
         if versions():
             raise RuntimeError("Installer registration remained after uninstall")
         check_data(profile, expected)
-        print(f"Verified {PREVIOUS} -> {VERSION} -> uninstall, preserved {len(expected)} user files")
+        print(f"Verified {PREVIOUS} -> {STABLE} -> {VERSION} -> rollback -> {VERSION} -> uninstall, preserved {len(expected)} user files")
 
 
 if __name__ == "__main__":
     try:
         main()
     except Exception as error:
+        for detail in traceback.format_exception(error):
+            if detail.strip().startswith(("RuntimeError:", "subprocess.", "FileNotFoundError:")):
+                print("::error::" + " ".join(detail.splitlines())[-900:])
         print(f"::error::Installer lifecycle line {traceback.extract_tb(error.__traceback__)[-1].lineno}: "
               + " ".join(str(error).splitlines())[-900:])
         raise

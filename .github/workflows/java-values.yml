@@ -108,6 +108,8 @@ jobs:
           if ($env:WIX) {
             Join-Path $env:WIX 'bin' | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           }
+      - name: Test interrupted update recovery
+        run: python java/tools/test_update_desktop.py
       - name: Build installer and verify both native launchers without system Java
         if: matrix.locale.language == 'en'
         run: python java/tools/package_desktop.py
@@ -124,11 +126,27 @@ jobs:
         run: |
           ${{ runner.os == 'Windows' && './mvnw.cmd' || './mvnw' }} -B -ntp -pl openbullet-desktop-settings -am -DskipTests clean package
           python tools/package_desktop.py
-      - name: Verify install, upgrade, uninstall and profile preservation
+      - name: Check out the rollback baseline
+        if: matrix.locale.language == 'en'
+        uses: actions/checkout@v5
+        with:
+          ref: fbb2e12e54e73d1e74fb9cb98c38315fe28e3b5d
+          path: rollback-desktop
+          persist-credentials: false
+      - name: Build the 0.1.1 rollback baseline
+        if: matrix.locale.language == 'en'
+        working-directory: rollback-desktop/java
+        run: |
+          ${{ runner.os == 'Windows' && './mvnw.cmd' || './mvnw' }} -B -ntp -pl openbullet-desktop-settings -am -DskipTests clean package
+          python tools/package_desktop.py
+      - name: Verify install, failed upgrade, rollback, retry, uninstall and profile preservation
         if: matrix.locale.language == 'en'
         env:
           DESKTOP_RUNNER_KIND: ${{ runner.environment }}
-        run: python java/tools/verify_desktop_install.py previous-desktop/java/openbullet-desktop-settings/target/installers
+        run: >-
+          python java/tools/verify_desktop_install.py
+          previous-desktop/java/openbullet-desktop-settings/target/installers
+          rollback-desktop/java/openbullet-desktop-settings/target/installers
       - name: Archive verified installer and SHA-256 checksum
         if: matrix.locale.language == 'en'
         uses: actions/upload-artifact@v7

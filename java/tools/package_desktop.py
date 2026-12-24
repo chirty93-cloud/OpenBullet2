@@ -9,11 +9,10 @@ import subprocess
 import tempfile
 from xml.sax.saxutils import quoteattr
 
+from desktop_runtime import NAME, WINDOWS, TYPE, run, verify
+
 JAVA = Path(__file__).resolve().parents[1]
 TARGET = JAVA / "openbullet-desktop-settings" / "target"
-NAME = "OpenBulletDesktop"
-WINDOWS = platform.system() == "Windows"
-TYPE = "msi" if WINDOWS else "deb"
 JDK = Path(os.environ["JAVA_HOME"])
 MODULES = ("java.desktop,java.sql,java.logging,java.management,java.naming,java.xml,"
            "jdk.jfr,jdk.unsupported,jdk.crypto.ec,jdk.localedata,jdk.charsets,jdk.zipfs")
@@ -21,39 +20,6 @@ MODULES = ("java.desktop,java.sql,java.logging,java.management,java.naming,java.
 
 def tool(name):
     return JDK / "bin" / (name + ".exe" if WINDOWS else name)
-
-
-def run(*args, **kwargs):
-    label = Path(args[0]).name
-    if label.startswith("jpackage"):
-        label += " " + args[2]
-    print("Running", label, flush=True)
-    result = subprocess.run(args, timeout=300, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **kwargs)
-    output = result.stdout.decode(errors="replace").strip()
-    if output:
-        print(output)
-    if result.returncode:
-        detail = " ".join(output.splitlines())[-900:]
-        raise RuntimeError(f"{label} exited with {result.returncode}: {detail}")
-
-
-def verify(image, scratch):
-    """The native process must render a scene, load JDBC and use crypto from its own runtime."""
-    launcher = image / (NAME + ".exe" if WINDOWS else "bin/" + NAME)
-    runtime = image / "runtime" if WINDOWS else image / "lib/runtime"
-    env = os.environ.copy()
-    for key in ("JAVA_HOME", "JRE_HOME", "CLASSPATH", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS"):
-        env.pop(key, None)
-    env["PATH"] = str(Path(os.environ["SYSTEMROOT"]) / "System32") if WINDOWS else ""
-    scratch.mkdir()
-    run(launcher, "--verify-bundle", scratch, env=env, cwd=scratch)
-    marker = scratch / "verified"
-    if not marker.is_file():
-        raise RuntimeError(f"Native verification did not finish in {scratch.name}")
-    home = Path(marker.read_text(encoding="utf-8"))
-    if not home.samefile(runtime):
-        raise RuntimeError("The launcher used an external Java runtime")
-    print("Verified bundled JVM, JavaFX, SQLite and encrypted history", flush=True)
 
 
 def extract(installer, target):

@@ -67,6 +67,19 @@ final class DesktopShell {
                 () -> errors.guard(active.save()));
     }
 
+    void updateNotice(String version, Runnable open) {
+        var link = new Hyperlink(messages.getString("updateAvailable") + " " + version);
+        link.setWrapText(true);
+        link.setOnAction(event -> errors.guard(open));
+        sidebar.getChildren().add(link);
+    }
+
+    void updateUnavailable() {
+        var notice = new Label(messages.getString("updateUnavailable"));
+        notice.setWrapText(true);
+        sidebar.getChildren().add(notice);
+    }
+
     void group(String key) {
         var group = new Label(messages.getString(key));
         group.getStyleClass().add("group-title");
