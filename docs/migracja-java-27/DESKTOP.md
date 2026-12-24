@@ -19,7 +19,7 @@ Z [GitHub Actions](https://github.com/chirty93-cloud/OpenBullet2/actions/workflo
 Pobierz `desktop-installer-Windows-x64`. W katalogu rozpakowanego instalatora uruchom PowerShell.
 
 ```powershell
-$msi = "OpenBulletDesktop-0.1.4-windows-x64.msi"
+$msi = "OpenBulletDesktop-0.1.5-windows-x64.msi"
 $expected = (Get-Content "$msi.sha256" -Raw).Split(" ")[0]
 if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne $expected) { throw "Niezgodna suma SHA-256" }
 Start-Process -FilePath $msi -Wait
@@ -34,8 +34,8 @@ Instalacja dotyczy bieżącego użytkownika. Uruchom **OpenBulletDesktop** z men
 Pobierz `desktop-installer-Linux-x64`. W dystrybucji zgodnej z pakietami DEB i zależnościami GTK 3 wykonaj poniższe polecenia w katalogu rozpakowanego instalatora.
 
 ```sh
-sha256sum -c OpenBulletDesktop-0.1.4-linux-x64.deb.sha256 &&
-  sudo apt install ./OpenBulletDesktop-0.1.4-linux-x64.deb
+sha256sum -c OpenBulletDesktop-0.1.5-linux-x64.deb.sha256 &&
+  sudo apt install ./OpenBulletDesktop-0.1.5-linux-x64.deb
 ```
 
 W środowisku graficznym uruchom `/opt/openbullet-desktop/bin/OpenBulletDesktop`. Dane znajdują się w `$XDG_DATA_HOME/OpenBulletDesktop/UserData` lub domyślnie w `~/.local/share/OpenBulletDesktop/UserData`.
@@ -68,7 +68,7 @@ Dla wersji angielskiej użyj `-Duser.language=en`. Bez tej opcji obowiązuje ję
 | Alt+2 | Ogólne | Odrzuca zmiany preferencji ogólnych i ponownie odczytuje plik. |
 | Alt+3 | Historia | Blokuje podgląd wersji. |
 | Alt+4 | Diagnostyka | Powtarza sprawdzenie z wybranym wzorcem. |
-| Alt+5 | Aktualizacje | Ponownie odczytuje historię i dostępność kopii ratunkowych. |
+| Alt+5 | Aktualizacje | Odświeża historię, rozmiary kopii, limity i zaufane klucze. |
 
 Ctrl+S działa w aktywnym formularzu. Zmiana widoku zachowuje wersje robocze obu formularzy, blokuje otwartą historię i anuluje oczekiwanie na wynik diagnostyki. [Wspólny pasek błędów](../../java/openbullet-desktop-settings/src/main/java/org/openbullet/desktop/DesktopErrors.java) wyświetla tłumaczone komunikaty bez ścieżek, zapytań SQL ani treści wyjątków. Błędy walidacji formularzy pozostają przy polach.
 
@@ -77,6 +77,23 @@ Ctrl+S działa w aktywnym formularzu. Zmiana widoku zachowuje wersje robocze obu
 Na ekranie **Aktualizacje** wybierz wpis oznaczony jako **Kopia ratunkowa**. **Sprawdź pakiety** ponownie sprawdza podpisy i sumy obu instalatorów. **Przywróć wersję** jest dostępne w zainstalowanym pulpicie, jeśli wersja docelowa wpisu odpowiada bieżącej wersji. Przed potwierdzeniem zapisz zmiany i wykonaj kopię danych. Wycofanie zmienia program i JVM. Nie cofa zmian dokumentów ani schematu bazy.
 
 **Usuń kopię** po potwierdzeniu usuwa oba instalatory oraz kopię aplikacji. Wpisy historii pozostają dostępne. W trakcie odzyskiwania zarządzanie kopiami jest zablokowane. [Procedura awaryjna](WYDANIA.md#przerwana-instalacja-javafx) opisuje start z katalogu ratunkowego.
+
+### Miejsce i retencja
+
+Na ekranie **Aktualizacje** (Alt+5) sprawdź rozmiar każdej kopii, łączną wielkość plików w katalogach sesji i wolne miejsce na ich dysku. Wartości w MiB oznaczają sumę długości plików. Fizyczna zajętość dysku może być inna. Przed pobraniem pliku i utworzeniem kopii aplikacji pulpit sprawdza dostępne miejsce z zapasem 32 MiB. Uwzględnij też miejsce potrzebne instalatorowi na dysku docelowym.
+
+**Automatyczne usuwanie jest domyślnie wyłączone.** Aby je włączyć, zaznacz pole, ustaw liczbę kopii, liczbę dni i limit MiB, a następnie wybierz **Zapisz retencję**. Wstępne wartości to 3 kopie, 90 dni i 1024 MiB. Przed zatwierdzeniem zobaczysz liczbę usuwanych kopii i szacowany odzysk miejsca. Przy następnym uruchomieniu zainstalowanego pulpitu porządkowanie wykona się już bez pytania. Aby je zatrzymać, odznacz pole i zapisz.
+
+Pulpit usuwa zakończone kopie od najstarszej, jeśli przekraczają choć jeden limit. Zachowuje najnowszą i ostatnią dla aktualnie zainstalowanej wersji. To może skutkować przekroczeniem limitu. Niezakończone sesje wliczają się do zajętości dysku, ale nie są automatycznie usuwane. Historia pozostaje dostępna. Jeśli zmieni się lista kopii do usunięcia, odśwież ekran i ponów zapis.
+
+### Zaufane klucze wydawcy
+
+1. Wybierz **Dodaj klucz** i wskaż plik z jednym publicznym kluczem głównym OpenPGP, opcjonalnie zawierającym podklucze. Akceptowane są postać binarna i ASCII Armor. Nie podawaj klucza prywatnego.
+2. Wpisz pełny odcisk klucza głównego uzyskany niezależnym, zaufanym kanałem. Nie kopiuj odcisku wyłącznie z okna importu. Po zapisaniu sprawdź odcisk i ważność na liście.
+3. Przy planowanej rotacji dodaj nowy klucz obok starego. Zostaw oba, dopóki bieżący instalator lub potrzebne kopie wymagają starego podpisu. Wybierz **Sprawdź pakiety** dla zachowywanych kopii.
+4. Aby zakończyć rotację, zaznacz stary klucz i wybierz **Usuń zaufanie**. **Zastąp wybrany klucz** umożliwia natychmiastową wymianę w jednym zapisie. Gdy stary klucz został przejęty, wycofaj go od razu. Usunięcie ostatniego klucza blokuje instalację i odzyskiwanie wymagające podpisów.
+
+Aplikacja nie pobiera kluczy ani informacji o ich unieważnieniu. W czasie oczekującego odzyskiwania zmiana zaufania i retencji jest zablokowana. W razie konfliktu po zmianach w innym oknie użyj F5.
 
 ## Diagnostyka
 
