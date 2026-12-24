@@ -50,6 +50,8 @@ final class BundleCheck {
         } finally {
             Platform.exit();
         }
+        Files.writeString(scratch.resolve("profile"), DesktopSettings.dataDirectory(java.util.List.of(), true,
+                System.getProperty("user.home"), System.getenv()).toAbsolutePath().toString(), StandardOpenOption.CREATE_NEW);
         Files.writeString(scratch.resolve("verified"), System.getProperty("java.home"), StandardOpenOption.CREATE_NEW);
     }
 }

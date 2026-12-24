@@ -109,6 +109,24 @@ jobs:
       - name: Build installer and verify both native launchers without system Java
         if: matrix.locale.language == 'en'
         run: python java/tools/package_desktop.py
+      - name: Check out the previous desktop installer sources
+        if: matrix.locale.language == 'en'
+        uses: actions/checkout@v5
+        with:
+          ref: 565fd899b2056ca01c72cb76f1a930027027caf0
+          path: previous-desktop
+          persist-credentials: false
+      - name: Build the 0.1.0 upgrade baseline
+        if: matrix.locale.language == 'en'
+        working-directory: previous-desktop/java
+        run: |
+          ${{ runner.os == 'Windows' && './mvnw.cmd' || './mvnw' }} -B -ntp -pl openbullet-desktop-settings -am -DskipTests clean package
+          python tools/package_desktop.py
+      - name: Verify install, upgrade, uninstall and profile preservation
+        if: matrix.locale.language == 'en'
+        env:
+          DESKTOP_RUNNER_KIND: ${{ runner.environment }}
+        run: python java/tools/verify_desktop_install.py previous-desktop/java/openbullet-desktop-settings/target/installers
       - name: Archive verified installer and SHA-256 checksum
         if: matrix.locale.language == 'en'
         uses: actions/upload-artifact@v7

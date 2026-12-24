@@ -7,7 +7,6 @@ import re
 import shutil
 import subprocess
 import tempfile
-import xml.etree.ElementTree as ET
 
 JAVA = Path(__file__).resolve().parents[1]
 TARGET = JAVA / "openbullet-desktop-settings" / "target"
@@ -84,7 +83,7 @@ def extract(installer, target):
 def build():
     if platform.system() not in ("Windows", "Linux") or platform.machine().lower() not in ("x86_64", "amd64"):
         raise RuntimeError("Build on Linux x64 or Windows x64")
-    version = ET.parse(JAVA / "pom.xml").findtext("{*}version").removesuffix("-SNAPSHOT")
+    version = (TARGET.parent / "installer-version.txt").read_text(encoding="ascii").strip()
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise ValueError("Expected a numeric three-part installer version")
     jar, = TARGET.glob("openbullet-desktop-settings-*.jar")
