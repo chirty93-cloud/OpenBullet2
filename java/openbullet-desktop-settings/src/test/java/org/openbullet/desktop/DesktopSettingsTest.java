@@ -896,4 +896,41 @@ class DesktopSettingsTest {
         saved.get().get(15, TimeUnit.SECONDS);
         assertTrue(Files.readString(target).contains("180–300 s"));
     }
+
+    @Test void comparesLibraryAndSavedReportAndClearsStaleStatistics() throws Exception {
+        var model = new Appearance(root);
+        var library = new org.openbullet.scenarios.ScenarioLibrary(model.scenarios());
+        var reports = new org.openbullet.scenarios.ScenarioLibrary(model.simulationReports());
+        show(Locale.ENGLISH, view -> {
+            var input = view.scenarios.validate();
+            library.add("Audit", input);
+            reports.add("Missing", new org.openbullet.simulation.ControlScenario(input.control(),
+                    input.horizon(), input.allowedInterruption(), java.util.List.of()));
+            var scene = view.scene;
+            ((ToggleButton) scene.lookup("#reportsTab")).fire();
+            var panel = (javafx.scene.control.TitledPane) scene.lookup("#parallelPanel");
+            panel.setExpanded(true);
+            waitForWorker(panel);
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
+            var first = (ComboBox<?>) scene.lookup("#parallel1");
+            var second = (ComboBox<?>) scene.lookup("#parallel2");
+            var compare = (Button) scene.lookup("#parallelCompare");
+            var export = (Button) scene.lookup("#parallelExport");
+            first.getSelectionModel().select(1);
+            second.getSelectionModel().select(1);
+            compare.fire();
+            assertTrue(export.isDisabled());
+            second.getSelectionModel().select(2);
+            compare.fire();
+            waitForWorker(panel);
+            var status = (javafx.scene.control.Label) scene.lookup("#parallelStatus");
+            assertTrue(status.getText().contains("120 s (20.00%)"));
+            assertTrue(status.getText().contains("480 s (80.00%)"));
+            assertFalse(export.isDisabled());
+            second.getSelectionModel().selectFirst();
+            assertTrue(status.getText().isEmpty());
+            assertTrue(export.isDisabled());
+        });
+    }
 }

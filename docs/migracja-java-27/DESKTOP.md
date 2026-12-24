@@ -19,7 +19,7 @@ Z [GitHub Actions](https://github.com/chirty93-cloud/OpenBullet2/actions/workflo
 Pobierz `desktop-installer-Windows-x64`. W katalogu rozpakowanego instalatora uruchom PowerShell.
 
 ```powershell
-$msi = "OpenBulletDesktop-0.1.14-windows-x64.msi"
+$msi = "OpenBulletDesktop-0.1.15-windows-x64.msi"
 $expected = (Get-Content "$msi.sha256" -Raw).Split(" ")[0]
 if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne $expected) { throw "Niezgodna suma SHA-256" }
 Start-Process -FilePath $msi -Wait
@@ -34,8 +34,8 @@ Instalacja dotyczy bieżącego użytkownika. Uruchom **OpenBulletDesktop** z men
 Pobierz `desktop-installer-Linux-x64`. W dystrybucji zgodnej z pakietami DEB i zależnościami GTK 3 wykonaj poniższe polecenia w katalogu rozpakowanego instalatora.
 
 ```sh
-sha256sum -c OpenBulletDesktop-0.1.14-linux-x64.deb.sha256 &&
-  sudo apt install ./OpenBulletDesktop-0.1.14-linux-x64.deb
+sha256sum -c OpenBulletDesktop-0.1.15-linux-x64.deb.sha256 &&
+  sudo apt install ./OpenBulletDesktop-0.1.15-linux-x64.deb
 ```
 
 W środowisku graficznym uruchom `/opt/openbullet-desktop/bin/OpenBulletDesktop`. Dane znajdują się w `$XDG_DATA_HOME/OpenBulletDesktop/UserData` lub domyślnie w `~/.local/share/OpenBulletDesktop/UserData`.
@@ -132,6 +132,16 @@ W **Bibliotece scenariuszy** podaj nazwę i wybierz **Zapisz kopię**. Polecenie
 **Zapisz w raportach** tworzy oddzielny plik JSON w `SimulationReports` z czasem UTC w nazwie i otwiera panel **Symulacje dostępności** w Raportach (Alt+8). Wybierz przebieg, aby obejrzeć podsumowanie i listę przedziałów lub wyeksportować dokument Markdown, HTML albo PDF. Aplikacja przelicza wynik z zapisanych odczytów przy otwarciu. Edycja wersji roboczej nie zmienia kopii. Pliki symulacji są lokalne i nie podlegają kontroli sum ani retencji archiwum diagnostyki bazy.
 
 **Zapisz JSON jako…** (Ctrl+S) zapisuje nowy plik v2. Zmiana widoku zachowuje wersję roboczą. Otwarcie innego scenariusza, przywrócenie przykładu i zamknięcie okna wymagają potwierdzenia odrzucenia niezapisanych zmian.
+
+### Porównanie osi dostępności
+
+![Dwie osie dostępności i wspólne statystyki](porownanie-osi.png)
+
+W **Raportach** (Alt+8) rozwiń **Porównanie osi dostępności**. Wybierz od dwóch do czterech różnych wpisów z biblioteki lub zapisanych raportów. Umieść scenariusz odniesienia na pierwszej wybranej osi i kliknij **Porównaj**. Aby usunąć wybór, ustaw kreskę. Po zmianie zestawu powtórz porównanie.
+
+Wszystkie paski obejmują ten sam okres od zera do końca najkrótszego scenariusza. Zieleń oznacza dostępność, czerwień przerwę, a szarość brak danych. Najedź na odcinek, żeby odczytać jego granice. Podsumowanie liczy każdą sekundę wspólnego okna raz, nawet przy nakładających się przerwach.
+
+Udziały stanów dotyczą całego okna. [Różnica w punktach procentowych](../../java/openbullet-simulation/README.md#porównanie-równoległych-osi) dotyczy tylko wspólnie obserwowanego czasu danej pary. Kreska oznacza brak takiego czasu. **Eksportuj porównanie…** zapisuje zestawienie liczbowe w Markdown, HTML lub PDF.
 
 ## Raporty
 

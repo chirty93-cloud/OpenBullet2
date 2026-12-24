@@ -7,6 +7,7 @@ import javafx.stage.DirectoryChooser;
 import javafx.util.StringConverter;
 import org.openbullet.reporting.CheckReport;
 import org.openbullet.reporting.ReportDocument;
+import org.openbullet.scenarios.ScenarioLibrary;
 import org.openbullet.reporting.ReportHistory;
 import org.openbullet.reporting.ReportHistory.Measurement;
 
@@ -41,7 +42,7 @@ final class ReportsView {
 
     final SimulationReports simulations;
 
-    ReportsView(ResourceBundle texts, org.openbullet.scenarios.ScenarioLibrary archive) {
+    ReportsView(ResourceBundle texts, ScenarioLibrary archive, ScenarioLibrary library) {
         simulations = new SimulationReports(texts, archive);
         this.texts = texts;
         trends = new HistoryTrends(texts, row -> {
@@ -104,7 +105,8 @@ final class ReportsView {
         preview.setPrefRowCount(12);
         VBox.setVgrow(preview, Priority.ALWAYS);
         HBox.setHgrow(query, Priority.ALWAYS);
-        page = new VBox(10, simulations, new FlowPane(12, 8, choose, status), new HBox(10, filter, query, clear),
+        page = new VBox(10, simulations, new ParallelView(texts, library, archive),
+                new FlowPane(12, 8, choose, status), new HBox(10, filter, query, clear),
                 dates, trends, history, new FlowPane(10, 8, compare, earlier), preview, actions);
         select();
     }

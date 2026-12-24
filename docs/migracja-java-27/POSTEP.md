@@ -2,7 +2,7 @@
 
 Na gałęzi `migration/java-27-simulation` działa dziesięć modułów Java 27. Można uruchomić pulpit JavaFX, przeprowadzić lokalną diagnostykę, przygotować kopie i sprawdzić próbne odtworzenie danych. Web udostępnia dwa komponenty HTTP do osadzenia w serwerze. Pełne aplikacje WPF i ASP.NET Core nadal działają w C#.
 
-**Symulacja offline.** Pulpit 0.1.14 rozszerza [edytor scenariuszy](DESKTOP.md#scenariusze) o interaktywny wykres, bibliotekę oraz eksport wyników w centrum raportów. Przybyły cztery pliki produkcyjne i siedem testów.
+**Symulacja offline.** Pulpit 0.1.15 pozwala [porównać do czterech osi czasu](DESKTOP.md#porównanie-osi-dostępności) z biblioteki i zapisanych raportów. Przybyły dwa pliki produkcyjne i sześć testów.
 
 **Zmiany od pulpitu 0.1.11.** Wersja 0.1.12 dodaje [trendy i zestawienia](DESKTOP.md#trendy-i-zestawienia) z wyborem dat UTC. JavaFX i eksport korzystają ze wspólnego modelu `TrendChart`. Przybyły dwa pliki produkcyjne Java i cztery testy JUnit.
 
@@ -19,10 +19,10 @@ Na gałęzi `migration/java-27-simulation` działa dziesięć modułów Java 27.
 | [openbullet-database](../../java/openbullet-database/pom.xml) | 16 | 112 | JDBC, transakcje, kopie SQLite, odtwarzanie, kontrola schematu i kluczy, repozytoria administracyjne. Kontrola siedmiu tabel nie oznacza pełnego mapowania siedmiu encji. |
 | [openbullet-migration](../../java/openbullet-migration/pom.xml) | 7 | 131 | Konfiguracja, lokalny odczyt danych, CLI, raporty, porównania, rotacja i odzyskiwanie historii. Osobno działają próby migracji i podpisane sesje kopii. |
 | [openbullet-web-settings](../../java/openbullet-web-settings/pom.xml) | 2 | 30 | [Dostępność HTTP](CORE.md#dostępność-http). Odczyt ograniczonego widoku przez HTTP, kontrakt OpenAPI i kontrola dostępu. |
-| [openbullet-desktop-settings](../../java/openbullet-desktop-settings/pom.xml) | 26 | 66 | [Scenariusze](DESKTOP.md#scenariusze), [Raporty](DESKTOP.md#raporty), [Historia zmian](DESKTOP.md#historia-zmian), [O programie](DESKTOP.md#o-programie), [Retencja kopii i rotacja kluczy](DESKTOP.md#miejsce-i-retencja), [Aktualizacje i odzyskiwanie](WYDANIA.md#aktualizacja-i-odzyskiwanie), [Instalatory MSI i DEB](DESKTOP.md#instalacja-bez-jdk), wspólne okno, [diagnostyka](DESKTOP.md#diagnostyka), preferencje ogólne, edytor kolorów, podgląd JavaFX, import i eksport palet CSS oraz [historia z wymianą archiwów, zmianą hasła i odzyskiwaniem](DESKTOP.md#przenoszenie-i-odzyskiwanie-historii). |
-| [openbullet-simulation](../../java/openbullet-simulation/README.md) | 4 | 16 | Syntetyczne odczyty stanu zabezpieczeń, czasy przerw i ocena kompletności pomiarów. |
+| [openbullet-desktop-settings](../../java/openbullet-desktop-settings/pom.xml) | 27 | 67 | [Scenariusze](DESKTOP.md#scenariusze), [Raporty](DESKTOP.md#raporty), [Historia zmian](DESKTOP.md#historia-zmian), [O programie](DESKTOP.md#o-programie), [Retencja kopii i rotacja kluczy](DESKTOP.md#miejsce-i-retencja), [Aktualizacje i odzyskiwanie](WYDANIA.md#aktualizacja-i-odzyskiwanie), [Instalatory MSI i DEB](DESKTOP.md#instalacja-bez-jdk), wspólne okno, [diagnostyka](DESKTOP.md#diagnostyka), preferencje ogólne, edytor kolorów, podgląd JavaFX, import i eksport palet CSS oraz [historia z wymianą archiwów, zmianą hasła i odzyskiwaniem](DESKTOP.md#przenoszenie-i-odzyskiwanie-historii). |
+| [openbullet-simulation](../../java/openbullet-simulation/README.md) | 5 | 21 | Porównanie osi i statystyki równoczesnej dostępności. Syntetyczne odczyty stanu zabezpieczeń, czasy przerw i ocena kompletności pomiarów. |
 | [openbullet-scenarios](../../java/openbullet-scenarios/README.md) | 4 | 17 | Edycja osi czasu i biblioteka. Odczyt i walidacja JSON v1/v2, zapis nowego dokumentu v2. |
-| **Razem** | **106** | **858** | **Dziesięć modułów Java 27** |
+| **Razem** | **108** | **864** | **Dziesięć modułów Java 27** |
 
 Liczby plików obejmują `src/main/java`. Wyniki testów pochodzą z pełnego `clean verify` z bazami EF Core. [CI](https://github.com/chirty93-cloud/OpenBullet2/actions/workflows/java-values.yml?query=branch%3Amigration%2Fjava-27-simulation) zakończyło się sukcesem na Ubuntu i Windows dla en-US/UTC oraz pl-PL/Europe/Warsaw. Na Windows dwa testy dowiązań symbolicznych są pomijane. Dwanaście testów awarii procesu wchodzi już w liczbę testów modułu raportowania.
 

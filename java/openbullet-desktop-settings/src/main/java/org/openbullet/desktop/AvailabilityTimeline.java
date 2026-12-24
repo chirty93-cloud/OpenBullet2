@@ -78,13 +78,17 @@ final class AvailabilityTimeline extends VBox {
         remove.setOnAction(_ -> commit.accept(ScenarioTimeline.remove(scenario, spans.getValue().readingIndex())));
         detail.setId("segmentDetail");
         detail.setWrapText(true);
+        getChildren().addAll(legend(texts), frame, new FlowPane(8, 8, spans, new Label(text("segmentTime")),
+                offset, health, add, replace, remove), detail);
+    }
+
+    static FlowPane legend(ResourceBundle texts) {
         var legend = new FlowPane(14, 6);
         for (var state : Health.values()) {
-            var label = new Label(text("state." + state), new javafx.scene.shape.Circle(5, color(state)));
+            var label = new Label(texts.getString("state." + state), new javafx.scene.shape.Circle(5, color(state)));
             legend.getChildren().add(label);
         }
-        getChildren().addAll(legend, frame, new FlowPane(8, 8, spans, new Label(text("segmentTime")),
-                offset, health, add, replace, remove), detail);
+        return legend;
     }
 
     private String text(String key) { return texts.getString(key); }
@@ -133,7 +137,7 @@ final class AvailabilityTimeline extends VBox {
         return seconds(span.start()) + "–" + seconds(span.end()) + " s · " + text("state." + span.health());
     }
 
-    private static Color color(Health state) {
+    static Color color(Health state) {
         return Color.web(switch (state) {
             case AVAILABLE -> "#00766d";
             case UNAVAILABLE -> "#b64741";
@@ -141,7 +145,7 @@ final class AvailabilityTimeline extends VBox {
         });
     }
 
-    private static double magnitude(Duration time) {
+    static double magnitude(Duration time) {
         return time.getSeconds() + time.getNano() / 1e9;
     }
 

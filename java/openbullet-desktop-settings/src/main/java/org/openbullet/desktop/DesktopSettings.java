@@ -201,9 +201,10 @@ public final class DesktopSettings {
             var releases = new ReleaseNotesView(messages);
             shell.register(new DesktopShell.Page("releases", releases.page, releases::enter, idle, releases::refresh, idle));
             var archive = new org.openbullet.scenarios.ScenarioLibrary(model.simulationReports());
-            reports = new ReportsView(messages, archive);
+            var library = new org.openbullet.scenarios.ScenarioLibrary(model.scenarios());
+            reports = new ReportsView(messages, archive, library);
             shell.register(new DesktopShell.Page("reports", reports.page, reports::refresh, reports::leave, reports::refresh, idle));
-            scenarios = new ScenariosView(messages, new org.openbullet.scenarios.ScenarioLibrary(model.scenarios()),
+            scenarios = new ScenariosView(messages, library,
                     archive, name -> {
                         shell.navigate("reports");
                         reports.simulations.reveal(name);

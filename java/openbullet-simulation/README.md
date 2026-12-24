@@ -51,3 +51,13 @@ jshell --class-path openbullet-simulation/target/openbullet-simulation-0.1.0-SNA
 ```
 
 [Testy](src/test/java/org/openbullet/simulation/TimelineSimulationTest.java) obejmują między innymi wszystkie 243 kombinacje pięciu kolejnych stanów, granice czasowe, brak odczytów, trwałość danych wejściowych i precyzję nanosekundową.
+
+## Porównanie równoległych osi
+
+`ParallelSimulation.evaluate(List.of(a, b, c))` analizuje co najmniej dwa scenariusze od zera do końca najkrótszego z nich. Wszystkie zmiany z tym samym przesunięciem wchodzą w życie jednocześnie. Wyniki pojedynczych osi dotyczą tego samego skróconego przedziału. Oryginały pozostają bez zmian.
+
+- `allAvailable` sumuje czas, kiedy wszystkie stany były znane i dostępne.
+- `anyUnavailable` sumuje czas, kiedy co najmniej jeden stan był niedostępny. Nakładające się przerwy liczą się raz, również przy niepełnych danych na innych osiach.
+- `unresolved` obejmuje pozostały czas. Suma trzech kategorii jest równa czasowi wspólnego okna.
+
+Każda oś jest porównywana z pierwszą. `Comparison.observed` obejmuje tylko czas znany na obu osiach danej pary. Zysk oznacza dostępność przy niedostępnej osi odniesienia, strata oznacza sytuację odwrotną. Różnica w punktach procentowych wynosi `100 × (zysk − strata) / observed`. Przy zerowym pokryciu metoda `deltaPoints()` zwraca pusty `Optional`. Obliczenia zachowują nanosekundy, a procenty są zaokrąglane do dwóch miejsc.
