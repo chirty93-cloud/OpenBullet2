@@ -195,6 +195,8 @@ public final class DesktopSettings {
             shell.register(new DesktopShell.Page("updates", updates.page, updates::refresh, idle, updates::refresh, idle));
             var about = new AboutView(messages, shell.errors, open);
             shell.register(new DesktopShell.Page("about", about.page, idle, idle, idle, idle));
+            var releases = new ReleaseNotesView(messages);
+            shell.register(new DesktopShell.Page("releases", releases.page, releases::enter, idle, releases::refresh, idle));
             refresh();
         }
 

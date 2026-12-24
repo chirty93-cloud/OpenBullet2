@@ -534,4 +534,28 @@ class DesktopSettingsTest {
             assertTrue(version.getText().contains(Runtime.version().toString()));
         });
     }
+
+    @Test void releaseHistoryFiltersAndSelectsBundledMarkdown() throws Exception {
+        show(Locale.forLanguageTag("pl"), view -> {
+            assertEquals("Historia zmian", ((ToggleButton) view.scene.lookup("#releasesTab")).getText());
+            view.scene.getAccelerators().get(new KeyCodeCombination(KeyCode.DIGIT7,
+                    javafx.scene.input.KeyCombination.ALT_DOWN)).run();
+            var body = (javafx.scene.control.TextArea) view.scene.lookup("#releaseBody");
+            var versions = (ComboBox<?>) view.scene.lookup("#releaseVersions");
+            var query = (TextField) view.scene.lookup("#releaseSearch");
+            var releases = org.openbullet.info.ReleaseNotes.bundled().releases();
+            assertFalse(body.isEditable());
+            assertEquals(releases.getFirst().markdown().replace("\r", ""), body.getText());
+            versions.getSelectionModel().selectLast();
+            assertEquals(releases.getLast().markdown().replace("\r", ""), body.getText());
+            query.setText("unmatched-query-123456");
+            assertTrue(versions.isDisabled());
+            assertTrue(body.getText().isEmpty());
+            query.setText("2024-07-01");
+            assertEquals(2, versions.getItems().size());
+            assertTrue(body.getText().startsWith("## 0.3.0 "));
+            query.clear();
+            assertEquals(releases.size(), versions.getItems().size());
+        });
+    }
 }

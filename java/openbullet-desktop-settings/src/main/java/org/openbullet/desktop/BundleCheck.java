@@ -52,6 +52,9 @@ final class BundleCheck {
                 if (!version.getText().contains(System.getProperty("jpackage.app-version"))
                         || !license.getText().contains("MIT License"))
                     throw new IllegalStateException("Missing desktop metadata");
+                ((javafx.scene.control.ToggleButton) view.scene.lookup("#releasesTab")).fire();
+                var notes = (javafx.scene.control.TextArea) view.scene.lookup("#releaseBody");
+                if (!notes.getText().startsWith("## ")) throw new IllegalStateException("Missing release notes");
             } finally {
                 stage.close();
             }

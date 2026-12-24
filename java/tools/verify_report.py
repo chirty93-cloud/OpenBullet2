@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from zipfile import ZipFile
 
 
 def verify(fixtures, language, country, timezone):
@@ -14,13 +15,29 @@ def verify(fixtures, language, country, timezone):
                f"-Duser.timezone={timezone}", "-jar", str(jar)]
     success = {"status": "passed", "tablesChecked": 7, "invalidIds": 0, "foreignKeyViolations": 0}
     with tempfile.TemporaryDirectory() as temp:
-        # Run outside the checkout so neither command can rely on local project files.
+        # Run outside the checkout so no command can rely on local project files.
         version = subprocess.check_output([*command, "--version"], cwd=temp, timeout=30, text=True)
         if version.strip() != "OpenBullet Migration " + jar.stem.removeprefix("openbullet-migration-"):
             raise RuntimeError("Incorrect packaged CLI version")
         license_text = subprocess.check_output([*command, "--license"], cwd=temp, timeout=30, encoding="utf-8")
         if license_text != (target.parents[2] / "LICENSE").read_text(encoding="utf-8"):
             raise RuntimeError("Packaged license differs from the repository")
+        (Path(temp) / "CHANGELOG.md").write_text("shadow", encoding="utf-8")
+        notes = subprocess.check_output([*command, "changelog"], cwd=temp, timeout=30, encoding="utf-8")
+        if notes != (target.parents[2] / "CHANGELOG.md").read_text(encoding="utf-8"):
+            raise RuntimeError("Packaged changelog differs from the repository")
+        # Exercise the missing-resource path using an isolated copy of the metadata library.
+        library, = (target / "lib").glob("openbullet-app-info-*.jar")
+        shutil.copytree(target / "lib", Path(temp) / "lib", ignore=shutil.ignore_patterns(library.name))
+        shutil.copyfile(jar, Path(temp) / jar.name)
+        with ZipFile(library) as original, ZipFile(Path(temp) / "lib" / library.name, "w") as stripped:
+            for name in original.namelist():
+                if not name.endswith("/CHANGELOG.md"):
+                    stripped.writestr(name, original.read(name))
+        missing = subprocess.run([*command[:-1], jar.name, "changelog"], cwd=temp, timeout=30,
+                                 capture_output=True, encoding="utf-8")
+        if missing.returncode != 1 or missing.stdout or "Cannot read bundled release notes." not in missing.stderr:
+            raise RuntimeError("Unexpected CLI response to a missing changelog")
         base = Path(temp) / "Test directory"
         data = base / "Dane Łódź"
         data.mkdir(parents=True)

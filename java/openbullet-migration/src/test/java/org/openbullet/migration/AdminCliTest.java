@@ -419,4 +419,26 @@ class AdminCliTest {
         verifyHistory(0, 1);
         assertTrue(Files.exists(Path.of(entry(1))));
     }
+
+    @Test void changelogListsSearchesAndSelectsAnExactVersion() {
+        var notes = org.openbullet.info.ReleaseNotes.bundled();
+        run(0, "changelog");
+        assertEquals(notes.markdown(), out);
+        run(0, "changelog", "--list");
+        assertEquals(notes.releases().stream().map(r -> r.title()).toList(), out.lines().toList());
+        run(0, "changelog", "0.1.1");
+        assertEquals(notes.releases().stream().filter(r -> r.version().equals("0.1.1"))
+                .findFirst().orElseThrow().markdown(), out.stripTrailing());
+        run(0, "changelog", "--search", "2024-07-01");
+        assertEquals(List.of("0.3.0 (2024-07-01)", "0.2.5 (2024-07-01)"), out.lines().toList());
+    }
+
+    @Test void changelogReportsMissingMatchesAndInvalidArguments() {
+        run(1, "changelog", "--search", "private-query");
+        assertTrue(out.isEmpty());
+        run(1, "changelog", "999.1.1");
+        run(2, "changelog", "--search");
+        run(2, "changelog", "--search", " ");
+        run(2, "changelog", "--list", "private-path");
+    }
 }

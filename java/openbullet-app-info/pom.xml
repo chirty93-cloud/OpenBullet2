@@ -29,6 +29,7 @@
                 <includes>
                     <include>LICENSE</include>
                     <include>CONTRIBUTORS.md</include>
+                    <include>CHANGELOG.md</include>
                 </includes>
             </resource>
         </resources>

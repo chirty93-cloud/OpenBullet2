@@ -2,6 +2,7 @@ package org.openbullet.migration;
 
 import com.google.gson.JsonObject;
 import org.openbullet.info.ApplicationInfo;
+import org.openbullet.info.ReleaseNotes;
 import org.openbullet.database.CoreIntegrityRepository;
 import org.openbullet.database.DatabaseBackup;
 import org.openbullet.database.SqliteDatabase;
@@ -21,6 +22,7 @@ public final class AdminCli {
     private static final String HELP = """
             Usage:
               --version | --license
+              changelog [--list | <version> | --search <text>]
               config <native|web> <base-directory>
               diagnose <native|web> <base-directory> <trusted-reference.db>
               report <native|web> <base-directory> <trusted-reference.db> [--history <directory> [--keep <count>]]
@@ -51,6 +53,7 @@ public final class AdminCli {
             return 0;
         }
         String command = args.length == 0 ? "" : args[0];
+        if (command.equals("changelog")) return changelog(args, out, err);
         boolean usage = switch (command) {
             case "config" -> args.length != 3;
             case "diagnose" -> args.length != 4;
@@ -123,6 +126,33 @@ public final class AdminCli {
             return valid && !out.checkError() ? 0 : 1;
         } catch (IOException | SQLException | RuntimeException failure) {
             err.println("Check failed: " + errorCode(failure));
+            return 1;
+        }
+    }
+
+    private static int changelog(String[] args, PrintStream out, PrintStream err) {
+        boolean list = args.length == 2 && args[1].equals("--list");
+        boolean version = args.length == 2 && args[1].matches("[0-9]+[.][0-9]+[.][0-9]+");
+        boolean search = args.length == 3 && args[1].equals("--search") && !args[2].isBlank();
+        if (args.length != 1 && !list && !version && !search) {
+            err.print(HELP);
+            return 2;
+        }
+        try {
+            var notes = ReleaseNotes.bundled();
+            if (args.length == 1) out.print(notes.markdown());
+            else {
+                var entries = search ? notes.search(args[2]) : notes.releases();
+                if (version) entries = entries.stream().filter(r -> r.version().equals(args[1])).toList();
+                if (entries.isEmpty()) {
+                    err.println("No matching release.");
+                    return 1;
+                }
+                for (var entry : entries) out.println(version ? entry.markdown() : entry.title());
+            }
+            return out.checkError() ? 1 : 0;
+        } catch (IllegalStateException | java.io.UncheckedIOException | java.time.DateTimeException failure) {
+            err.println("Cannot read bundled release notes.");
             return 1;
         }
     }

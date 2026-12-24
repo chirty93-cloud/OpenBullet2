@@ -20,7 +20,7 @@ public final class ApplicationInfo {
         return CREDIT.matcher(resource("CONTRIBUTORS.md")).results().map(match -> match.group(1)).toList();
     }
 
-    private static String resource(String name) {
+    static String resource(String name) {
         try (var input = ApplicationInfo.class.getResourceAsStream(name)) {
             if (input == null) throw new IllegalStateException("Missing project resource: " + name);
             return new String(input.readAllBytes(), StandardCharsets.UTF_8);
