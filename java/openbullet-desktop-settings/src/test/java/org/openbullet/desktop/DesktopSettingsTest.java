@@ -209,4 +209,71 @@ class DesktopSettingsTest {
             assertFalse(json.contains("WarnConfigNotSaved"));
         });
     }
+
+    @Test void editsLiveAndStagesDesktopRollback() throws Exception {
+        show(Locale.ENGLISH, view -> {
+            var scene = view.scene;
+            var model = new Appearance(root);
+            var picker = (javafx.scene.control.ColorPicker) scene.lookup("#colorBackgroundMain");
+            picker.setValue(javafx.scene.paint.Color.web("#12345680"));
+            picker.fireEvent(new javafx.event.ActionEvent());
+            assertTrue(scene.lookup("#sample").getStyle().contains("#12345680"));
+            assertFalse(Files.exists(root.resolve("OpenBulletSettings.json")));
+            var save = (Button) scene.lookup("#save");
+            save.fire();
+            assertEquals("#80123456", model.load().desktop().colors().get("BackgroundMain"));
+            ((Button) scene.lookup("#restoreDesktop")).fire();
+            assertTrue(scene.lookup("#sample").getStyle().contains("#222222FF"));
+            assertEquals("#80123456", model.load().desktop().colors().get("BackgroundMain"));
+            save.fire();
+            assertEquals("#222222FF", model.palette(model.load(), null).colors().get("BackgroundMain"));
+            assertEquals("#80123456", model.service().savedDesktop().colors().get("BackgroundMain"));
+        });
+    }
+
+    @Test void stagesPreferenceBackupAndAllowsCancel() throws Exception {
+        var service = new Appearance(root).service();
+        service.updatePreferences("{\"Culture\":\"pl\"}");
+        service.createPreferencesBackup();
+        assertEquals("pl", service.savedPreferences().culture());
+        service.updatePreferences("{\"Culture\":\"fr\"}");
+        show(Locale.forLanguageTag("pl"), view -> {
+            var scene = view.scene;
+            ((ToggleButton) scene.lookup("#generalTab")).fire();
+            var load = (Button) scene.lookup("#restoreGeneral");
+            var culture = (TextField) scene.lookup("#culture");
+            load.fire();
+            assertEquals("pl", culture.getText());
+            assertEquals("fr", service.load().localPreferences().culture());
+            ((Button) scene.lookup("#reload")).fire();
+            assertEquals("fr", culture.getText());
+            load.fire();
+            ((Button) scene.lookup("#saveGeneral")).fire();
+            assertEquals("pl", service.load().localPreferences().culture());
+            assertEquals("fr", service.savedPreferences().culture());
+        });
+    }
+
+    @Test void copiesCssIntoDraftWithoutEditingThemeFile() throws Exception {
+        var path = Files.writeString(Files.createDirectory(root.resolve("Themes")).resolve("Sky.css"),
+                ":root { --background-main:#905; --primary-color:#123; }");
+        String css = Files.readString(path);
+        show(Locale.ENGLISH, view -> {
+            var scene = view.scene;
+            ((ComboBox<?>) scene.lookup("#themes")).getSelectionModel().selectFirst();
+            var apply = (Button) scene.lookup("#applyPalette");
+            assertFalse(apply.isDisabled());
+            apply.fire();
+            assertTrue(apply.isDisabled());
+            assertFalse(Files.exists(root.resolve("OpenBulletSettings.json")));
+            ((Button) scene.lookup("#save")).fire();
+            var colors = new Appearance(root).load().desktop().colors();
+            assertEquals("#FF990055", colors.get("BackgroundMain"));
+            assertEquals("#FF112233", colors.get("PrimaryButton"));
+            assertEquals(css, Files.readString(path));
+            ((Button) scene.lookup("#restoreDesktop")).fire();
+            ((Button) scene.lookup("#save")).fire();
+            assertEquals("Default", new Appearance(root).load().theme());
+        });
+    }
 }

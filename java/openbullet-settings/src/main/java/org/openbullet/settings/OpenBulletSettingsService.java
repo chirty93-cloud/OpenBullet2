@@ -48,6 +48,23 @@ public final class OpenBulletSettingsService {
         return preferences.restoreEncrypted(passphrase);
     }
 
+    public void createPreferencesBackup() throws IOException {
+        preferences.createBackup();
+    }
+
+    public LocalPreferences savedPreferences() throws IOException {
+        return preferences.savedPreferences();
+    }
+
+    public UiSettings.DesktopAppearance savedDesktop() throws IOException {
+        return appearance.savedDesktop();
+    }
+
+    public void updateDesktop(UiSettings.DesktopAppearance expected, String theme, boolean wrap,
+                              java.util.Map<String, String> colors) throws IOException {
+        appearance.updateDesktop(expected, theme, wrap, java.util.Map.copyOf(colors));
+    }
+
     public CustomizationSettings updateAppearance(String webPatch) throws IOException {
         return appearance.update(webPatch);
     }

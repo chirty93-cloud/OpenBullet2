@@ -101,6 +101,52 @@ public final class CustomizationStore {
         return after;
     }
 
+    private Path desktopBackup() {
+        return document.resolveSibling("CustomizationSettings.desktop.bak.json");
+    }
+
+    private static com.google.gson.JsonObject snapshot(UiSettings.DesktopAppearance settings) {
+        var result = new com.google.gson.JsonObject();
+        settings.colors().forEach(result::addProperty);
+        result.addProperty("Theme", settings.theme());
+        result.addProperty("WordWrap", settings.wordWrap());
+        return result;
+    }
+
+    void updateDesktop(UiSettings.DesktopAppearance expected, String theme, boolean wrap,
+                       java.util.Map<String, String> colors) throws IOException {
+        synchronized (SettingsFiles.LOCK) {
+            var root = CustomizationSettings.object(currentDocument());
+            var before = CustomizationSettings.fromDocument(root.toString()).desktop();
+            if (!before.equals(expected)) throw new IOException("Appearance changed");
+            if (!root.has("CustomizationSettings")) root.add("CustomizationSettings", new com.google.gson.JsonObject());
+            var section = root.getAsJsonObject("CustomizationSettings");
+            colors.forEach((field, value) -> {
+                if (!before.colors().containsKey(field) || !value.matches("#[0-9a-fA-F]{8}")) {
+                    throw new IllegalArgumentException("Invalid desktop color");
+                }
+                section.addProperty(field, value);
+            });
+            if (!before.theme().equals(theme)) section.addProperty("Theme", theme);
+            if (before.wordWrap() != wrap) section.addProperty("WordWrap", wrap);
+            var edited = root.toString();
+            if (!before.equals(SettingsMigration.prepare(edited).uiSettings().desktop())) {
+                SettingsFiles.commitWithBackup(document, edited, desktopBackup(), snapshot(before).toString());
+            }
+        }
+    }
+
+    UiSettings.DesktopAppearance savedDesktop() throws IOException {
+        synchronized (SettingsFiles.LOCK) {
+            var fields = CustomizationSettings.object(SettingsFiles.readText(desktopBackup()));
+            var root = new com.google.gson.JsonObject();
+            root.add("CustomizationSettings", fields);
+            var result = CustomizationSettings.fromDocument(root.toString()).desktop();
+            if (!snapshot(result).equals(fields)) throw new IllegalArgumentException("Invalid desktop backup");
+            return result;
+        }
+    }
+
     private String currentDocument() throws IOException {
         try {
             String json = SettingsFiles.readText(document);

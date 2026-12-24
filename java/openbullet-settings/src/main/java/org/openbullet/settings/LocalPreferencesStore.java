@@ -99,6 +99,24 @@ public final class LocalPreferencesStore {
         return saved;
     }
 
+    void createBackup() throws IOException {
+        synchronized (SettingsFiles.LOCK) {
+            var edit = prepare(new JsonObject());
+            java.nio.file.Files.createDirectories(backup.getParent());
+            try (var next = new SettingsFiles.PendingFile(backup, edit.previous())) {
+                next.commit();
+            }
+        }
+    }
+
+    LocalPreferences savedPreferences() throws IOException {
+        synchronized (SettingsFiles.LOCK) {
+            var fields = snapshot(SettingsFiles.readText(backup));
+            if (!fields.has("UpdateChannel")) fields.addProperty("UpdateChannel", load().updateChannelCode());
+            return SettingsMigration.readPreferences(fields);
+        }
+    }
+
     private LocalPreferences restoreSnapshot(JsonObject saved) throws IOException {
         var edit = prepare(saved);
         if (edit.changed()) {

@@ -11,6 +11,9 @@ import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
 import javafx.stage.Stage;
+import javafx.stage.FileChooser;
+import java.util.Map;
+import java.util.TreeMap;
 import org.openbullet.settings.ThemeStore;
 import org.openbullet.settings.UiSettings;
 
@@ -55,6 +58,10 @@ public final class DesktopSettings {
         private final VBox controls;
         private UiSettings current;
         private boolean loading;
+        private final Map<String, String> edits = new TreeMap<>();
+        private Map<String, String> visible = Map.of();
+        private final Button export = new Button();
+        private final Button applyPalette = new Button();
 
         View(Appearance model, Locale locale) {
             this.model = model;
@@ -94,8 +101,27 @@ public final class DesktopSettings {
                 item.setWrapText(true);
                 item.getStyleClass().add("hint");
             }
-            controls = new VBox(14, label(text("theme"), "heading"), themes, overlay, note,
-                    new Separator(), label(text("editor"), "heading"), info, wrap, save);
+            var upload = new Button(text("import"));
+            upload.setId("importTheme");
+            upload.setOnAction(e -> transfer(true));
+            export.setId("exportTheme");
+            export.setText(text("export"));
+            export.setOnAction(e -> transfer(false));
+            applyPalette.setText(text("applyPalette"));
+            applyPalette.setMaxWidth(Double.MAX_VALUE);
+            applyPalette.setId("applyPalette");
+            applyPalette.setOnAction(e -> {
+                visible.forEach(this::editColor);
+                overlay.setSelected(false);
+                render();
+            });
+            var restore = new Button(text("loadBackup"));
+            restore.setId("restoreDesktop");
+            restore.setMaxWidth(Double.MAX_VALUE);
+            restore.setOnAction(e -> restoreDesktop());
+            controls = new VBox(12, label(text("theme"), "heading"), themes,
+                    new FlowPane(8, 8, upload, export), overlay, note, applyPalette,
+                    new Separator(), label(text("editor"), "heading"), info, wrap, save, restore);
             controls.getStyleClass().add("card");
             controls.setPrefWidth(286);
             controls.setMinWidth(270);
@@ -122,7 +148,7 @@ public final class DesktopSettings {
                 body.getChildren().set(1, selected == generalTab ? general.page : appearance);
                 scroll.setVvalue(0);
             });
-            scene = new Scene(scroll, 1040, 650);
+            scene = new Scene(scroll, 1040, 750);
             scene.getStylesheets().add(DesktopSettings.class.getResource("/desktop.css").toExternalForm());
             scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F5), reload::fire);
             scene.getAccelerators().put(new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN), () -> {
@@ -136,6 +162,7 @@ public final class DesktopSettings {
 
         private void refresh() {
             loading = true;
+            edits.clear();
             try {
                 current = model.load();
                 controls.setDisable(false);
@@ -174,19 +201,86 @@ public final class DesktopSettings {
         private void commit() {
             if (current == null || save.isDisabled()) return;
             try {
-                model.save(current, selectedName(), wrap.isSelected());
+                boolean previewCss = overlay.isSelected() && edits.isEmpty();
+                model.save(current, selectedName(), wrap.isSelected(), edits);
                 refresh();
+                overlay.setSelected(previewCss);
+                render();
                 if (current != null) status.setText(text("saved"));
             } catch (IOException | IllegalArgumentException failure) {
                 status.setText(text("failed"));
             }
         }
 
+        private void transfer(boolean importing) {
+            var chooser = new FileChooser();
+            chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSS", "*.css"));
+            var owner = scene.getWindow();
+            if (!importing) chooser.setInitialFileName("Palette.css");
+            var file = importing ? chooser.showOpenDialog(owner) : chooser.showSaveDialog(owner);
+            if (file == null) return;
+            try {
+                if (importing) {
+                    var name = model.importTheme(file.toPath());
+                    loading = true;
+                    themes.getItems().setAll(model.names());
+                    themes.setDisable(false);
+                    themes.setValue(name);
+                    overlay.setSelected(true);
+                    render();
+                } else {
+                    Appearance.exportTheme(file.toPath(), visible);
+                }
+                status.setText(text(importing ? "imported" : "exported"));
+            } catch (IOException | IllegalArgumentException | UnsupportedOperationException failure) {
+                status.setText(text("transferError"));
+            } finally {
+                loading = false;
+            }
+        }
+
+        private void restoreDesktop() {
+            try {
+                var saved = model.service().savedDesktop();
+                if (!saved.theme().equals(current.theme()) && !"Default".equals(saved.theme()) && !themes.getItems().contains(saved.theme())) {
+                    status.setText(text("unavailable"));
+                    return;
+                }
+                var restored = new TreeMap<String, String>();
+                saved.colors().forEach((key, raw) -> {
+                    if (!raw.equals(current.desktop().colors().get(key))) restored.put(key, Appearance.color(raw));
+                });
+                loading = true;
+                themes.setValue(themes.getItems().contains(saved.theme()) || "Default".equals(saved.theme()) ? saved.theme() : null);
+                wrap.setSelected(saved.wordWrap());
+                overlay.setSelected(false);
+                edits.clear();
+                edits.putAll(restored);
+                render();
+                status.setText(text("loadedBackup"));
+            } catch (IOException | IllegalArgumentException failure) {
+                status.setText(text("backupError"));
+            } finally {
+                loading = false;
+            }
+        }
+
         private String selectedName() { return themes.getValue() == null ? current.theme() : themes.getValue(); }
+
+        private void editColor(String key, String rgba) {
+            edits.put(key, rgba);
+            try {
+                if (rgba.equals(Appearance.color(current.desktop().colors().get(key)))) edits.remove(key);
+            } catch (IllegalArgumentException invalid) {
+                // A valid new selection can repair a malformed local color.
+            }
+        }
 
         private void render() {
             if (current == null) return;
             overlay.setDisable(themes.getValue() == null);
+            export.setDisable(true);
+            applyPalette.setDisable(true);
             save.setDisable(true);
             String name = overlay.isSelected() ? themes.getValue() : null;
             Appearance.Palette palette;
@@ -200,11 +294,16 @@ public final class DesktopSettings {
                 return;
             }
             note.setText(name == null ? text("local") : text("overrides") + " " + palette.overrides());
-            boolean changed = !current.theme().equals(selectedName()) || wrap.isSelected() != current.desktop().wordWrap();
+            export.setDisable(false);
+            applyPalette.setDisable(palette.overrides() == 0);
+            boolean changed = !edits.isEmpty() || !current.theme().equals(selectedName()) || wrap.isSelected() != current.desktop().wordWrap();
             save.setDisable(!changed);
-            status.setText(palette.invalid().isEmpty() ? text(changed ? "changed" : "shortcuts")
-                    : text("fallback") + " " + String.join(", ", palette.invalid()));
-            var c = palette.colors();
+            var invalid = palette.invalid().stream().filter(key -> !edits.containsKey(key)).toList();
+            status.setText(invalid.isEmpty() ? text(changed ? "changed" : "shortcuts")
+                    : text("fallback") + " " + String.join(", ", invalid));
+            var c = new TreeMap<>(palette.colors());
+            c.putAll(edits);
+            visible = Map.copyOf(c);
             var bar = new HBox(6, dot("#ff826e"), dot("#ffcb66"), dot("#52d6a0"), spacer(),
                     tile(text("example"), c.get("BackgroundSecondary"), c.get("ForegroundMain")));
             bar.setAlignment(Pos.CENTER_LEFT);
@@ -221,13 +320,16 @@ public final class DesktopSettings {
             swatches.getChildren().clear();
             for (var key : c.keySet().stream().sorted().toList()) {
                 var value = c.get(key);
-                var hex = value.endsWith("FF") ? value.substring(0, 7) : value;
-                var chip = new HBox(6, dot(value), label(hex, "hex"));
-                chip.getStyleClass().add("chip");
-                chip.setPrefWidth(99);
-                chip.setAlignment(Pos.CENTER_LEFT);
-                chip.setAccessibleText(key + " " + hex);
-                Tooltip.install(chip, new Tooltip(key));
+                var chip = new ColorPicker(Color.web(value));
+                chip.setId("color" + key);
+                chip.setPrefWidth(139);
+                chip.setAccessibleText(key + " " + value);
+                chip.setTooltip(new Tooltip(key + "  " + value));
+                chip.setOnAction(e -> {
+                    editColor(key, Appearance.hex(chip.getValue()));
+                    overlay.setSelected(false);
+                    render();
+                });
                 swatches.getChildren().add(chip);
             }
         }

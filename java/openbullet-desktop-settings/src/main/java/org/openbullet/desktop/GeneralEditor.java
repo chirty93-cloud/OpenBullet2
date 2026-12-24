@@ -64,7 +64,36 @@ final class GeneralEditor {
         save.setText(text("save"));
         save.getStyleClass().add("accent");
         save.setOnAction(e -> commit());
-        var actions = new FlowPane(12, 10, defaults, save);
+        var backup = new Button(text("createBackup"));
+        backup.setId("createBackup");
+        backup.setOnAction(e -> {
+            var confirm = new Alert(Alert.AlertType.CONFIRMATION, text("replaceBackup"), ButtonType.OK, ButtonType.CANCEL);
+            confirm.initOwner(backup.getScene().getWindow());
+            if (confirm.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) return;
+            try {
+                service.createPreferencesBackup();
+                status.setText(text("createdBackup"));
+            } catch (IOException | IllegalArgumentException failure) {
+                status.setText(text("backupError"));
+            }
+        });
+        var restore = new Button(text("loadBackup"));
+        restore.setId("restoreGeneral");
+        restore.setOnAction(e -> {
+            try {
+                var saved = service.savedPreferences();
+                if (saved.updateChannel() == UpdateChannel.UNKNOWN &&
+                        saved.updateChannelCode() != original.updateChannelCode()) {
+                    status.setText(text("channelError"));
+                    return;
+                }
+                populate(saved);
+                status.setText(text("loadedBackup"));
+            } catch (IOException | IllegalArgumentException failure) {
+                status.setText(text("backupError"));
+            }
+        });
+        var actions = new FlowPane(12, 10, backup, restore, defaults, save);
         actions.setAlignment(Pos.CENTER_RIGHT);
         form = new VBox(12, heading("culture", culture), culture, validation, hint,
                 heading("channel", channel), channel, new Separator(), unsaved, dangerous, scope, actions);

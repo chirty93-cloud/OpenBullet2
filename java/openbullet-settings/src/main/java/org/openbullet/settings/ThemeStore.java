@@ -100,6 +100,17 @@ public final class ThemeStore {
         return read(name);
     }
 
+    /** Import without replacing a theme, including a case variant. */
+    public void saveNew(String name, byte[] css) throws IOException {
+        synchronized (SettingsFiles.LOCK) {
+            var target = file(name);
+            if (selection(name) != Selection.MISSING) throw new java.nio.file.FileAlreadyExistsException(name);
+            try (var next = new SettingsFiles.PendingFile(target, java.nio.ByteBuffer.wrap(css))) {
+                next.publishNew();
+            }
+        }
+    }
+
     /** Replace a local theme atomically using its name without the extension. */
     public void save(String name, byte[] css) throws IOException {
         synchronized (SettingsFiles.LOCK) {

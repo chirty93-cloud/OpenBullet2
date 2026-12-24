@@ -61,24 +61,24 @@ class AppearanceTest {
         assertFalse(Files.exists(file));
     }
 
-    @Test void savesOnlyWebPreferencesAndCreatesRollback() throws Exception {
+    @Test void savesDesktopPreferencesAndCreatesRollback() throws Exception {
         Files.writeString(file, """
                 {"CustomizationSettings":{"BackgroundMain":"#345"},"Other":"preserved"}
                 """);
         Files.writeString(Files.createDirectory(themes).resolve("Light.css"), "");
-        model.save(model.load(), "Light", true);
+        model.save(model.load(), "Light", true, java.util.Map.of());
         assertTrue(model.load().desktop().wordWrap());
         assertEquals("Light", model.load().theme());
         assertEquals("#345", model.load().desktop().colors().get("BackgroundMain"));
         assertEquals("preserved", JsonParser.parseString(Files.readString(file)).getAsJsonObject().get("Other").getAsString());
-        assertTrue(Files.isRegularFile(root.resolve("CustomizationSettings.web.bak.json")));
+        assertTrue(Files.isRegularFile(root.resolve("CustomizationSettings.desktop.bak.json")));
     }
 
     @Test void rejectsStaleEditsAndRemovedThemes() throws Exception {
         var ui = model.load();
-        assertThrows(IOException.class, () -> model.save(ui, "Missing", true));
+        assertThrows(IOException.class, () -> model.save(ui, "Missing", true, java.util.Map.of()));
         Files.writeString(file, "{\"CustomizationSettings\":{\"Theme\":\"New\"}}");
-        assertThrows(IOException.class, () -> model.save(ui, "Default", true));
+        assertThrows(IOException.class, () -> model.save(ui, "Default", true, java.util.Map.of()));
         assertEquals("New", model.load().theme());
     }
 
@@ -86,5 +86,47 @@ class AppearanceTest {
         Files.writeString(file, "{");
         assertThrows(IllegalArgumentException.class, model::load);
         assertEquals("{", Files.readString(file));
+    }
+
+    @Test void colorsRoundTripThroughCssAndWpfWithoutLeakingToWeb() throws Exception {
+        var colors = new java.util.TreeMap<>(model.palette(model.load(), null).colors());
+        colors.put("BackgroundMain", "#11223380");
+        var target = root.resolve("Ocean.css");
+        Appearance.exportTheme(target, colors);
+        assertThrows(IOException.class, () -> Appearance.exportTheme(target, colors));
+        assertEquals("Ocean", model.importTheme(target));
+        assertEquals(colors, model.palette(model.load(), "Ocean").colors());
+        assertThrows(IOException.class, () -> model.importTheme(target));
+        model.save(model.load(), "Ocean", true, colors);
+        assertEquals("#80112233", model.load().desktop().colors().get("BackgroundMain"));
+        assertFalse(model.load().customizationWebJson().contains("112233"));
+        assertEquals("Default", model.service().savedDesktop().theme());
+    }
+
+    @Test void importsOnlyRecognizedDeclarations() throws Exception {
+        var path = Files.writeString(root.resolve("Safe.css"),
+                "@import 'private'; :root { --primary-color:#abc; --unknown:#333; background:url(private); }");
+        model.importTheme(path);
+        assertEquals(":root {\n  --primary-button: #AABBCCFF;\n}\n", Files.readString(themes.resolve("Safe.css")));
+        Files.writeString(path, "body { color:red }");
+        assertThrows(IOException.class, () -> model.importTheme(path));
+        Files.writeString(path, " ".repeat(262145));
+        assertThrows(IOException.class, () -> model.importTheme(path));
+        assertFalse(Files.exists(file));
+    }
+
+    @Test void rejectsInvalidEditsAndDamagedBackups() throws Exception {
+        var service = model.service();
+        var before = model.load().desktop();
+        for (var patch : List.of(java.util.Map.of("Theme", "#FF112233"),
+                java.util.Map.of("BackgroundMain", "url(private)"))) {
+            assertThrows(IllegalArgumentException.class, () -> service.updateDesktop(before, "Default", true, patch));
+        }
+        assertFalse(Files.exists(file));
+        Files.writeString(root.resolve("CustomizationSettings.desktop.bak.json"), "{}");
+        assertThrows(IllegalArgumentException.class, service::savedDesktop);
+        Files.writeString(root.resolve("LocalPreferences.bak.json"), "{}");
+        assertThrows(IllegalArgumentException.class, service::savedPreferences);
+        assertFalse(Files.exists(file));
     }
 }

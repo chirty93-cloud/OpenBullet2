@@ -36,13 +36,26 @@ Zakładki **Wygląd** i **Ogólne** zachowują osobne wersje robocze do zamknię
 ## Podgląd i zapis
 
 1. Wybierz Ocean lub Sand. Przełącznik podglądu CSS porównuje kolory wybranego motywu z lokalną paletą Desktop. Zatrzymaj wskaźnik na próbce, aby poznać nazwę pola. Przyciski wewnątrz przykładowego okna ilustrują kolory.
-2. Zmień zawijanie wierszy. Tab przenosi fokus, F5 ponownie wczytuje plik i odrzuca niezapisane zmiany. Przy mniejszym oknie zawartość można przewijać.
-3. Kliknij **Zapisz ustawienia** lub użyj Ctrl+S. Zapis obejmuje wybór motywu i zawijanie. Przełącznik podglądu działa tylko w bieżącym oknie. [CustomizationStore](../../java/openbullet-settings/src/main/java/org/openbullet/settings/CustomizationStore.java) zapisuje poprzednie cztery pola wyglądu w lokalnym pliku `CustomizationSettings.web.bak.json` bez szyfrowania. Zapis nie zmienia plików CSS. Unikaj równoległych zapisów z innych procesów.
+2. Kliknij **Zastosuj paletę do edycji**, aby skopiować widoczne kolory do formularza. Możesz też zmienić pojedynczą próbkę. Edycja wyłącza nakładkę CSS, pokazuje lokalne kolory i od razu aktualizuje podgląd. Po ponownym włączeniu nakładki ręczne zmiany mają pierwszeństwo.
+3. Kliknij **Zapisz ustawienia** lub użyj Ctrl+S. Zapis obejmuje wybór motywu, zawijanie i zmienione kolory. Plik CSS pozostaje bez zmian. F5 przywraca podgląd z pliku i włącza nakładkę CSS, którą można wyłączyć, aby obejrzeć lokalne kolory.
+
+## Import i eksport motywów
+
+**Import CSS** instaluje w katalogu `Themes` paletę pod nazwą pliku. Wybierz zwykły plik UTF-8 z rozszerzeniem `.css` do 256 KiB. Import zachowuje wyłącznie rozpoznane deklaracje kolorów. Pustą paletę i kolizję nazw także przy różnicy wielkości liter aplikacja odrzuci. F5 anuluje wybór, sam plik pozostaje w katalogu.
+
+**Eksport CSS** tworzy nowy plik ze wszystkimi 18 kolorami podglądu, w tym z niezapisanymi zmianami i przezroczystością. Wybierz nieużywaną nazwę. Eksport i import nie zastępują istniejących plików.
+
+## Kopie preferencji
+
+Każda zakładka ma jedną lokalną, nieszyfrowaną kopię poprzednich wartości. Każdy zapis zmian w danej zakładce zastępuje jej kopię. **Wczytaj kopię** zastępuje bieżącą wersję roboczą. Sprawdź podgląd, następnie zapisz lub anuluj przez F5.
+
+- W **Ogólnych** przycisk **Utwórz kopię** po potwierdzeniu zapisuje cztery wartości z dysku do `LocalPreferences.bak.json`. Przywrócenie nieznanego numeru kanału po zmianie na inny wymaga obsługi poza formularzem.
+- W **Wyglądzie** [CustomizationStore](../../java/openbullet-settings/src/main/java/org/openbullet/settings/CustomizationStore.java) zapisuje automatycznie motyw, zawijanie i 18 kolorów w `CustomizationSettings.desktop.bak.json`. Poprzedni plik `CustomizationSettings.web.bak.json` pozostaje przeznaczony dla czterech pól Web. Kopia nie zawiera arkusza CSS. Przed przywróceniem brakującego motywu zainstaluj go ponownie.
 
 Brak dokumentu daje domyślne wartości w pamięci. Uszkodzony JSON blokuje zapis do czasu poprawienia pliku i odświeżenia. Przy braku motywu pozostaje paleta lokalna. Błędny kolor jest zastępowany wartością domyślną z komunikatem o nazwie pola.
 
 ## Zakres zgodności
 
-[Podgląd](../../java/openbullet-desktop-settings/src/main/java/org/openbullet/desktop/Appearance.java) pokazuje 18 kolorów lokalnych, nazwę motywu edytora i wartość krycia. Obsługuje zapis WPF z kanałem alfa na początku. Dla CSS rozpoznaje deklaracje kolorów `#RGB` i `#RRGGBB` z nazwą pola, np. `--background-main`, oraz aliasy `--primary-color`, `--primary-color-text`, `--surface-ground`, `--surface-card`, `--surface-border` i `--text-color`. Ostatnia rozpoznana deklaracja danego koloru wygrywa bez uwzględniania selektorów. Moduł nie wykonuje importów, nie pobiera obrazów i nie odtwarza całej kaskady CSS przeglądarki.
+[Podgląd](../../java/openbullet-desktop-settings/src/main/java/org/openbullet/desktop/Appearance.java) pokazuje 18 kolorów lokalnych, nazwę motywu edytora i wartość krycia. Obsługuje zapis WPF z kanałem alfa na początku. Dla CSS rozpoznaje deklaracje kolorów `#RGB`, `#RRGGBB` i `#RRGGBBAA` z nazwą pola, np. `--background-main`, oraz aliasy `--primary-color`, `--primary-color-text`, `--surface-ground`, `--surface-card`, `--surface-border` i `--text-color`. Ostatnia rozpoznana deklaracja danego koloru wygrywa bez uwzględniania selektorów. Moduł nie wykonuje dyrektyw `@import`, nie pobiera obrazów i nie odtwarza całej kaskady CSS przeglądarki.
 
 [Testy JavaFX](../../java/openbullet-desktop-settings/src/test/java/org/openbullet/desktop/DesktopSettingsTest.java) uruchamiają scenę w trybie Headless z renderowaniem programowym. Sprawdzają obie lokalizacje, zmianę motywu, zapis, F5, Tab i powiększony tekst. [Testy modelu](../../java/openbullet-desktop-settings/src/test/java/org/openbullet/desktop/AppearanceTest.java) obejmują paletę, brak bazy, zachowanie danych i błędy zapisu.
