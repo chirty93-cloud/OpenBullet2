@@ -84,6 +84,16 @@ jobs:
           name: diagnostics-${{ matrix.os }}-${{ matrix.locale.language }}
           path: java/openbullet-migration/target/report-*.json
           if-no-files-found: error
+      - name: Archive desktop preview for this platform
+        if: matrix.locale.language == 'en'
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-settings-${{ matrix.os }}
+          path: |
+            java/openbullet-desktop-settings/target/openbullet-desktop-settings-*.jar
+            java/openbullet-desktop-settings/target/lib/*.jar
+            java/openbullet-desktop-settings/examples/
+          if-no-files-found: error
       - name: Identify failing Java tests
         if: failure()
         shell: bash

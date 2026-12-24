@@ -1,0 +1,19 @@
+.root { -fx-font-size: 14px; -fx-accent: #5054ca; -fx-focus-color: #5054ca; }
+.scroll-pane, .viewport, .page { -fx-background-color: #f3f5fa; -fx-padding: 0; }
+.page { -fx-padding: 26; }
+.label, .check-box { -fx-text-fill: #1d273e; }
+.brand-icon { -fx-background-color: #5253cb; -fx-text-fill: white; -fx-padding: 3 10; -fx-font-size: 25px; -fx-background-radius: 12; }
+.title { -fx-font-size: 25px; -fx-font-weight: bold; }
+.heading { -fx-font-size: 16px; -fx-font-weight: bold; }
+.hint { -fx-text-fill: #53617c; -fx-font-size: 13px; }
+.card { -fx-background-color: white; -fx-background-radius: 18; -fx-border-color: #dfe4ee; -fx-border-radius: 18; -fx-padding: 20; }
+.button, .combo-box { -fx-background-color: #eaedf7; -fx-background-radius: 9; -fx-text-fill: #28334d; -fx-padding: 9 14; -fx-cursor: hand; }
+.combo-box { -fx-padding: 3 5; }
+.button:hover, .combo-box:hover { -fx-background-color: #dce1f9; }
+.accent { -fx-background-color: #5054ca; -fx-text-fill: white; -fx-font-weight: bold; }
+.accent:hover { -fx-background-color: #3f44b8; }
+.button:focused, .combo-box:focused { -fx-effect: dropshadow(gaussian, #747bf0, 6, 0.6, 0, 0); }
+.sample { -fx-padding: 16; -fx-background-radius: 12; }
+.tile { -fx-padding: 6 10; -fx-background-radius: 6; -fx-font-size: 13px; }
+.chip { -fx-background-color: #f3f5fa; -fx-background-radius: 8; -fx-padding: 7 6; }
+.hex { -fx-font-family: monospace; -fx-font-size: 12px; }
