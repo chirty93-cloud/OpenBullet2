@@ -8,7 +8,7 @@
 
 Zainstalowany pulpit sprawdza wydania GitHub raz przy uruchomieniu, w tle. W **Ogólnych** ustaw kanał i zapisz formularz. Zmiana obowiązuje od następnego uruchomienia. Kanał stabilny jest domyślny. Testowy uwzględnia też wersje przedpremierowe. Kanał wyłączony i nieznany numer pomijają połączenie. Wersja JAR i test pakietu nie sprawdzają wydań.
 
-Od wersji 0.1.3 kliknięcie powiadomienia na pasku bocznym pobiera pakiety bieżącej i nowej wersji. Pasek pokazuje postęp, a przycisk anulowania pozwala przerwać pobieranie. Po weryfikacji podpisów pulpit prosi o zgodę na zamknięcie i instalację. Zapisz zmiany przed potwierdzeniem. [Aktualizacja i odzyskiwanie](WYDANIA.md#aktualizacja-i-odzyskiwanie) działają bez Pythona i osobnego JDK. Wymagają programu `gpgv`, klucza wydawcy i podpisanych wydań obu wersji. Na Linuksie instalację autoryzuje się przez `pkexec`.
+Od wersji 0.1.3 kliknięcie powiadomienia na pasku bocznym pobiera pakiety bieżącej i nowej wersji. Pasek pokazuje postęp, a przycisk anulowania pozwala przerwać pobieranie. Po weryfikacji podpisów pulpit prosi o zgodę na zamknięcie i instalację. Zapisz zmiany przed potwierdzeniem. [Aktualizacja i odzyskiwanie](WYDANIA.md#aktualizacja-i-odzyskiwanie) działają bez Pythona i osobnego JDK. Od wersji 0.1.4 pulpit weryfikuje podpisy OpenPGP w Javie. Wymaga zaufanego klucza wydawcy i podpisanych wydań obu wersji. Na Linuksie instalację autoryzuje się przez `pkexec`.
 
 ## Instalacja bez JDK
 
@@ -19,7 +19,7 @@ Z [GitHub Actions](https://github.com/chirty93-cloud/OpenBullet2/actions/workflo
 Pobierz `desktop-installer-Windows-x64`. W katalogu rozpakowanego instalatora uruchom PowerShell.
 
 ```powershell
-$msi = "OpenBulletDesktop-0.1.3-windows-x64.msi"
+$msi = "OpenBulletDesktop-0.1.4-windows-x64.msi"
 $expected = (Get-Content "$msi.sha256" -Raw).Split(" ")[0]
 if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne $expected) { throw "Niezgodna suma SHA-256" }
 Start-Process -FilePath $msi -Wait
@@ -34,8 +34,8 @@ Instalacja dotyczy bieżącego użytkownika. Uruchom **OpenBulletDesktop** z men
 Pobierz `desktop-installer-Linux-x64`. W dystrybucji zgodnej z pakietami DEB i zależnościami GTK 3 wykonaj poniższe polecenia w katalogu rozpakowanego instalatora.
 
 ```sh
-sha256sum -c OpenBulletDesktop-0.1.3-linux-x64.deb.sha256 &&
-  sudo apt install ./OpenBulletDesktop-0.1.3-linux-x64.deb
+sha256sum -c OpenBulletDesktop-0.1.4-linux-x64.deb.sha256 &&
+  sudo apt install ./OpenBulletDesktop-0.1.4-linux-x64.deb
 ```
 
 W środowisku graficznym uruchom `/opt/openbullet-desktop/bin/OpenBulletDesktop`. Dane znajdują się w `$XDG_DATA_HOME/OpenBulletDesktop/UserData` lub domyślnie w `~/.local/share/OpenBulletDesktop/UserData`.
@@ -68,8 +68,15 @@ Dla wersji angielskiej użyj `-Duser.language=en`. Bez tej opcji obowiązuje ję
 | Alt+2 | Ogólne | Odrzuca zmiany preferencji ogólnych i ponownie odczytuje plik. |
 | Alt+3 | Historia | Blokuje podgląd wersji. |
 | Alt+4 | Diagnostyka | Powtarza sprawdzenie z wybranym wzorcem. |
+| Alt+5 | Aktualizacje | Ponownie odczytuje historię i dostępność kopii ratunkowych. |
 
 Ctrl+S działa w aktywnym formularzu. Zmiana widoku zachowuje wersje robocze obu formularzy, blokuje otwartą historię i anuluje oczekiwanie na wynik diagnostyki. [Wspólny pasek błędów](../../java/openbullet-desktop-settings/src/main/java/org/openbullet/desktop/DesktopErrors.java) wyświetla tłumaczone komunikaty bez ścieżek, zapytań SQL ani treści wyjątków. Błędy walidacji formularzy pozostają przy polach.
+
+## Historia aktualizacji
+
+Na ekranie **Aktualizacje** wybierz wpis oznaczony jako **Kopia ratunkowa**. **Sprawdź pakiety** ponownie sprawdza podpisy i sumy obu instalatorów. **Przywróć wersję** jest dostępne w zainstalowanym pulpicie, jeśli wersja docelowa wpisu odpowiada bieżącej wersji. Przed potwierdzeniem zapisz zmiany i wykonaj kopię danych. Wycofanie zmienia program i JVM. Nie cofa zmian dokumentów ani schematu bazy.
+
+**Usuń kopię** po potwierdzeniu usuwa oba instalatory oraz kopię aplikacji. Wpisy historii pozostają dostępne. W trakcie odzyskiwania zarządzanie kopiami jest zablokowane. [Procedura awaryjna](WYDANIA.md#przerwana-instalacja-javafx) opisuje start z katalogu ratunkowego.
 
 ## Diagnostyka
 
