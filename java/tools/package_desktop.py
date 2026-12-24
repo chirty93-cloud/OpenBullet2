@@ -24,13 +24,17 @@ def tool(name):
 
 
 def run(*args, **kwargs):
-    print("Running", args[0], flush=True)
-    try:
-        subprocess.run(args, check=True, timeout=300, **kwargs)
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-        if os.environ.get("GITHUB_ACTIONS"):
-            print(f"::error::{Path(args[0]).name} {args[1]} failed ({getattr(error, 'returncode', 'timeout')})")
-        raise
+    label = Path(args[0]).name
+    if label.startswith("jpackage"):
+        label += " " + args[2]
+    print("Running", label, flush=True)
+    result = subprocess.run(args, timeout=300, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **kwargs)
+    output = result.stdout.decode(errors="replace").strip()
+    if output:
+        print(output)
+    if result.returncode:
+        detail = " ".join(output.splitlines())[-900:]
+        raise RuntimeError(f"{label} exited with {result.returncode}: {detail}")
 
 
 def verify(image, scratch):
@@ -43,7 +47,10 @@ def verify(image, scratch):
     env["PATH"] = str(Path(env["SystemRoot"]) / "System32") if WINDOWS else ""
     scratch.mkdir()
     run(launcher, "--verify-bundle", scratch, env=env, cwd=scratch)
-    home = Path((scratch / "verified").read_text(encoding="utf-8"))
+    marker = scratch / "verified"
+    if not marker.is_file():
+        raise RuntimeError(f"Native verification did not finish in {scratch.name}")
+    home = Path(marker.read_text(encoding="utf-8"))
     if not home.samefile(runtime):
         raise RuntimeError("The launcher used an external Java runtime")
     print("Verified bundled JVM, JavaFX, SQLite and encrypted history", flush=True)
@@ -55,7 +62,7 @@ def extract(installer, target):
         log = target.parent / "msi.log"
         try:
             run("msiexec.exe", "/a", installer, "/qn", "/norestart", f"TARGETDIR={target}", "/L*v", log)
-        except subprocess.CalledProcessError:
+        except RuntimeError:
             print(log.read_text(errors="replace")[-3500:])
             raise
         matches = list(target.rglob(NAME + ".exe"))
@@ -124,4 +131,13 @@ def build():
 
 
 if __name__ == "__main__":
-    build()
+    try:
+        build()
+    except Exception as error:
+        if os.environ.get("GITHUB_ACTIONS"):
+            import traceback
+            for cause in traceback.TracebackException.from_exception(error).format(chain=True):
+                detail = " ".join(cause.splitlines()).strip().replace("%", "%25")
+                if detail and not detail.startswith("Traceback"):
+                    print(f"::error::{detail[:1100]}", flush=True)
+        raise
