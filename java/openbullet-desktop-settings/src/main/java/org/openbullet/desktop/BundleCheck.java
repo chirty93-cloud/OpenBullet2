@@ -66,6 +66,8 @@ final class BundleCheck {
                     throw new IllegalStateException("Expected empty report browser");
                 ((javafx.scene.control.ToggleButton) view.scene.lookup("#scenariosTab")).fire();
                 if (view.scenarios.validate() == null) throw new IllegalStateException("Scenario editor unavailable");
+                if (view.scene.lookup("#availabilityPlot").isDisabled())
+                    throw new IllegalStateException("Availability timeline unavailable");
                 var scenario = scratch.resolve("scenario.json");
                 org.openbullet.scenarios.ScenarioStore.saveAs(scenario, view.scenarios.validate());
                 if (!org.openbullet.scenarios.ScenarioStore.read(scenario).scenario().equals(view.scenarios.validate()))

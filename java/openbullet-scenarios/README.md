@@ -24,3 +24,9 @@ ScenarioStore.saveAs(Path.of("audit-v2.json"), source.scenario());
 ```
 
 W katalogu `java` uruchom `./mvnw -B -pl openbullet-scenarios -am clean verify` na JDK 27. Na Windows użyj `mvnw.cmd`.
+
+## Edycja i biblioteka
+
+`ScenarioTimeline.segments` dzieli oś na przedziały domknięte z lewej. Przed pierwszym odczytem wstawia stan `UNKNOWN` z indeksem −1. Ten przedział nie ma odczytu do usunięcia. `edit` z indeksem −1 wstawia nowy odczyt, a z indeksem istniejącego odczytu zmienia jego czas lub stan. Wynikiem jest nowy scenariusz z uporządkowanymi odczytami.
+
+`ScenarioLibrary` udostępnia `names`, `add` i `load` w jednym katalogu. Nazwa ma od 1 do 64 znaków, zaczyna się literą lub cyfrą i może zawierać spacje wewnętrzne, łączniki i podkreślenia. Rozszerzenie JSON dodaje biblioteka. Pulpit rozdziela zapisy użytkownika i kopie wejść do raportów w osobnych katalogach.

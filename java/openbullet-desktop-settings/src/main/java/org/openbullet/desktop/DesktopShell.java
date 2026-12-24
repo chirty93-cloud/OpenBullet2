@@ -110,6 +110,10 @@ final class DesktopShell {
         if (active == null) show(page);
     }
 
+    void navigate(String key) {
+        show(pages.stream().filter(page -> page.key().equals(key)).findFirst().orElseThrow());
+    }
+
     private void show(Page next) {
         if (active != next) {
             errors.clear();

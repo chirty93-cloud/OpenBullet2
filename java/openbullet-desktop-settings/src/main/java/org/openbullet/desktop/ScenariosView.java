@@ -6,6 +6,7 @@ import javafx.scene.layout.*;
 import javafx.stage.FileChooser;
 import javafx.util.StringConverter;
 import org.openbullet.scenarios.ScenarioJson;
+import org.openbullet.scenarios.ScenarioLibrary;
 import org.openbullet.scenarios.ScenarioStore;
 import org.openbullet.simulation.ControlScenario;
 import org.openbullet.simulation.ControlScenario.Control;
@@ -34,7 +35,13 @@ final class ScenariosView {
     private boolean dirty;
     final VBox page;
 
-    ScenariosView(ResourceBundle texts) {
+    private final AvailabilityTimeline timeline;
+    private final ScenarioLibrary library;
+    private final ComboBox<String> saved = new ComboBox<>();
+    private final TextField name = new TextField();
+
+    ScenariosView(ResourceBundle texts, ScenarioLibrary library, ScenarioLibrary archive, Consumer<String> reveal) {
+        this.library = library;
         this.texts = texts;
         control.setId("scenarioControl");
         control.getItems().setAll(Control.values());
@@ -45,7 +52,7 @@ final class ScenariosView {
         horizon.setId("scenarioHorizon");
         limit.setId("scenarioLimit");
         readings.setId("scenarioReadings");
-        readings.setPrefRowCount(8);
+        readings.setPrefRowCount(4);
         readings.setStyle("-fx-font-family: monospace;");
         status.setId("scenarioStatus");
         preview.setId("scenarioPreview");
@@ -69,13 +76,92 @@ final class ScenariosView {
         help.getStyleClass().add("hint");
         var options = new FlowPane(16, 8, field("scenarioControl", control),
                 field("scenarioHorizon", horizon), field("scenarioLimit", limit));
-        var editor = new VBox(10, options, field("scenarioReadings", readings), help);
+        timeline = new AvailabilityTimeline(texts, updated -> {
+            setReadings(updated);
+            validate();
+        });
+        var editor = new VBox(10, options, timeline, field("scenarioReadings", readings), help);
         editor.getStyleClass().add("card");
-        page = new VBox(12, new FlowPane(10, 8, reset, open, check, save), editor, status, preview);
+        var send = new Button(text("simulationPublish"));
+        send.setId("simulationPublish");
+        send.setOnAction(_ -> {
+            var scenario = validate();
+            if (scenario == null) return;
+            String key = java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd_HH-mm-ss-SSS", Locale.ROOT)
+                    .withZone(java.time.ZoneOffset.UTC).format(java.time.Instant.now()) + "_UTC";
+            work(() -> {
+                archive.add(key, scenario);
+                return key;
+            }, stored -> {
+                status.setText(text("simulationPublished"));
+                if (pageVisible()) reveal.accept(stored);
+            });
+        });
+        page = new VBox(10, new FlowPane(10, 8, reset, open, check, save, send), libraryPane(), editor, status, preview);
         control.valueProperty().addListener((_, _, _) -> changed());
         for (var input : new TextInputControl[]{horizon, limit, readings})
             input.textProperty().addListener((_, _, _) -> changed());
         reset();
+    }
+
+    private boolean pageVisible() { return page.getScene() != null; }
+
+    private TitledPane libraryPane() {
+        saved.setId("scenarioLibraryFiles");
+        saved.setAccessibleText(text("scenarioLibrary"));
+        saved.setPrefWidth(200);
+        name.setId("scenarioName");
+        name.setPromptText(text("scenarioName"));
+        name.setAccessibleText(name.getPromptText());
+        var add = new Button(text("libraryAdd"));
+        add.setId("libraryAdd");
+        add.setOnAction(_ -> {
+            String key = name.getText().strip();
+            if (!ScenarioLibrary.validName(key)) {
+                status.setText(text("scenarioBadName"));
+                return;
+            }
+            var input = validate();
+            if (input == null) return;
+            work(() -> {
+                library.add(key, input);
+                return library.names();
+            }, names -> {
+                saved.getItems().setAll(names);
+                saved.setValue(key);
+                dirty = false;
+                status.setText(text("libraryAdded"));
+            });
+        });
+        var load = new Button(text("libraryLoad"));
+        load.setId("libraryLoad");
+        load.disableProperty().bind(saved.valueProperty().isNull());
+        load.setOnAction(_ -> {
+            String key = saved.getValue();
+            if (discard(load.getScene().getWindow())) work(() -> library.load(key), this::apply);
+        });
+        var reload = new Button(text("reload"));
+        reload.setOnAction(_ -> refreshLibrary());
+        var panel = new TitledPane(text("scenarioLibrary"), new FlowPane(9, 8, saved, load, reload, name, add));
+        panel.setId("scenarioLibrary");
+        panel.setAnimated(false);
+        panel.setExpanded(false);
+        panel.expandedProperty().addListener((_, _, expanded) -> { if (expanded) refreshLibrary(); });
+        return panel;
+    }
+
+    private void refreshLibrary() {
+        work(library::names, names -> {
+            saved.setValue(null);
+            saved.getItems().setAll(names);
+            saved.getSelectionModel().selectFirst();
+            status.setText(text("libraryCount").formatted(names.size()));
+        });
+    }
+
+    private void setReadings(ControlScenario scenario) {
+        readings.setText(scenario.readings().stream()
+                .map(row -> ScenarioJson.seconds(row.offset()) + " " + row.health()).collect(Collectors.joining("\n")));
     }
 
     private String text(String key) { return texts.getString(key); }
@@ -88,6 +174,7 @@ final class ScenariosView {
 
     private void changed() {
         dirty = true;
+        timeline.show(null);
         preview.setText("");
         status.setText(text("scenarioDraft"));
     }
@@ -130,6 +217,7 @@ final class ScenariosView {
                 values.add(new Reading(offset, Health.valueOf(parts[1])));
             }
             var scenario = new ControlScenario(control.getValue(), duration, allowed, values);
+            timeline.show(scenario);
             var result = new TimelineSimulation().evaluate(scenario);
             status.setText(text("scenarioValid").formatted(values.size()));
             preview.setText(text("scenarioResult").formatted(text("scenario." + result.verdict()),
@@ -159,17 +247,18 @@ final class ScenariosView {
     }
 
     void open(Path path) {
-        work(() -> ScenarioStore.read(path), document -> {
-            var scenario = document.scenario();
-            control.setValue(scenario.control());
-            horizon.setText(ScenarioJson.seconds(scenario.horizon()));
-            limit.setText(ScenarioJson.seconds(scenario.allowedInterruption()));
-            readings.setText(scenario.readings().stream()
-                    .map(row -> ScenarioJson.seconds(row.offset()) + " " + row.health()).collect(Collectors.joining("\n")));
-            validate();
-            dirty = false;
-            status.setText(text("scenarioLoaded").formatted(document.version(), ScenarioJson.VERSION));
-        });
+        work(() -> ScenarioStore.read(path), this::apply);
+    }
+
+    private void apply(ScenarioJson.Document document) {
+        var scenario = document.scenario();
+        control.setValue(scenario.control());
+        horizon.setText(ScenarioJson.seconds(scenario.horizon()));
+        limit.setText(ScenarioJson.seconds(scenario.allowedInterruption()));
+        setReadings(scenario);
+        validate();
+        dirty = false;
+        status.setText(text("scenarioLoaded").formatted(document.version(), ScenarioJson.VERSION));
     }
 
     void save(Path path) {

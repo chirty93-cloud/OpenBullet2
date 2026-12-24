@@ -19,7 +19,7 @@ Z [GitHub Actions](https://github.com/chirty93-cloud/OpenBullet2/actions/workflo
 Pobierz `desktop-installer-Windows-x64`. W katalogu rozpakowanego instalatora uruchom PowerShell.
 
 ```powershell
-$msi = "OpenBulletDesktop-0.1.13-windows-x64.msi"
+$msi = "OpenBulletDesktop-0.1.14-windows-x64.msi"
 $expected = (Get-Content "$msi.sha256" -Raw).Split(" ")[0]
 if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne $expected) { throw "Niezgodna suma SHA-256" }
 Start-Process -FilePath $msi -Wait
@@ -34,8 +34,8 @@ Instalacja dotyczy bieżącego użytkownika. Uruchom **OpenBulletDesktop** z men
 Pobierz `desktop-installer-Linux-x64`. W dystrybucji zgodnej z pakietami DEB i zależnościami GTK 3 wykonaj poniższe polecenia w katalogu rozpakowanego instalatora.
 
 ```sh
-sha256sum -c OpenBulletDesktop-0.1.13-linux-x64.deb.sha256 &&
-  sudo apt install ./OpenBulletDesktop-0.1.13-linux-x64.deb
+sha256sum -c OpenBulletDesktop-0.1.14-linux-x64.deb.sha256 &&
+  sudo apt install ./OpenBulletDesktop-0.1.14-linux-x64.deb
 ```
 
 W środowisku graficznym uruchom `/opt/openbullet-desktop/bin/OpenBulletDesktop`. Dane znajdują się w `$XDG_DATA_HOME/OpenBulletDesktop/UserData` lub domyślnie w `~/.local/share/OpenBulletDesktop/UserData`.
@@ -124,6 +124,12 @@ Aplikacja nie pobiera kluczy ani informacji o ich unieważnieniu. W czasie oczek
 Alt+9 otwiera edytor syntetycznej dostępności zabezpieczeń. **Nowy przykład** przywraca dziesięciominutową oś czasu dziennika audytowego. **Otwórz JSON…** wczytuje [scenariusze v1 i v2](../../java/openbullet-scenarios/README.md). W razie błędu formularz zachowuje bieżącą zawartość.
 
 Podaj czas trwania oraz limit pojedynczej przerwy w sekundach. Każdy wiersz zawiera przesunięcie i stan, np. `0 AVAILABLE`, `180 UNAVAILABLE` lub `300 UNKNOWN`. Używaj kropki dziesiętnej. **Sprawdź i pokaż wynik** (F5) ocenia wyłącznie wpisane stany. Nie wysyła żądań do usług. Wynik pokazuje czasy dostępności, niedostępności, braku danych i najdłuższej przerwy.
+
+Kliknij odcinek wykresu lub wybierz go z listy. Zmień początek albo stan i kliknij **Zastosuj**. **Wstaw** dodaje odczyt o nowym czasie. **Usuń** usuwa wybrany odczyt. Szary fragment przed pierwszym odczytem oznacza brak danych. Można tam wstawić odczyt. Po ręcznej edycji tekstu naciśnij F5, aby sprawdzić dane i odtworzyć wykres.
+
+W **Bibliotece scenariuszy** podaj nazwę i wybierz **Zapisz kopię**. Polecenie **Wczytaj** otwiera wybrany wpis. Każda kopia wymaga wolnej nazwy w katalogu `Scenarios` profilu. Zapis wymaga systemu plików obsługującego dowiązania twarde.
+
+**Zapisz w raportach** tworzy oddzielny plik JSON w `SimulationReports` z czasem UTC w nazwie i otwiera panel **Symulacje dostępności** w Raportach (Alt+8). Wybierz przebieg, aby obejrzeć podsumowanie i listę przedziałów lub wyeksportować dokument Markdown, HTML albo PDF. Aplikacja przelicza wynik z zapisanych odczytów przy otwarciu. Edycja wersji roboczej nie zmienia kopii. Pliki symulacji są lokalne i nie podlegają kontroli sum ani retencji archiwum diagnostyki bazy.
 
 **Zapisz JSON jako…** (Ctrl+S) zapisuje nowy plik v2. Zmiana widoku zachowuje wersję roboczą. Otwarcie innego scenariusza, przywrócenie przykładu i zamknięcie okna wymagają potwierdzenia odrzucenia niezapisanych zmian.
 

@@ -815,4 +815,85 @@ class DesktopSettingsTest {
             assertTrue(status.getText().contains("already exists"));
         });
     }
+
+    @Test void selectingAnIntervalEditsTheExactReading() throws Exception {
+        show(Locale.ENGLISH, view -> {
+            var scene = view.scene;
+            ((ToggleButton) scene.lookup("#scenariosTab")).fire();
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
+            var plot = (javafx.scene.canvas.Canvas) scene.lookup("#availabilityPlot");
+            assertTrue(plot.getWidth() > 50);
+            plot.getOnMouseClicked().handle(new javafx.scene.input.MouseEvent(
+                    javafx.scene.input.MouseEvent.MOUSE_CLICKED, plot.getWidth() * .4, 30, 25, 30,
+                    javafx.scene.input.MouseButton.PRIMARY, 1, false, false, false, false,
+                    false, false, false, false, false, true, null));
+            var time = (TextField) scene.lookup("#segmentTime");
+            var rows = (javafx.scene.control.TextArea) scene.lookup("#scenarioReadings");
+            assertEquals("180", time.getText());
+            time.setText("150.001");
+            ((Button) scene.lookup("#segmentApply")).fire();
+            assertTrue(rows.getText().contains("150.001 UNAVAILABLE"));
+            var edited = rows.getText();
+            ((Button) scene.lookup("#segmentAdd")).fire();
+            assertEquals(edited, rows.getText());
+            time.setText("270");
+            ((Button) scene.lookup("#segmentAdd")).fire();
+            assertTrue(rows.getText().contains("270 UNAVAILABLE"));
+            ((Button) scene.lookup("#segmentRemove")).fire();
+            assertEquals(edited, rows.getText());
+            rows.setText("invalid");
+            assertTrue(plot.isDisabled());
+            assertEquals("", time.getText());
+        });
+    }
+
+    @Test void libraryReopensInAnotherWindow() throws Exception {
+        show(Locale.ENGLISH, view -> {
+            var scene = view.scene;
+            ((ToggleButton) scene.lookup("#scenariosTab")).fire();
+            ((javafx.scene.control.TitledPane) scene.lookup("#scenarioLibrary")).setExpanded(true);
+            waitForWorker(view.scenarios.page);
+            ((TextField) scene.lookup("#scenarioName")).setText("Łódź 1");
+            ((javafx.scene.control.TextArea) scene.lookup("#scenarioReadings")).setText("3 UNKNOWN");
+            ((Button) scene.lookup("#libraryAdd")).fire();
+            waitForWorker(view.scenarios.page);
+        });
+        show(Locale.forLanguageTag("pl"), view -> {
+            var scene = view.scene;
+            ((ToggleButton) scene.lookup("#scenariosTab")).fire();
+            ((javafx.scene.control.TitledPane) scene.lookup("#scenarioLibrary")).setExpanded(true);
+            waitForWorker(view.scenarios.page);
+            assertEquals("Łódź 1", ((ComboBox<?>) scene.lookup("#scenarioLibraryFiles")).getValue());
+            ((Button) scene.lookup("#libraryLoad")).fire();
+            waitForWorker(view.scenarios.page);
+            assertEquals("3 UNKNOWN", ((javafx.scene.control.TextArea) scene.lookup("#scenarioReadings")).getText());
+        });
+    }
+
+    @Test void simulationReportPreservesPublishedInputsAndExportsSeparately() throws Exception {
+        var target = root.resolve("result.md");
+        var saved = new java.util.concurrent.CompletableFuture<java.util.concurrent.Future<Void>>();
+        show(Locale.ENGLISH, view -> {
+            var scene = view.scene;
+            ((ToggleButton) scene.lookup("#scenariosTab")).fire();
+            ((Button) scene.lookup("#simulationPublish")).fire();
+            waitForWorker(view.scenarios.page);
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
+            var refresh = scene.lookup("#simulationRefresh");
+            if (refresh.isDisabled()) waitForWorker(refresh);
+            assertTrue(((ToggleButton) scene.lookup("#reportsTab")).isSelected());
+            assertFalse(scene.lookup("#simulationExport").isDisabled());
+            assertTrue(scene.lookup("#reportsExport").isDisabled());
+            ((javafx.scene.control.TextArea) view.scenarios.page.lookup("#scenarioReadings")).clear();
+            ((Button) refresh).fire();
+            waitForWorker(refresh);
+            var preview = ((javafx.scene.control.TextArea) scene.lookup("#simulationPreview")).getText();
+            assertTrue(preview.contains("480") && preview.contains("120"));
+            saved.complete(view.reports.simulations.actions.save(target));
+        });
+        saved.get().get(15, TimeUnit.SECONDS);
+        assertTrue(Files.readString(target).contains("180–300 s"));
+    }
 }

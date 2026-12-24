@@ -6,7 +6,7 @@
 
 [Inwentaryzacja Core](CORE.md) pokazuje pokrycie modeli, zależności i kolejność dalszych prac.
 
-**Dziesięć modułów działa na JDK 27.** [openbullet-scenarios](../../java/openbullet-scenarios/README.md) obsługuje wersjonowane osie czasu dla [edytora JavaFX](DESKTOP.md#scenariusze). [openbullet-simulation](../../java/openbullet-simulation/README.md) ocenia ciągłość działania zabezpieczeń na syntetycznej osi czasu. [openbullet-reporting](../../java/openbullet-reporting) obsługuje dokumenty Markdown, HTML i PDF dla porównań wydań, diagnostyki i integralności bazy. [openbullet-app-info](../../java/openbullet-app-info) dostarcza wersję kompilacji, licencję, historię zmian i listę współtwórców dla [pulpitu](DESKTOP.md#o-programie) oraz CLI. Web ma osobną [kontrolę dostępności](CORE.md#dostępność-http).
+**Dziesięć modułów działa na JDK 27.** [openbullet-scenarios](../../java/openbullet-scenarios/README.md) obsługuje wersjonowane osie czasu i bibliotekę dla [edytora JavaFX](DESKTOP.md#scenariusze). [openbullet-simulation](../../java/openbullet-simulation/README.md) ocenia ciągłość działania zabezpieczeń na syntetycznej osi czasu. [openbullet-reporting](../../java/openbullet-reporting) obsługuje dokumenty Markdown, HTML i PDF dla porównań wydań, symulacji, diagnostyki i integralności bazy. [openbullet-app-info](../../java/openbullet-app-info) dostarcza wersję kompilacji, licencję, historię zmian i listę współtwórców dla [pulpitu](DESKTOP.md#o-programie) oraz CLI. Web ma osobną [kontrolę dostępności](CORE.md#dostępność-http).
 
 [rurilib-values](../../java/rurilib-values) zawiera konwersję rozmiarów, czasu i typów prostych, operacje na tekście, kolekcjach i plikach lokalnych, kodowanie bajtów oraz kompresję GZip. Biblioteka korzysta wyłącznie z `java.base`. W tym module JUnit i Gson służą do testów.
 
@@ -93,12 +93,12 @@
 | [HTTP ustawień Web i kontrola dostępu](CORE.md#ograniczony-odczyt-ustawień-przez-http) | 28 |
 | [Szyfrowana historia preferencji](DESKTOP.md#szyfrowana-historia-preferencji) | 5 |
 | [Zmiana hasła, transfer i odzyskiwanie archiwum](DESKTOP.md#przenoszenie-i-odzyskiwanie-historii) | 7 |
-| [Pulpit JavaFX, ustawienia, historia, diagnostyka i aktualizacje](DESKTOP.md) | 63 |
+| [Pulpit JavaFX, ustawienia, historia, diagnostyka i aktualizacje](DESKTOP.md) | 66 |
 | [Symulacja dostępności zabezpieczeń](../../java/openbullet-simulation/README.md) | 16 |
-| [Pliki scenariuszy JSON](../../java/openbullet-scenarios/README.md) | 13 |
-| **Razem** | **851** |
+| [Osie czasu i biblioteka scenariuszy JSON](../../java/openbullet-scenarios/README.md) | 17 |
+| **Razem** | **858** |
 
-Pełny zestaw na Linuksie obejmuje 851 testów. Na Windows oczekujemy 849 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+Pełny zestaw na Linuksie obejmuje 858 testów. Na Windows oczekujemy 856 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 

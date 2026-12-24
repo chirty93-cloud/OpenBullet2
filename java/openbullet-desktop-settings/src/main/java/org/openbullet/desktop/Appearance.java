@@ -40,6 +40,9 @@ final class Appearance {
 
     OpenBulletSettingsService service() { return service; }
 
+    Path scenarios() { return paths.getPath("Scenarios"); }
+    Path simulationReports() { return paths.getPath("SimulationReports"); }
+
     Path database() { return paths.nativeDatabase(); }
 
     boolean hasDocument() { return !Files.notExists(paths.getPath("OpenBulletSettings.json"), NOFOLLOW_LINKS); }

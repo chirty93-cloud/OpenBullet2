@@ -39,7 +39,10 @@ final class ReportsView {
     private final DatePicker from = new DatePicker(), to = new DatePicker();
     final VBox page;
 
-    ReportsView(ResourceBundle texts) {
+    final SimulationReports simulations;
+
+    ReportsView(ResourceBundle texts, org.openbullet.scenarios.ScenarioLibrary archive) {
+        simulations = new SimulationReports(texts, archive);
         this.texts = texts;
         trends = new HistoryTrends(texts, row -> {
             history.getSelectionModel().select(row);
@@ -101,7 +104,7 @@ final class ReportsView {
         preview.setPrefRowCount(12);
         VBox.setVgrow(preview, Priority.ALWAYS);
         HBox.setHgrow(query, Priority.ALWAYS);
-        page = new VBox(10, new FlowPane(12, 8, choose, status), new HBox(10, filter, query, clear),
+        page = new VBox(10, simulations, new FlowPane(12, 8, choose, status), new HBox(10, filter, query, clear),
                 dates, trends, history, new FlowPane(10, 8, compare, earlier), preview, actions);
         select();
     }
