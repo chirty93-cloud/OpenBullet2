@@ -1,6 +1,5 @@
 .root { -fx-font-size: 14px; -fx-accent: #5054ca; -fx-focus-color: #5054ca; }
 .scroll-pane, .viewport, .page { -fx-background-color: #f3f5fa; -fx-padding: 0; }
-.page { -fx-padding: 26; }
 .label, .check-box { -fx-text-fill: #1d273e; }
 .brand-icon { -fx-background-color: #5253cb; -fx-text-fill: white; -fx-padding: 3 10; -fx-font-size: 25px; -fx-background-radius: 12; }
 .title { -fx-font-size: 25px; -fx-font-weight: bold; }
@@ -25,3 +24,15 @@
 .color-picker:hover { -fx-background-color: #dce1f9; }
 .color-picker:focused { -fx-effect: dropshadow(gaussian, #747bf0, 6, 0.6, 0, 0); }
 .color-picker .label { -fx-font-size: 13px; }
+.sidebar { -fx-background-color: #202744; -fx-padding: 25 15; }
+.sidebar .brand { -fx-font-size: 19px; -fx-font-weight: bold; -fx-text-fill: white; }
+.sidebar .group-title { -fx-padding: 25 12 3 12; -fx-text-fill: #a1acce; -fx-font-size: 13px; }
+.sidebar .toggle-button { -fx-text-fill: #e2e8fc; -fx-padding: 12 14; }
+.sidebar .toggle-button:hover, .sidebar .toggle-button:focused { -fx-background-color: #323c63; }
+.sidebar .toggle-button:selected { -fx-background-color: #5457d5; -fx-text-fill: white; }
+.error-banner { -fx-background-color: #ffe8ec; -fx-padding: 12 16; -fx-background-radius: 12; }
+.error-banner .label { -fx-text-fill: #87233e; }
+.metric { -fx-background-color: #f0f2fc; -fx-padding: 15; -fx-background-radius: 12; -fx-min-width: 185; }
+.metric .title { -fx-text-fill: #4147b4; }
+.toolbar { -fx-background-color: #f3f5fa; -fx-padding: 25 26 10 26; }
+.page { -fx-padding: 10 26 26 26; }

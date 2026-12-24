@@ -40,6 +40,10 @@ final class Appearance {
 
     OpenBulletSettingsService service() { return service; }
 
+    Path database() { return paths.nativeDatabase(); }
+
+    boolean hasDocument() { return !Files.notExists(paths.getPath("OpenBulletSettings.json"), NOFOLLOW_LINKS); }
+
     UiSettings load() throws IOException { return reader.load(); }
 
     List<String> names() throws IOException {

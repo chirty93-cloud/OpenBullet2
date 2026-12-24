@@ -24,6 +24,7 @@ final class GeneralEditor {
 
     private final OpenBulletSettingsService service;
     private final ResourceBundle messages;
+    private final DesktopErrors errors;
     private final TextField culture = new TextField();
     private final ComboBox<Channel> channel = new ComboBox<>();
     private final CheckBox unsaved = new CheckBox();
@@ -35,9 +36,10 @@ final class GeneralEditor {
     final VBox page;
     private LocalPreferences original;
 
-    GeneralEditor(OpenBulletSettingsService service, ResourceBundle messages) {
+    GeneralEditor(OpenBulletSettingsService service, ResourceBundle messages, DesktopErrors errors) {
         this.service = service;
         this.messages = messages;
+        this.errors = errors;
         culture.setId("culture");
         culture.setPromptText("pl-PL");
         channel.setId("channel");
@@ -76,7 +78,7 @@ final class GeneralEditor {
                 service.createPreferencesBackup();
                 status.setText(text("createdBackup"));
             } catch (IOException | IllegalArgumentException failure) {
-                status.setText(text("backupError"));
+                errors.message("backupError");
             }
         });
         var restore = new Button(text("loadBackup"));
@@ -92,7 +94,7 @@ final class GeneralEditor {
                 populate(saved);
                 status.setText(text("loadedBackup"));
             } catch (IOException | IllegalArgumentException failure) {
-                status.setText(text("backupError"));
+                errors.message("backupError");
             }
         });
         var actions = new FlowPane(12, 10, backup, restore, defaults, save);
@@ -183,6 +185,7 @@ final class GeneralEditor {
 
     private void commit() {
         if (save.isDisabled()) return;
+        errors.clear();
         try {
             if (!original.equals(service.load().localPreferences())) {
                 status.setText(text("conflict"));
@@ -209,7 +212,7 @@ final class GeneralEditor {
             populate(original);
             status.setText(text("saved"));
         } catch (IOException | IllegalArgumentException failure) {
-            status.setText(text("failed"));
+            errors.message("failed");
         }
     }
 }

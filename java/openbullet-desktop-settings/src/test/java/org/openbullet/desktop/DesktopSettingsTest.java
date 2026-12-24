@@ -277,7 +277,7 @@ class DesktopSettingsTest {
         });
     }
 
-    private static void waitForHistory(TextField input) {
+    private static void waitForWorker(javafx.scene.Node input) {
         assertTrue(input.isDisabled());
         Object loop = new Object();
         javafx.beans.value.ChangeListener<Boolean> listener = (o, old, disabled) -> {
@@ -302,7 +302,7 @@ class DesktopSettingsTest {
             assertFalse(new Appearance(root).service().history().exists());
             repeat.setText("test secret");
             checkpoint.fire();
-            waitForHistory(password);
+            waitForWorker(password);
             assertTrue(password.getText().isEmpty());
             assertTrue(repeat.getText().isEmpty());
             var source = (ComboBox<?>) scene.lookup("#source");
@@ -314,7 +314,7 @@ class DesktopSettingsTest {
             tab.fire();
             password.setText("wrong");
             ((Button) scene.lookup("#unlock")).fire();
-            waitForHistory(password);
+            waitForWorker(password);
             assertTrue(source.getItems().isEmpty());
             assertTrue(checkpoint.isDisabled());
         });
@@ -337,7 +337,7 @@ class DesktopSettingsTest {
             var password = (TextField) scene.lookup("#historyPassword");
             password.setText("secret");
             ((Button) scene.lookup("#unlock")).fire();
-            waitForHistory(password);
+            waitForWorker(password);
             ((ComboBox<?>) scene.lookup("#source")).getSelectionModel().select(1);
             var baseline = (ComboBox<?>) scene.lookup("#baseline");
             baseline.getSelectionModel().select(1);
@@ -398,12 +398,97 @@ class DesktopSettingsTest {
                 ((Button) pane.lookupButton(javafx.scene.control.ButtonType.OK)).fire();
             });
             ((Button) scene.lookup("#changePassword")).fire();
-            waitForHistory(password);
+            waitForWorker(password);
             assertTrue(password.getText().isEmpty());
             assertEquals(1, ((ComboBox<?>) scene.lookup("#source")).getItems().size());
             assertFalse(scene.lookup("#exportArchive").isDisabled());
             assertFalse(scene.lookup("#importArchive").isDisabled());
         });
         assertEquals(original, history.read("replacement".toCharArray()));
+    }
+
+    @Test void sidebarRetainsDraftAndDisablesSaveOutsideForms() throws Exception {
+        show(Locale.ENGLISH, view -> {
+            var scene = view.scene;
+            var wrap = (CheckBox) scene.lookup("#wrap");
+            wrap.fire();
+            scene.getAccelerators().get(new KeyCodeCombination(KeyCode.DIGIT4,
+                    javafx.scene.input.KeyCombination.ALT_DOWN)).run();
+            var run = scene.lookup("#runChecks");
+            waitForWorker(run);
+            assertTrue(((javafx.scene.control.Label) scene.lookup("#databaseCheck")).getText().contains("OpenBullet.db"));
+            assertNull(scene.lookup("#wrap"));
+            scene.getAccelerators().get(new KeyCodeCombination(KeyCode.S,
+                    javafx.scene.input.KeyCombination.SHORTCUT_DOWN)).run();
+            ((ToggleButton) scene.lookup("#appearanceTab")).fire();
+            assertSame(wrap, scene.lookup("#wrap"));
+            assertTrue(wrap.isSelected());
+            try (var files = Files.list(root)) { assertEquals(0, files.count()); }
+        });
+    }
+
+    @Test void errorBannerRedactsFailuresAndSupportsDismissal() throws Exception {
+        show(Locale.ENGLISH, view -> {
+            var errors = view.shell.errors;
+            var message = (javafx.scene.control.Label) view.scene.lookup("#appError");
+            errors.guard(() -> { throw new IllegalStateException("private file and query"); });
+            assertTrue(errors.banner.isVisible());
+            assertFalse(message.getText().contains("private"));
+            errors.report(new java.sql.SQLException("SELECT private"));
+            assertTrue(message.getText().contains("SQLite"));
+            assertFalse(message.getText().contains("SELECT"));
+            ((Button) view.scene.lookup("#dismissError")).fire();
+            assertFalse(errors.banner.isVisible());
+            assertTrue(message.getText().isEmpty());
+        });
+    }
+
+    @Test void failedDatabaseCheckDoesNotHideSettingsOrFollowNavigation() throws Exception {
+        var db = Files.writeString(root.resolve("OpenBullet.db"), "damaged");
+        var reference = Files.writeString(root.resolve("private.db"), "broken");
+        show(Locale.ENGLISH, view -> {
+            var scene = view.scene;
+            var tab = (ToggleButton) scene.lookup("#diagnosticsTab");
+            tab.fire();
+            var run = scene.lookup("#runChecks");
+            waitForWorker(run);
+            view.diagnostics.selectReference(reference);
+            ((ToggleButton) scene.lookup("#generalTab")).fire();
+            assertFalse(view.shell.errors.banner.isVisible());
+            tab.fire();
+            waitForWorker(run);
+            assertTrue(view.shell.errors.banner.isVisible());
+            assertFalse(((javafx.scene.control.Label) scene.lookup("#appError")).getText().contains("private"));
+            assertTrue(((javafx.scene.control.Label) scene.lookup("#settingsCheck")).getText().contains("defaults"));
+            ((Button) scene.lookup("#forgetReference")).fire();
+            waitForWorker(run);
+            assertFalse(view.shell.errors.banner.isVisible());
+            assertEquals("damaged", Files.readString(db));
+        });
+    }
+
+    @Test void readOnlyDiagnosticsReportIndependentDatabaseAndJsonResults() throws Exception {
+        var model = new Appearance(root);
+        var db = root.resolve("OpenBullet.db");
+        var reference = root.resolve("reference.db");
+        try (var connection = java.sql.DriverManager.getConnection("jdbc:sqlite:" + db);
+             var sql = connection.createStatement()) {
+            for (var table : java.util.List.of("Guests", "Hits", "Jobs", "Proxies", "ProxyGroups", "Records", "Wordlists"))
+                sql.execute("CREATE TABLE " + table + " (Id INTEGER PRIMARY KEY)");
+        }
+        Files.copy(db, reference);
+        Files.writeString(root.resolve("OpenBulletSettings.json"), "{");
+        var original = Files.readAllBytes(db);
+        assertEquals("invalidReference", DiagnosticsView.inspect(model, db).database());
+        var result = DiagnosticsView.inspect(model, reference);
+        assertEquals("invalid", result.settings());
+        assertTrue(result.report().valid());
+        assertEquals(7, result.report().tablesChecked());
+        assertArrayEquals(original, Files.readAllBytes(db));
+        try (var connection = java.sql.DriverManager.getConnection("jdbc:sqlite:" + db);
+             var sql = connection.createStatement()) {
+            sql.execute("INSERT INTO Guests VALUES(2147483648)");
+        }
+        assertEquals(1, DiagnosticsView.inspect(model, reference).report().invalidIds());
     }
 }

@@ -1,6 +1,6 @@
-# Ustawienia ogólne i wygląd w JavaFX
+# Pulpit JavaFX
 
-[openbullet-desktop-settings](../../java/openbullet-desktop-settings) to samodzielny ekran ustawień działający lokalnie bez SQLite. Wykorzystuje [wspólny model Web i Desktop](CORE.md#ustawienia-web-i-desktop-bez-sqlite). Poniższy zrzut przedstawia polski interfejs z przykładowym motywem Ocean.
+[openbullet-desktop-settings](../../java/openbullet-desktop-settings) łączy ustawienia, historię preferencji i lokalną diagnostykę w jednym oknie. Korzysta ze [wspólnego modelu Web i Desktop](CORE.md#ustawienia-web-i-desktop-bez-sqlite). Poniższy zrzut przedstawia polski interfejs z motywem Ocean.
 
 ![Podgląd motywu Ocean, palety i ustawień edytora](podglad-javafx.png)
 
@@ -13,6 +13,30 @@ java -Duser.language=pl --module-path target/lib --add-modules javafx.controls -
 ```
 
 Dla wersji angielskiej użyj `-Duser.language=en`. Bez tej opcji obowiązuje język JVM. Ostatni argument to zaufany katalog danych z plikiem `OpenBulletSettings.json` i opcjonalnym podkatalogiem `Themes`. Domyślnie jest to `UserData` względem katalogu roboczego. Ekran nie przetwarza `appsettings.json`. Pracuj na kopii [przykładów](../../java/openbullet-desktop-settings/examples), jeśli zamierzasz zapisywać zmiany.
+
+## Główne okno
+
+[DesktopShell](../../java/openbullet-desktop-settings/src/main/java/org/openbullet/desktop/DesktopShell.java) zarządza jedną sceną i aktywnym widokiem. Panel boczny pozostaje widoczny podczas przewijania. Wybierz ekran myszą albo skrótem.
+
+| Skrót | Widok | Działanie F5 |
+|---|---|---|
+| Alt+1 | Wygląd | Odrzuca zmiany wyglądu i odczytuje plik ponownie. |
+| Alt+2 | Ogólne | Odrzuca zmiany preferencji ogólnych i ponownie odczytuje plik. |
+| Alt+3 | Historia | Blokuje podgląd wersji. |
+| Alt+4 | Diagnostyka | Powtarza sprawdzenie z wybranym wzorcem. |
+
+Ctrl+S działa w aktywnym formularzu. Zmiana widoku zachowuje wersje robocze obu formularzy, blokuje otwartą historię i anuluje oczekiwanie na wynik diagnostyki. [Wspólny pasek błędów](../../java/openbullet-desktop-settings/src/main/java/org/openbullet/desktop/DesktopErrors.java) wyświetla tłumaczone komunikaty bez ścieżek, zapytań SQL ani treści wyjątków. Błędy walidacji formularzy pozostają przy polach.
+
+## Diagnostyka
+
+![Wyniki kontroli siedmiu tabel na testowej bazie EF Core](diagnostyka-javafx.png)
+
+[Diagnostyka](../../java/openbullet-desktop-settings/src/main/java/org/openbullet/desktop/DiagnosticsView.java) sprawdza zapisane ustawienia i kolory w tle, niezależnie od stanu bazy. Brak pliku ustawień oznacza użycie wartości domyślnych. Brak bazy nie powoduje utworzenia pliku SQLite.
+
+1. Zamknij aplikacje zapisujące do obu baz. Umieść kopię sprawdzanej bazy pod nazwą `OpenBullet.db` w katalogu danych przekazanym przy starcie.
+2. Otwórz **Diagnostykę** i kliknij **Wybierz wzorzec**. Wskaż osobną, zaufaną bazę SQLite o oczekiwanym schemacie i historii migracji. Użyj zamkniętego wzorca bez plików WAL, SHM ani dziennika transakcji. Program odrzuca ten sam plik i dowiązania symboliczne.
+3. Po wyborze program otwiera pliki tylko do odczytu. [CoreIntegrityRepository](../../java/openbullet-database/src/main/java/org/openbullet/database/CoreIntegrityRepository.java) sprawdza spójność SQLite, zgodność schematu, identyfikatory i klucze obce. Wynik pokazuje liczbę sprawdzonych tabel oraz liczniki naruszeń. Kreska oznacza brak wyniku.
+4. Kliknij **Wyczyść wybór**, aby odłączyć wzorzec. Wybór obowiązuje do zamknięcia okna. Sprawdzenie nie modyfikuje formularzy ani historii preferencji.
 
 ## Ustawienia ogólne i nawigacja
 

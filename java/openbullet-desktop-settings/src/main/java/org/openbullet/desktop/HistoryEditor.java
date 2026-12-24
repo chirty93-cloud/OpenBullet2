@@ -23,6 +23,7 @@ final class HistoryEditor {
 
     private final OpenBulletSettingsService service;
     private final ResourceBundle messages;
+    private final DesktopErrors errors;
     private final PasswordField password = new PasswordField();
     private final PasswordField repeat = new PasswordField();
     private final Spinner<Integer> keep = new Spinner<>(PreferenceHistory.MIN_KEEP,
@@ -43,9 +44,10 @@ final class HistoryEditor {
     private boolean busy;
     final VBox page;
 
-    HistoryEditor(OpenBulletSettingsService service, ResourceBundle messages, StageFields stage) {
+    HistoryEditor(OpenBulletSettingsService service, ResourceBundle messages, DesktopErrors errors, StageFields stage) {
         this.service = service;
         this.messages = messages;
+        this.errors = errors;
         password.setId("historyPassword");
         password.setPromptText(text("password"));
         password.setAccessibleText(text("password"));
@@ -101,7 +103,7 @@ final class HistoryEditor {
                 lock();
                 status.setText(text("staged"));
             } catch (IOException | IllegalArgumentException error) {
-                status.setText(text("stageError"));
+                errors.message("stageError");
             }
         });
         comparison = new VBox(16, choices, rows, apply);
@@ -220,6 +222,7 @@ final class HistoryEditor {
     }
 
     private void execute(Operation action, char[] other, String success) {
+        errors.clear();
         boolean initial = repeat.isVisible();
         char[] secret = password.getText().toCharArray();
         password.clear();
@@ -254,7 +257,7 @@ final class HistoryEditor {
         }
         lock();
         if (history == null) {
-            status.setText(text("historyError"));
+            errors.message("historyError");
             return;
         }
         try {

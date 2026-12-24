@@ -4,9 +4,6 @@ import javafx.application.Application;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
-import javafx.scene.input.KeyCode;
-import javafx.scene.input.KeyCodeCombination;
-import javafx.scene.input.KeyCombination;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
@@ -32,11 +29,29 @@ public final class DesktopSettings {
     public static final class Window extends Application {
         @Override public void start(Stage stage) {
             var args = getParameters().getUnnamed();
-            var directory = Path.of(args.isEmpty() ? "UserData" : args.getFirst());
-            var view = new View(new Appearance(directory), Locale.getDefault());
+            View view;
+            try {
+                var directory = Path.of(args.isEmpty() ? "UserData" : args.getFirst());
+                view = new View(new Appearance(directory), Locale.getDefault());
+            } catch (RuntimeException invalid) {
+                var messages = ResourceBundle.getBundle("desktop");
+                new Alert(Alert.AlertType.ERROR, messages.getString("startupError")).showAndWait();
+                javafx.application.Platform.exit();
+                return;
+            }
+            var thread = Thread.currentThread();
+            var previous = thread.getUncaughtExceptionHandler();
+            thread.setUncaughtExceptionHandler((source, failure) -> {
+                if (failure instanceof RuntimeException) view.shell.errors.report(failure);
+                else previous.uncaughtException(source, failure);
+            });
+            stage.setOnHidden(event -> {
+                thread.setUncaughtExceptionHandler(previous);
+                view.shell.close();
+            });
             stage.setScene(view.scene);
-            stage.setTitle(view.text("title"));
-            stage.setMinWidth(560);
+            stage.setTitle("OpenBullet · " + view.text("windowTitle"));
+            stage.setMinWidth(760);
             stage.setMinHeight(440);
             stage.show();
         }
@@ -44,6 +59,8 @@ public final class DesktopSettings {
 
     static final class View {
         final Scene scene;
+        final DesktopShell shell;
+        final DiagnosticsView diagnostics;
         private final Appearance model;
         private final ResourceBundle messages;
         private final ComboBox<String> themes = new ComboBox<>();
@@ -67,26 +84,11 @@ public final class DesktopSettings {
             this.model = model;
             messages = ResourceBundle.getBundle("desktop", locale,
                     ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES));
-            var reload = new Button(text("reload"));
-            reload.setId("reload");
-            var general = new GeneralEditor(model.service(), messages);
-            var history = new HistoryEditor(model.service(), messages, fields -> stage(fields, general));
-            var historyTab = new ToggleButton(text("history"));
-            historyTab.setId("historyTab");
-            var appearanceTab = new ToggleButton(text("appearance"));
-            var generalTab = new ToggleButton(text("general"));
-            appearanceTab.setId("appearanceTab");
-            generalTab.setId("generalTab");
-            var tabs = new ToggleGroup();
-            tabs.getToggles().addAll(appearanceTab, generalTab, historyTab);
-            appearanceTab.setSelected(true);
-            reload.setOnAction(e -> {
-                if (historyTab.isSelected()) history.lock();
-                else if (generalTab.isSelected()) general.reload();
-                else refresh();
-            });
-            var header = new HBox(14, label("◈", "brand-icon"), label(text("title"), "title"), appearanceTab, generalTab, historyTab, spacer(), reload);
-            header.setAlignment(Pos.CENTER_LEFT);
+            shell = new DesktopShell(messages);
+            scene = shell.scene;
+            var general = new GeneralEditor(model.service(), messages, shell.errors);
+            var history = new HistoryEditor(model.service(), messages, shell.errors, fields -> stage(fields, general));
+            diagnostics = new DiagnosticsView(model, messages, shell.errors);
             themes.setId("themes");
             themes.setMaxWidth(Double.MAX_VALUE);
             themes.setAccessibleText(text("theme"));
@@ -139,28 +141,14 @@ public final class DesktopSettings {
             HBox.setHgrow(right, Priority.ALWAYS);
             var columns = new HBox(18, controls, right);
             var appearance = new VBox(20, columns, status);
-            var body = new VBox(20, header, appearance);
-            body.getStyleClass().add("page");
-            var scroll = new ScrollPane(body);
-            scroll.setFitToWidth(true);
-            scroll.setPannable(true);
-            tabs.selectedToggleProperty().addListener((o, previous, selected) -> {
-                if (selected == null) {
-                    tabs.selectToggle(previous);
-                    return;
-                }
-                history.lock();
-                body.getChildren().set(1, selected == historyTab ? history.page : selected == generalTab ? general.page : appearance);
-                scroll.setVvalue(0);
-            });
-            scene = new Scene(scroll, 1040, 750);
-            scene.getStylesheets().add(DesktopSettings.class.getResource("/desktop.css").toExternalForm());
-            scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F5), reload::fire);
-            scene.getAccelerators().put(new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN), () -> {
-                if (historyTab.isSelected()) return;
-                if (generalTab.isSelected()) general.save.fire();
-                else save.fire();
-            });
+            Runnable idle = () -> {};
+            shell.group("title");
+            shell.register(new DesktopShell.Page("appearance", appearance, idle, idle, this::refresh, save::fire));
+            shell.register(new DesktopShell.Page("general", general.page, idle, idle, general::reload, general.save::fire));
+            shell.register(new DesktopShell.Page("history", history.page, history::lock, history::lock, history::lock, idle));
+            shell.group("system");
+            shell.register(new DesktopShell.Page("diagnostics", diagnostics.page, diagnostics::refresh,
+                    diagnostics::leave, diagnostics::refresh, idle));
             refresh();
         }
 
@@ -206,6 +194,7 @@ public final class DesktopSettings {
 
         private void commit() {
             if (current == null || save.isDisabled()) return;
+            shell.errors.clear();
             try {
                 boolean previewCss = overlay.isSelected() && edits.isEmpty();
                 if (!HistoryEditor.save(model.service(), save, messages,
@@ -215,11 +204,12 @@ public final class DesktopSettings {
                 render();
                 if (current != null) status.setText(text("saved"));
             } catch (IOException | IllegalArgumentException failure) {
-                status.setText(text("failed"));
+                shell.errors.message("failed");
             }
         }
 
         private void transfer(boolean importing) {
+            shell.errors.clear();
             var chooser = new FileChooser();
             chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSS", "*.css"));
             var owner = scene.getWindow();
@@ -240,7 +230,7 @@ public final class DesktopSettings {
                 }
                 status.setText(text(importing ? "imported" : "exported"));
             } catch (IOException | IllegalArgumentException | UnsupportedOperationException failure) {
-                status.setText(text("transferError"));
+                shell.errors.message("transferError");
             } finally {
                 loading = false;
             }
@@ -270,6 +260,7 @@ public final class DesktopSettings {
         }
 
         private void restoreDesktop() {
+            shell.errors.clear();
             try {
                 var saved = model.service().savedDesktop();
                 if (!saved.theme().equals(current.theme()) && !"Default".equals(saved.theme()) && !themes.getItems().contains(saved.theme())) {
@@ -289,7 +280,7 @@ public final class DesktopSettings {
                 render();
                 status.setText(text("loadedBackup"));
             } catch (IOException | IllegalArgumentException failure) {
-                status.setText(text("backupError"));
+                shell.errors.message("backupError");
             } finally {
                 loading = false;
             }
