@@ -8,7 +8,7 @@
 
 Zainstalowany pulpit sprawdza wydania GitHub raz przy uruchomieniu, w tle. W **Ogólnych** ustaw kanał i zapisz formularz. Zmiana obowiązuje od następnego uruchomienia. Kanał stabilny jest domyślny. Testowy uwzględnia też wersje przedpremierowe. Kanał wyłączony i nieznany numer pomijają połączenie. Wersja JAR i test pakietu nie sprawdzają wydań.
 
-Powiadomienie na bocznym pasku otwiera stronę wydania dopiero po kliknięciu. Program nie pobiera ani nie uruchamia instalatora. Zobacz [procedurę aktualizacji i odzyskiwania](WYDANIA.md#aktualizacja-i-odzyskiwanie).
+Od wersji 0.1.3 kliknięcie powiadomienia na pasku bocznym pobiera pakiety bieżącej i nowej wersji. Pasek pokazuje postęp, a przycisk anulowania pozwala przerwać pobieranie. Po weryfikacji podpisów pulpit prosi o zgodę na zamknięcie i instalację. Zapisz zmiany przed potwierdzeniem. [Aktualizacja i odzyskiwanie](WYDANIA.md#aktualizacja-i-odzyskiwanie) działają bez Pythona i osobnego JDK. Wymagają programu `gpgv`, klucza wydawcy i podpisanych wydań obu wersji. Na Linuksie instalację autoryzuje się przez `pkexec`.
 
 ## Instalacja bez JDK
 
@@ -19,7 +19,7 @@ Z [GitHub Actions](https://github.com/chirty93-cloud/OpenBullet2/actions/workflo
 Pobierz `desktop-installer-Windows-x64`. W katalogu rozpakowanego instalatora uruchom PowerShell.
 
 ```powershell
-$msi = "OpenBulletDesktop-0.1.2-windows-x64.msi"
+$msi = "OpenBulletDesktop-0.1.3-windows-x64.msi"
 $expected = (Get-Content "$msi.sha256" -Raw).Split(" ")[0]
 if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne $expected) { throw "Niezgodna suma SHA-256" }
 Start-Process -FilePath $msi -Wait
@@ -34,8 +34,8 @@ Instalacja dotyczy bieżącego użytkownika. Uruchom **OpenBulletDesktop** z men
 Pobierz `desktop-installer-Linux-x64`. W dystrybucji zgodnej z pakietami DEB i zależnościami GTK 3 wykonaj poniższe polecenia w katalogu rozpakowanego instalatora.
 
 ```sh
-sha256sum -c OpenBulletDesktop-0.1.2-linux-x64.deb.sha256 &&
-  sudo apt install ./OpenBulletDesktop-0.1.2-linux-x64.deb
+sha256sum -c OpenBulletDesktop-0.1.3-linux-x64.deb.sha256 &&
+  sudo apt install ./OpenBulletDesktop-0.1.3-linux-x64.deb
 ```
 
 W środowisku graficznym uruchom `/opt/openbullet-desktop/bin/OpenBulletDesktop`. Dane znajdują się w `$XDG_DATA_HOME/OpenBulletDesktop/UserData` lub domyślnie w `~/.local/share/OpenBulletDesktop/UserData`.

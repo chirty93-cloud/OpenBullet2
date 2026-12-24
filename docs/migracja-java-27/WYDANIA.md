@@ -4,10 +4,10 @@
 
 [Java 27 values](../../.github/workflows/java-values.yml) buduje instalatory na Windows i Ubuntu x64. W zadaniach z językiem angielskim [test instalatorów](../../java/tools/verify_desktop_install.py) działa na jednorazowych maszynach GitHub. Nie uruchamiaj go na komputerze użytkownika. Na Ubuntu bez pulpitu CI przygotowuje katalog menu XDG wymagany przez skrypt instalatora.
 
-1. CI buduje wersje 0.1.0 z commitu `565fd899`, 0.1.1 z `fbb2e12e` i 0.1.2 z bieżących źródeł. Sprawdza sumy trzech plików.
+1. CI buduje wersje 0.1.0 z commitu `565fd899`, 0.1.1 z `fbb2e12e` i 0.1.3 z bieżących źródeł. Sprawdza sumy trzech plików.
 2. CI instaluje starszy pakiet przez Windows Installer lub APT i uruchamia zainstalowaną aplikację bez Javy w PATH. Test JavaFX działa bez ekranu.
 3. Do pustego profilu trafiają przykładowe ustawienia JSON, dwa motywy, historia zaszyfrowana przez starszą wersję, testowa baza SQLite i plik z polskimi znakami.
-4. CI przechodzi z 0.1.0 do 0.1.1. Następnie wymusza błąd po instalacji 0.1.2, sprawdza automatyczny powrót do 0.1.1 i ponawia aktualizację. Po obu próbach porównuje zawartość profilu. W CI używane są lokalne pakiety z bieżącego przebiegu, bez kluczy wydawcy.
+4. CI przechodzi z 0.1.0 do 0.1.1. Następnie [test Javy](../../java/openbullet-desktop-settings/src/test/java/org/openbullet/desktop/InstallerRehearsal.java) uruchamia kopię ratunkową i wymusza błąd po instalacji 0.1.3. Test sprawdza automatyczny powrót do 0.1.1. CI ponawia aktualizację narzędziem w Pythonie. Po obu próbach porównuje zawartość profilu. W CI używane są lokalne pakiety z bieżącego przebiegu, bez kluczy wydawcy.
 5. Po aktualizacji CI wymaga jednej zarejestrowanej wersji, poprawnej wersji w konfiguracji programu, działającej prywatnej JVM i poprawnej lokalizacji profilu. Linux zachowuje katalog, a [akcja MSI](../../java/tools/migrate_profile.cpp) przenosi profil poza katalog instalacyjny wersji 0.1.0 na Windows. Porównuje ścieżki i SHA-256 wszystkich plików profilu.
 6. Po odinstalowaniu CI ponownie porównuje profil i sprawdza usunięcie programu, jego JVM i rejestracji pakietu. Dopiero wtedy udostępnia instalator.
 
@@ -29,11 +29,11 @@ Użyj certyfikatu do podpisywania kodu z zaufanym łańcuchem. Wariant PFX wymag
 
 ## Procedura wydania
 
-1. Wybierz udane uruchomienie `Java 27 values` typu push z obu instalatorami. Sprawdź commit, a następnie utwórz na nim chroniony tag odpowiadający wersji instalatora, np. `desktop-v0.1.2`.
+1. Wybierz udane uruchomienie `Java 27 values` typu push z obu instalatorami. Sprawdź commit, a następnie utwórz na nim chroniony tag odpowiadający wersji instalatora, np. `desktop-v0.1.3`.
 2. Uruchom proces dla tego tagu z identyfikatorem liczbowym z adresu uruchomienia CI. Przykład przygotowuje szkic.
 
    ```sh
-   gh workflow run desktop-release.yml --ref desktop-v0.1.2 -f run_id="$RUN_ID" -f publish=false
+   gh workflow run desktop-release.yml --ref desktop-v0.1.3 -f run_id="$RUN_ID" -f publish=false
    ```
 
 3. Przed zatwierdzeniem podpisów sprawdź źródła i zgodność tagu z CI. SignTool podpisuje MSI algorytmem SHA-256 ze znacznikiem czasu i weryfikuje podpis. Następnie GPG podpisuje wspólny wykaz SHA-256 gotowego MSI i DEB. Pakiet DEB pozostaje bez podpisu wewnętrznego.
@@ -51,12 +51,33 @@ sha256sum --check SHA256SUMS
 Na Windows sprawdź również status `Valid` i wystawcę podpisu MSI.
 
 ```powershell
-Get-AuthenticodeSignature .\OpenBulletDesktop-0.1.2-windows-x64.msi | Format-List Status,SignerCertificate,TimeStamperCertificate
+Get-AuthenticodeSignature .\OpenBulletDesktop-0.1.3-windows-x64.msi | Format-List Status,SignerCertificate,TimeStamperCertificate
 ```
 
 ## Aktualizacja i odzyskiwanie
 
 [Sprawdzanie wydań](../../java/openbullet-desktop-settings/src/main/java/org/openbullet/desktop/DesktopUpdates.java) pobiera przez HTTPS do 100 ostatnich wydań publicznych z GitHub API (limit 2 MiB). Wybiera największą nowszą wersję liczbową `desktop-vX.Y.Z` z instalatorem dla systemu, wykazem sum i podpisem. Pomija szkice. Zapytanie nie zawiera danych profilu. GitHub widzi adres IP i identyfikator programu. Błąd sieci lub limit API nie blokuje startu. Obecność pliku podpisu w metadanych nie gwarantuje jego poprawności.
+
+### Z poziomu JavaFX
+
+Od wersji 0.1.3 [okno aktualizacji](../../java/openbullet-desktop-settings/src/main/java/org/openbullet/desktop/UpdateDialog.java) korzysta z dołączonej Javy. Instalatory CI nie zastępują podpisanych wydań. Funkcja wymaga publicznego wydania GitHub z pakietem danej platformy, plikiem `SHA256SUMS` i podpisem `SHA256SUMS.asc` dla **obu** wersji. Pierwszą wersję z tą funkcją trzeba zainstalować dotychczasową metodą.
+
+1. Udostępnij `gpgv` w PATH aplikacji. Z niezależnego źródła sprawdź pełny odcisk klucza wydawcy. Utwórz katalog `.openbullet-desktop-update` w katalogu domowym i wyeksportuj do niego wyłącznie zweryfikowany klucz publiczny poleceniem `gpg --output desktop.gpg --export ODCISK` wykonanym wewnątrz tego katalogu. Zaufanie obejmuje wszystkie klucze w pliku. Aktualizator nie pobiera kluczy.
+2. Zapisz zmiany, skopiuj profil i zamknij dodatkowe instancje. Zapewnij miejsce na dwa instalatory i kopię aplikacji z JVM. Linux wymaga `/usr/bin/pkexec`, agenta uwierzytelniania polkit i uprawnień do instalacji systemowej. Na Windows obsługiwana jest domyślna instalacja MSI bieżącego użytkownika.
+3. Kliknij powiadomienie. [Pobieranie](../../java/openbullet-desktop-settings/src/main/java/org/openbullet/desktop/UpdatePackages.java) używa HTTPS, stałego repozytorium i określonych hostów zasobów GitHub. Limit pojedynczego pakietu wynosi 256 MiB. Każda wersja odpowiada połowie paska. Przy nieznanej długości transferu pasek pokazuje trwającą pracę.
+4. Przed potwierdzeniem program sprawdza podpisy i sumy obu instalatorów oraz uruchamia test kopii ratunkowej. Anulowanie na tym etapie pozostawia dotychczasową instalację. Po potwierdzeniu pulpit się zamyka, a kopia ratunkowa ponownie sprawdza oba pakiety. Na Linuksie potwierdź systemowe żądanie uprawnień również przy wycofywaniu.
+5. [Instalator](../../java/openbullet-desktop-settings/src/main/java/org/openbullet/desktop/DesktopInstaller.java) zapisuje dziennik, zmienia wersję i uruchamia test programu na danych tymczasowych. Przy błędzie próbuje przywrócić i sprawdzić poprzednią wersję. Nie przywraca dokumentów ani schematu bazy. Po zakończeniu zamknij komunikat i uruchom pulpit. Przy następnym starcie pulpit usuwa oznaczone jako zakończone kopie ratunkowe.
+
+### Przerwana instalacja JavaFX
+
+Zachowaj katalog `.openbullet-desktop-update` z pakietami i kluczem. Jeśli istnieje `pending-desktop`, pulpit przed otwarciem profilu proponuje przywrócenie poprzedniej wersji. Jeżeli główny program nie startuje, odczytaj identyfikator `run-…` z pierwszego wiersza dziennika i uruchom kopię z tego katalogu. Podstaw rzeczywisty identyfikator zamiast `run-…`.
+
+- Windows — `%USERPROFILE%\.openbullet-desktop-update\run-…\image\OpenBulletDesktop.exe`
+- Linux — `~/.openbullet-desktop-update/run-…/image/bin/OpenBulletDesktop`
+
+Potwierdź przywrócenie. Kopia nie wymaga połączenia z GitHub. Sprawdza lokalne podpisy, sumy i zgodność z dziennikiem. Jeśli pakiety są uszkodzone lub widoczna jest inna wersja aplikacji, zatrzymuje odzyskiwanie. Nie uruchamiaj równolegle instalatora ani narzędzia konsolowego.
+
+### Opcjonalne narzędzie konsolowe
 
 [Zewnętrzne narzędzie](../../java/tools/update_desktop.py) wymaga Pythona 3.11+, programu `gpgv` i sąsiedniego pliku [desktop_runtime.py](../../java/tools/desktop_runtime.py) z tego samego zaufanego commitu. Na Linuksie potrzebny jest dostęp do `sudo dpkg`. Uruchom skrypt jako użytkownik pulpitu. Na Windows obsługuje domyślną instalację MSI użytkownika. Nie używaj dla wersji 0.1.0, której deinstalator może skasować profil.
 
