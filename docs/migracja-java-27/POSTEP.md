@@ -75,7 +75,7 @@ Poniższe pozycje są propozycją kolejnych zmian.
 
 | Priorytet | Moduł i zakres | Zależność | Warunek odbioru |
 |---|---|---|---|
-| 5 | Testy pulpitu i dystrybucja | [Widok JavaFX](DESKTOP.md), [WPF](../../OpenBullet2.Native/Views/Pages/OBSettings.xaml) | Ręcznie sprawdzić klawiaturę, skalowanie 125–200% i renderowanie tekstu na fizycznych ekranach Windows i Linux. Sprawdzić aktualizację i odinstalowanie MSI oraz DEB na czystych systemach. |
+| 5 | Testy pulpitu i dystrybucja | [Widok JavaFX](DESKTOP.md), [WPF](../../OpenBullet2.Native/Views/Pages/OBSettings.xaml) | Ręcznie sprawdzić klawiaturę, skalowanie 125–200% i renderowanie tekstu na fizycznych ekranach Windows i Linux. Sprawdzić kreator, skróty i [próbne podpisanie wydania](WYDANIA.md) w chronionych środowiskach. |
 
 ### Wygląd na pulpicie
 

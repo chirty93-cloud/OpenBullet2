@@ -12,6 +12,8 @@
 
 [openbullet-desktop-settings](../../java/openbullet-desktop-settings) udostępnia [wspólne okno JavaFX](DESKTOP.md) z boczną nawigacją, ustawieniami, historią i odczytem integralności SQLite. Edycja ustawień działa również bez pliku bazy. [Instalatory MSI i DEB](DESKTOP.md#instalacja-bez-jdk) zawierają środowisko Java 27.
 
+[Testy instalacji i aktualizacji oraz podpisywanie i publikacja wydań](WYDANIA.md)
+
 [openbullet-web-settings](../../java/openbullet-web-settings) obsługuje [ograniczony odczyt ustawień przez HTTP](CORE.md#ograniczony-odczyt-ustawień-przez-http). Moduł dostarcza procedurę obsługi żądania do osadzenia w serwerze JDK oraz [kontrakt OpenAPI 3.1](../../java/openbullet-web-settings/src/main/resources/openapi.json).
 
 [openbullet-database](../../java/openbullet-database) tworzy, sprawdza i odtwarza kopie SQLite przez sterownik Xerial SQLite JDBC 3.55.0.0. Szyfrowanie strumieniowe zapewnia Google Tink 1.24.0. [Wspólna warstwa JDBC](CORE.md#połączenia-i-transakcje-jdbc) obsługuje połączenia i transakcje. Moduł zawiera także [model Entity i kontrakty identyfikatorów JDBC](CORE.md#3-granica-warstwy-danych), [mapowanie wartości SQLite](CORE.md#wartości-skalarne-sqlite) i [bazowe repozytorium JDBC](CORE.md#repozytoria-jdbc). Pierwszą implementacją dla tabeli aplikacji jest [repozytorium gości](CORE.md#repozytorium-gości). [Usługa administracyjna](CORE.md#usługa-administracyjna) łączy [odczyt widoku gości i kontrolę kluczy](CORE.md#repozytoria-tylko-do-odczytu).

@@ -13,7 +13,7 @@ Z [GitHub Actions](https://github.com/chirty93-cloud/OpenBullet2/actions/workflo
 Pobierz `desktop-installer-Windows-x64`. W katalogu rozpakowanego instalatora uruchom PowerShell.
 
 ```powershell
-$msi = "OpenBulletDesktop-0.1.0-windows-x64.msi"
+$msi = "OpenBulletDesktop-0.1.1-windows-x64.msi"
 $expected = (Get-Content "$msi.sha256" -Raw).Split(" ")[0]
 if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne $expected) { throw "Niezgodna suma SHA-256" }
 Start-Process -FilePath $msi -Wait
@@ -26,8 +26,8 @@ Instalacja dotyczy bieżącego użytkownika. Uruchom **OpenBulletDesktop** z men
 Pobierz `desktop-installer-Linux-x64`. W dystrybucji zgodnej z pakietami DEB i zależnościami GTK 3 wykonaj poniższe polecenia w katalogu rozpakowanego instalatora.
 
 ```sh
-sha256sum -c OpenBulletDesktop-0.1.0-linux-x64.deb.sha256 &&
-  sudo apt install ./OpenBulletDesktop-0.1.0-linux-x64.deb
+sha256sum -c OpenBulletDesktop-0.1.1-linux-x64.deb.sha256 &&
+  sudo apt install ./OpenBulletDesktop-0.1.1-linux-x64.deb
 ```
 
 W środowisku graficznym uruchom `/opt/openbullet-desktop/bin/OpenBulletDesktop`. Dane znajdują się w `$XDG_DATA_HOME/OpenBulletDesktop/UserData` lub domyślnie w `~/.local/share/OpenBulletDesktop/UserData`.
@@ -38,7 +38,7 @@ Na obu systemach można podać ścieżkę do własnego katalogu danych jako pier
 
 [Skrypt](../../java/tools/package_desktop.py) wymaga Pythona 3.10+, JDK 27 ze zmienną `JAVA_HOME` i kompilacji na docelowym systemie x64. Windows wymaga WiX Toolset (w CI dostępne są narzędzia WiX 3). Linux wymaga `fakeroot` i `dpkg-dev`. W katalogu `java` uruchom `./mvnw -B -pl openbullet-desktop-settings -am clean verify` (Windows używa `mvnw.cmd`), a następnie `python tools/package_desktop.py`. Wyniki trafiają do `openbullet-desktop-settings/target/installers`.
 
-`jlink` tworzy środowisko uruchomieniowe z modułów JDK. `jpackage` dołącza JavaFX i biblioteki aplikacji oraz tworzy natywny program i instalator. [Test pakietu](../../java/openbullet-desktop-settings/src/main/java/org/openbullet/desktop/BundleCheck.java) uruchamia program bez systemowej Javy w PATH przed pakowaniem oraz po wyodrębnieniu instalatora. Sprawdza lokalizację JVM, renderowanie JavaFX w trybie Headless, SQLite w pamięci i zapis zaszyfrowanej historii w katalogu testowym. Weryfikacja obejmuje zawartość pakietów. Instalacja przez kreator, skróty, aktualizacja i usuwanie pozostają do sprawdzenia na komputerze użytkownika.
+`jlink` tworzy środowisko uruchomieniowe z modułów JDK. `jpackage` dołącza JavaFX i biblioteki aplikacji oraz tworzy natywny program i instalator. [Test pakietu](../../java/openbullet-desktop-settings/src/main/java/org/openbullet/desktop/BundleCheck.java) uruchamia program bez systemowej Javy w PATH przed pakowaniem oraz po wyodrębnieniu instalatora. Sprawdza lokalizację JVM, renderowanie JavaFX w trybie Headless, SQLite w pamięci i zapis zaszyfrowanej historii w katalogu testowym. CI sprawdza również instalację w trybie cichym, aktualizację i usuwanie z zachowaniem profilu. Kreator i skróty wymagają osobnej kontroli ręcznej. Zobacz [testy i wydania](WYDANIA.md).
 
 ## Uruchomienie wersji JAR z JDK
 
