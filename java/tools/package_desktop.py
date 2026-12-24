@@ -60,10 +60,18 @@ def extract(installer, target):
     target.mkdir()
     if WINDOWS:
         log = target.parent / "msi.log"
+        # msiexec needs quotes around the property value, not around the
+        # complete TARGETDIR argument. Wait on the process, not inherited pipes.
+        command = (f'msiexec.exe /a "{installer}" /qn /norestart '
+                   f'TARGETDIR="{target}" /L*v "{log}"')
         try:
-            run("msiexec.exe", "/a", installer, "/qn", "/norestart", f"TARGETDIR={target}", "/L*v", log)
-        except RuntimeError:
-            print(log.read_text(errors="replace")[-3500:])
+            subprocess.run(command, check=True, timeout=90, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+            if log.is_file():
+                lines = log.read_text(errors="replace").splitlines()
+                summary = [line for line in lines if "return value 3" in line.lower() or "Error " in line]
+                raise RuntimeError("MSI extraction: " + " ".join((summary or lines)[-5:])[-800:]) from error
             raise
         matches = list(target.rglob(NAME + ".exe"))
         if len(matches) != 1:
@@ -120,7 +128,7 @@ def build():
         run(tool("jpackage"), "--type", TYPE, *common, "--app-image", image,
             "--dest", work / "packages", *options)
         package, = (work / "packages").glob("*." + TYPE)
-        extracted = extract(package, work / "extracted package")
+        extracted = extract(package, work / "extracted")
         verify(extracted, work / "test extraction")
         name = f"{NAME}-{version}-{platform.system().lower()}-x64.{TYPE}"
         destination = output / name
