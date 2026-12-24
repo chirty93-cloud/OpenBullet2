@@ -19,7 +19,9 @@ if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne $expected) { throw "Niezgodna
 Start-Process -FilePath $msi -Wait
 ```
 
-Instalacja dotyczy bieżącego użytkownika. Uruchom **OpenBulletDesktop** z menu Start. Domyślne dane aplikacji znajdują się w `%LOCALAPPDATA%\OpenBulletDesktop\UserData`.
+Instalacja dotyczy bieżącego użytkownika. Uruchom **OpenBulletDesktop** z menu Start. Domyślne dane aplikacji znajdują się w `%LOCALAPPDATA%\OpenBulletDesktopData\UserData`.
+
+**Aktualizacja z 0.1.0 na Windows.** Zamknij aplikację i skopiuj `%LOCALAPPDATA%\OpenBulletDesktop\UserData` poza katalog programu. Uruchom nowy MSI bez wcześniejszego odinstalowania starej wersji. Samodzielne usunięcie wersji 0.1.0 może skasować profil. Nowy instalator przenosi domyślny profil do katalogu `OpenBulletDesktopData` przed usunięciem starego programu. Jeśli istnieją oba profile, zachowaj ich kopie i rozwiąż konflikt przed ponowieniem aktualizacji. Jeśli instalacja przerwie się po przeniesieniu danych, pozostaną one w nowej lokalizacji.
 
 ### Linux x64
 
@@ -32,11 +34,11 @@ sha256sum -c OpenBulletDesktop-0.1.1-linux-x64.deb.sha256 &&
 
 W środowisku graficznym uruchom `/opt/openbullet-desktop/bin/OpenBulletDesktop`. Dane znajdują się w `$XDG_DATA_HOME/OpenBulletDesktop/UserData` lub domyślnie w `~/.local/share/OpenBulletDesktop/UserData`.
 
-Na obu systemach można podać ścieżkę do własnego katalogu danych jako pierwszy argument programu. Program nie przenosi automatycznie plików ze starego katalogu `UserData`. Przed pierwszym uruchomieniem z istniejącymi danymi wykonaj kopię katalogu wraz z zaszyfrowaną historią i motywami.
+Na obu systemach można podać ścieżkę do własnego katalogu danych jako pierwszy argument programu. Katalogi wskazane ręcznie oraz profile z wersji JAR wymagają osobnego przeniesienia. Przed pierwszym uruchomieniem z istniejącymi danymi wykonaj kopię katalogu wraz z zaszyfrowaną historią i motywami.
 
 ## Budowanie instalatorów
 
-[Skrypt](../../java/tools/package_desktop.py) wymaga Pythona 3.10+, JDK 27 ze zmienną `JAVA_HOME` i kompilacji na docelowym systemie x64. Windows wymaga WiX Toolset (w CI dostępne są narzędzia WiX 3). Linux wymaga `fakeroot` i `dpkg-dev`. W katalogu `java` uruchom `./mvnw -B -pl openbullet-desktop-settings -am clean verify` (Windows używa `mvnw.cmd`), a następnie `python tools/package_desktop.py`. Wyniki trafiają do `openbullet-desktop-settings/target/installers`.
+[Skrypt](../../java/tools/package_desktop.py) wymaga Pythona 3.10+, JDK 27 ze zmienną `JAVA_HOME` i kompilacji na docelowym systemie x64. Windows wymaga WiX Toolset (w CI dostępne są narzędzia WiX 3), JDK z katalogiem jmods oraz narzędzi Visual Studio Build Tools z MSVC x64 i Windows SDK do zbudowania akcji migracji profilu. Linux wymaga `fakeroot` i `dpkg-dev`. W katalogu `java` uruchom `./mvnw -B -pl openbullet-desktop-settings -am clean verify` (Windows używa `mvnw.cmd`), a następnie `python tools/package_desktop.py`. Wyniki trafiają do `openbullet-desktop-settings/target/installers`.
 
 `jlink` tworzy środowisko uruchomieniowe z modułów JDK. `jpackage` dołącza JavaFX i biblioteki aplikacji oraz tworzy natywny program i instalator. [Test pakietu](../../java/openbullet-desktop-settings/src/main/java/org/openbullet/desktop/BundleCheck.java) uruchamia program bez systemowej Javy w PATH przed pakowaniem oraz po wyodrębnieniu instalatora. Sprawdza lokalizację JVM, renderowanie JavaFX w trybie Headless, SQLite w pamięci i zapis zaszyfrowanej historii w katalogu testowym. CI sprawdza również instalację w trybie cichym, aktualizację i usuwanie z zachowaniem profilu. Kreator i skróty wymagają osobnej kontroli ręcznej. Zobacz [testy i wydania](WYDANIA.md).
 

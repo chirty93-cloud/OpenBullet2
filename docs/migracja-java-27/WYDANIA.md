@@ -7,7 +7,7 @@
 1. CI buduje wersję bazową 0.1.0 z przypiętego commitu `565fd899` i wersję 0.1.1 z bieżących źródeł. CI sprawdza sumy obu plików.
 2. CI instaluje starszy pakiet przez Windows Installer lub APT i uruchamia zainstalowaną aplikację bez Javy w PATH. Test JavaFX działa bez ekranu.
 3. Do pustego profilu trafiają przykładowe ustawienia JSON, dwa motywy, historia zaszyfrowana przez starszą wersję, testowa baza SQLite i plik z polskimi znakami.
-4. Po aktualizacji CI wymaga jednej zarejestrowanej wersji, poprawnej wersji w konfiguracji programu, działającego prywatnego JVM i tej samej lokalizacji profilu. Porównuje ścieżki i SHA-256 wszystkich plików profilu.
+4. Po aktualizacji CI wymaga jednej zarejestrowanej wersji, poprawnej wersji w konfiguracji programu, działającej prywatnej JVM i poprawnej lokalizacji profilu. Linux zachowuje katalog, a [akcja MSI](../../java/tools/migrate_profile.cpp) przenosi profil poza katalog instalacyjny wersji 0.1.0 na Windows. Porównuje ścieżki i SHA-256 wszystkich plików profilu.
 5. Po odinstalowaniu CI ponownie porównuje profil i sprawdza usunięcie programu, jego JVM i rejestracji pakietu. Dopiero wtedy udostępnia instalator.
 
 Test potwierdza zachowanie bajtów. Nie sprawdza odszyfrowania starej historii przez nową wersję ani interakcji z kreatorem i skrótami. Przed aktualizacją rzeczywistych danych wykonaj kopię profilu.
