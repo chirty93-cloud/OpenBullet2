@@ -19,7 +19,7 @@ Z [GitHub Actions](https://github.com/chirty93-cloud/OpenBullet2/actions/workflo
 Pobierz `desktop-installer-Windows-x64`. W katalogu rozpakowanego instalatora uruchom PowerShell.
 
 ```powershell
-$msi = "OpenBulletDesktop-0.1.5-windows-x64.msi"
+$msi = "OpenBulletDesktop-0.1.6-windows-x64.msi"
 $expected = (Get-Content "$msi.sha256" -Raw).Split(" ")[0]
 if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne $expected) { throw "Niezgodna suma SHA-256" }
 Start-Process -FilePath $msi -Wait
@@ -34,8 +34,8 @@ Instalacja dotyczy bieżącego użytkownika. Uruchom **OpenBulletDesktop** z men
 Pobierz `desktop-installer-Linux-x64`. W dystrybucji zgodnej z pakietami DEB i zależnościami GTK 3 wykonaj poniższe polecenia w katalogu rozpakowanego instalatora.
 
 ```sh
-sha256sum -c OpenBulletDesktop-0.1.5-linux-x64.deb.sha256 &&
-  sudo apt install ./OpenBulletDesktop-0.1.5-linux-x64.deb
+sha256sum -c OpenBulletDesktop-0.1.6-linux-x64.deb.sha256 &&
+  sudo apt install ./OpenBulletDesktop-0.1.6-linux-x64.deb
 ```
 
 W środowisku graficznym uruchom `/opt/openbullet-desktop/bin/OpenBulletDesktop`. Dane znajdują się w `$XDG_DATA_HOME/OpenBulletDesktop/UserData` lub domyślnie w `~/.local/share/OpenBulletDesktop/UserData`.
@@ -69,8 +69,15 @@ Dla wersji angielskiej użyj `-Duser.language=en`. Bez tej opcji obowiązuje ję
 | Alt+3 | Historia | Blokuje podgląd wersji. |
 | Alt+4 | Diagnostyka | Powtarza sprawdzenie z wybranym wzorcem. |
 | Alt+5 | Aktualizacje | Odświeża historię, rozmiary kopii, limity i zaufane klucze. |
+| Alt+6 | O programie | Dane są częścią pakietu i pozostają stałe. |
 
 Ctrl+S działa w aktywnym formularzu. Zmiana widoku zachowuje wersje robocze obu formularzy, blokuje otwartą historię i anuluje oczekiwanie na wynik diagnostyki. [Wspólny pasek błędów](../../java/openbullet-desktop-settings/src/main/java/org/openbullet/desktop/DesktopErrors.java) wyświetla tłumaczone komunikaty bez ścieżek, zapytań SQL ani treści wyjątków. Błędy walidacji formularzy pozostają przy polach.
+
+## O programie
+
+[AboutView](../../java/openbullet-desktop-settings/src/main/java/org/openbullet/desktop/AboutView.java) przenosi informacje z [ekranu WPF](../../OpenBullet2.Native/Views/Pages/About.xaml) i [okna licencji](../../OpenBullet2.Native/Views/Dialogs/LicenseDialog.xaml). Pełny tekst MIT można zaznaczyć i skopiować. Pochodzi z aktualnego [LICENSE](../../LICENSE) w repozytorium. Lista współtwórców pochodzi z [CONTRIBUTORS.md](../../CONTRIBUTORS.md). Kliknięcie odsyłacza otwiera repozytorium migracji lub jego stronę zgłoszeń.
+
+Pulpit wyświetla osobno wersję instalatora, kompilacji Maven oraz uruchomionej Javy. Przy uruchomieniu z JAR-a zamiast numeru instalatora pojawi się oznaczenie `JAR`. Wyświetlenie informacji nie wymaga pobierania danych z sieci.
 
 ## Historia aktualizacji
 

@@ -6,7 +6,9 @@
 
 [Inwentaryzacja Core](CORE.md) pokazuje pokrycie modeli, zależności i kolejność dalszych prac.
 
-**Sześć modułów działa na JDK 27.** [rurilib-values](../../java/rurilib-values) zawiera konwersję rozmiarów, czasu i typów prostych, operacje na tekście, kolekcjach i plikach lokalnych, kodowanie bajtów oraz kompresję GZip. Biblioteka korzysta wyłącznie z `java.base`. W tym module JUnit i Gson służą do testów.
+**Siedem modułów działa na JDK 27.** [openbullet-app-info](../../java/openbullet-app-info) dostarcza wersję kompilacji, licencję i listę współtwórców dla [pulpitu](DESKTOP.md#o-programie) oraz CLI. Web ma osobną [kontrolę dostępności](CORE.md#dostępność-http).
+
+[rurilib-values](../../java/rurilib-values) zawiera konwersję rozmiarów, czasu i typów prostych, operacje na tekście, kolekcjach i plikach lokalnych, kodowanie bajtów oraz kompresję GZip. Biblioteka korzysta wyłącznie z `java.base`. W tym module JUnit i Gson służą do testów.
 
 [openbullet-settings](../../java/openbullet-settings) obsługuje ustawienia wyglądu w lokalnym JSON, [motywy CSS](MODELE.md#e-motywy-css) i oba widoki dla klienta przeglądarkowego. Do odczytu i zapisu JSON używa Gson 2.15.0.
 
@@ -53,7 +55,7 @@
 | Konfiguracja odczytu ustawień bez bazy Native i Web | 4 |
 | Konfiguracja startowa Native i Web | 16 |
 | Diagnostyka startowa, filtrowanie logów i błędy | 9 |
-| Lokalny interfejs CLI | 27 |
+| Lokalny interfejs CLI | 28 |
 | Odzyskiwanie historii po awarii procesu | 12 |
 | Repozytorium gości na kopii bazy EF Core | 1 |
 | Integralność relacji po usunięciu gościa i wycofaniu transakcji | 5 |
@@ -85,13 +87,15 @@
 | Podpisany zestaw trzech szyfrowanych kopii | 6 |
 | Weryfikacja podpisanego zestawu bez odszyfrowania | 8 |
 | Wybór źródeł podpisanej kopii Native i Web | 5 |
+| Informacje o aplikacji | 3 |
+| [Dostępność HTTP](CORE.md#dostępność-http) | 2 |
 | [HTTP ustawień Web i kontrola dostępu](CORE.md#ograniczony-odczyt-ustawień-przez-http) | 28 |
 | [Szyfrowana historia preferencji](DESKTOP.md#szyfrowana-historia-preferencji) | 5 |
 | [Zmiana hasła, transfer i odzyskiwanie archiwum](DESKTOP.md#przenoszenie-i-odzyskiwanie-historii) | 7 |
-| [Pulpit JavaFX, ustawienia, historia, diagnostyka i aktualizacje](DESKTOP.md) | 52 |
-| **Razem** | **780** |
+| [Pulpit JavaFX, ustawienia, historia, diagnostyka i aktualizacje](DESKTOP.md) | 53 |
+| **Razem** | **787** |
 
-Pełny zestaw na Linuksie obejmuje 780 testów. Na Windows oczekujemy 778 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+Pełny zestaw na Linuksie obejmuje 787 testów. Na Windows oczekujemy 785 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
@@ -101,12 +105,15 @@ Pełny zestaw na Linuksie obejmuje 780 testów. Na Windows oczekujemy 778 wykona
 
 ```sh
 java -jar openbullet-migration-0.1.0-SNAPSHOT.jar --help
+java -jar openbullet-migration-0.1.0-SNAPSHOT.jar --version
+java -jar openbullet-migration-0.1.0-SNAPSHOT.jar --license
 java -jar openbullet-migration-0.1.0-SNAPSHOT.jar config native /srv/desktop
 java -jar openbullet-migration-0.1.0-SNAPSHOT.jar diagnose web /srv/web /srv/reference.db
 java -jar openbullet-migration-0.1.0-SNAPSHOT.jar integrity /srv/copy.db /srv/reference.db > report.json
 java -jar openbullet-migration-0.1.0-SNAPSHOT.jar report native /srv/desktop /srv/reference.db > summary.json
 ```
 
+- `--version` wypisuje wersję Maven, a `--license` pełną licencję projektu. Oba polecenia działają poza repozytorium i bez konfiguracji lub bazy.
 - `config <native|web> <katalog>` sprawdza istniejący katalog bazowy, [konfigurację startową](CORE.md#konfiguracja-startowa) i nadpisania środowiskowe. Nie otwiera SQLite ani pliku preferencji.
 - `diagnose <native|web> <katalog> <wzorzec>` wykonuje [pierwszy odczyt aplikacji](CORE.md#warstwa-aplikacyjna-native-i-web), łącznie z kontrolą schematu i kluczy. Zdarzenia diagnostyczne trafiają na stderr zgodnie z poziomem logowania.
 - `integrity <baza> <wzorzec>` pomija konfigurację i preferencje. Sprawdza strony i indeksy przez `PRAGMA integrity_check`, porównuje schemat, zlicza nieprawidłowe identyfikatory oraz naruszenia kluczy obcych. Wszystkie kontrole badanej bazy korzystają z jednego stanu SQLite. Kontrola nie uwierzytelnia pochodzenia kopii.

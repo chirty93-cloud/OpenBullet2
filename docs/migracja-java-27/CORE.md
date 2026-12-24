@@ -239,6 +239,16 @@ Każde `load()` zwraca nowy, niemutowalny [UiSettings](../../java/openbullet-set
 
 [Próby bez SQLite](../../java/openbullet-settings/src/test/java/org/openbullet/settings/UiSettingsReaderTest.java) obejmują wartości domyślne, odświeżanie i prywatność danych. Pełne `start`, `diagnose` i `report` nadal sprawdzają bazę.
 
+### Dostępność HTTP
+
+[HealthHandler](../../java/openbullet-web-settings/src/main/java/org/openbullet/web/settings/HealthHandler.java) przenosi [HealthCheck](../../OpenBullet2.Web/Controllers/HealthController.cs) pod adresem z [przykładu Web](../../OpenBullet2.Web/OpenBullet2.Web.http). Aby włączyć kontrolę, host rejestruje ją osobno.
+
+```java
+server.createContext(HealthHandler.PATH, new HealthHandler());
+```
+
+`GET /api/v1/health` zwraca pustą odpowiedź 200 z `Cache-Control: no-store`. Kontrola potwierdza, że działa obsługa żądań. Nie otwiera plików, nie łączy się z bazą i nie ujawnia wersji ani danych hosta. Działa bez tokenu. Inne metody otrzymują 405 z `Allow: GET`, a dodatkowe segmenty ścieżki 404. Osobny test sprawdza, że po poprawnej odpowiedzi z `/health` żądanie ustawień bez tokenu wciąż zwraca 401.
+
 ### Ograniczony odczyt ustawień przez HTTP
 
 [SafeSettingsHandler](../../java/openbullet-web-settings/src/main/java/org/openbullet/web/settings/SafeSettingsHandler.java) implementuje `GET /api/v1/settings/safe`. Adres odpowiada [wywołaniu Angular](../../openbullet2-web-client/src/app/main/services/settings.service.ts) i [kontrolerowi C#](../../OpenBullet2.Web/Controllers/SettingsController.cs). [OpenAPI 3.1](../../java/openbullet-web-settings/src/main/resources/openapi.json) jest dołączone do JAR-a jako `/openapi.json`. Moduł używa `jdk.httpserver` oraz `openbullet-settings`. Nie uruchamia serwera przy załadowaniu.

@@ -525,7 +525,7 @@ class DesktopSettingsTest {
         show(Locale.forLanguageTag("pl"), view -> {
             assertEquals("O programie", ((ToggleButton) view.scene.lookup("#aboutTab")).getText());
             view.scene.getAccelerators().get(new KeyCodeCombination(KeyCode.DIGIT6,
-                    KeyCombination.ALT_DOWN)).run();
+                    javafx.scene.input.KeyCombination.ALT_DOWN)).run();
             var license = (javafx.scene.control.TextArea) view.scene.lookup("#projectLicense");
             assertFalse(license.isEditable());
             assertEquals(org.openbullet.info.ApplicationInfo.license().replace("\r", ""), license.getText());
