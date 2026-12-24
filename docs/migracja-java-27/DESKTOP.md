@@ -31,7 +31,7 @@ Zakładki **Wygląd** i **Ogólne** zachowują osobne wersje robocze do zamknię
 
 **Przywróć domyślne** wypełnia formularz wartościami z modelu Core. Dopiero zapis zmienia plik. Przycisk zapisu jest niedostępny przy błędnych lub niezmienionych danych. Gdy preferencje na dysku różnią się od wczytanych, formularz blokuje nadpisanie i proponuje F5. Unikaj równoczesnej edycji z innych procesów.
 
-[LocalPreferencesStore](../../java/openbullet-settings/src/main/java/org/openbullet/settings/LocalPreferencesStore.java) zapisuje tylko zmienione pola i tworzy lokalną, nieszyfrowaną kopię czterech poprzednich wartości w `LocalPreferences.bak.json`. Pozostałe pola JSON pozostają bez zmian.
+[LocalPreferencesStore](../../java/openbullet-settings/src/main/java/org/openbullet/settings/LocalPreferencesStore.java) zapisuje tylko zmienione pola. Przed włączeniem historii tworzy lokalną, nieszyfrowaną kopię czterech poprzednich wartości w `LocalPreferences.bak.json`. Pozostałe pola JSON pozostają bez zmian.
 
 ## Podgląd i zapis
 
@@ -45,9 +45,23 @@ Zakładki **Wygląd** i **Ogólne** zachowują osobne wersje robocze do zamknię
 
 **Eksport CSS** tworzy nowy plik ze wszystkimi 18 kolorami podglądu, w tym z niezapisanymi zmianami i przezroczystością. Wybierz nieużywaną nazwę. Eksport i import nie zastępują istniejących plików.
 
+## Szyfrowana historia preferencji
+
+![Porównanie kopii z ustawieniami na dysku i wybór dwóch pól](historia-javafx.png)
+
+1. Otwórz **Historię**, wpisz dwukrotnie hasło i kliknij **Utwórz kopię i zastosuj limit**. Zachowaj hasło w bezpiecznym miejscu. Aplikacja nie przechowuje hasła do ponownego użycia i nie oferuje odzyskiwania hasła.
+2. Pierwsza kopia obejmuje wartości zapisane na dysku z obu formularzy. Od tej chwili zapis w JavaFX wymaga hasła. Aplikacja dołącza do historii poprzedni stan przed zastąpieniem dokumentu. Jeśli wartości są identyczne z najnowszą wersją, pomija duplikat.
+3. Kliknij **Odblokuj**, wybierz wersję źródłową i porównaj ją z inną wersją lub z zapisanymi ustawieniami. Po lewej stronie strzałki widnieje wartość porównywana, po prawej wartość ze źródła. Lista pokazuje tylko różnice.
+4. Wybierz **Zapisane ustawienia** jako punkt odniesienia, zaznacz pola i kliknij **Wczytaj wybrane pola do formularzy**. Pozostałe zmiany robocze pozostaną w formularzach. Sprawdź każdy zmieniony formularz i zapisz go oddzielnie. F5 w formularzu odrzuca jego zmiany. F5 w Historii lub opuszczenie tej zakładki ukrywa porównanie i blokuje dostęp do wersji.
+5. Domyślny limit to 10 wersji. Po odblokowaniu ustaw liczbę od 2 do 50, wpisz ponownie hasło i utwórz kopię, aby utrwalić limit. Najstarsze wersje są usuwane automatycznie. Zmniejszenie limitu poniżej liczby przechowywanych wersji wymaga potwierdzenia.
+
+[Archiwum](../../java/openbullet-settings/src/main/java/org/openbullet/settings/PreferenceHistory.java) zawiera wyłącznie 24 edytowalne pola, numery i znaczniki czasu wersji oraz limit. Plik `PreferenceHistory.enc` ma limit 8 MiB. Zastosowano [SettingsCipher](../../java/openbullet-settings/src/main/java/org/openbullet/settings/SettingsCipher.java) z nagłówkiem OBH v1, AES-256-GCM i PBKDF2-HMAC-SHA256 z 600 000 iteracji. Uszkodzenie archiwum lub błędne hasło blokuje zapis. Archiwum i dokument są zastępowane atomowo każdy z osobna. Używaj jednego procesu i zaufanego katalogu danych.
+
+**Zakres szyfrowania** obejmuje historię. Bieżące ustawienia w `OpenBulletSettings.json`, wcześniejsze jawne kopie i pliki CSS pozostają w dotychczasowym formacie. Zachowaj archiwum w katalogu danych. Przy uruchomieniu jego obecność włącza ochronę. Brak pliku w trakcie chronionej sesji blokuje zapis. Po ponownym uruchomieniu bez archiwum program użyje zwykłych kopii lokalnych.
+
 ## Kopie preferencji
 
-Każda zakładka ma jedną lokalną, nieszyfrowaną kopię poprzednich wartości. Każdy zapis zmian w danej zakładce zastępuje jej kopię. **Wczytaj kopię** zastępuje bieżącą wersję roboczą. Sprawdź podgląd, następnie zapisz lub anuluj przez F5.
+Przed włączeniem historii każdy formularz ma jedną lokalną, nieszyfrowaną kopię poprzednich wartości. Każdy zapis zmian w danej zakładce zastępuje jej kopię. **Wczytaj kopię** zastępuje bieżącą wersję roboczą. Sprawdź podgląd, następnie zapisz lub anuluj przez F5.
 
 - W **Ogólnych** przycisk **Utwórz kopię** po potwierdzeniu zapisuje cztery wartości z dysku do `LocalPreferences.bak.json`. Przywrócenie nieznanego numeru kanału po zmianie na inny wymaga obsługi poza formularzem.
 - W **Wyglądzie** [CustomizationStore](../../java/openbullet-settings/src/main/java/org/openbullet/settings/CustomizationStore.java) zapisuje automatycznie motyw, zawijanie i 18 kolorów w `CustomizationSettings.desktop.bak.json`. Poprzedni plik `CustomizationSettings.web.bak.json` pozostaje przeznaczony dla czterech pól Web. Kopia nie zawiera arkusza CSS. Przed przywróceniem brakującego motywu zainstaluj go ponownie.

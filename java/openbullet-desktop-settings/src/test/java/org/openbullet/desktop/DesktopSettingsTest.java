@@ -276,4 +276,107 @@ class DesktopSettingsTest {
             assertEquals("Default", new Appearance(root).load().theme());
         });
     }
+
+    private static void waitForHistory(TextField input) {
+        assertTrue(input.isDisabled());
+        Object loop = new Object();
+        javafx.beans.value.ChangeListener<Boolean> listener = (o, old, disabled) -> {
+            if (!disabled) Platform.runLater(() -> Platform.exitNestedEventLoop(loop, null));
+        };
+        input.disabledProperty().addListener(listener);
+        Platform.enterNestedEventLoop(loop);
+        input.disabledProperty().removeListener(listener);
+    }
+
+    @Test void createsLocksAndAuthenticatesHistory() throws Exception {
+        show(Locale.ENGLISH, view -> {
+            var scene = view.scene;
+            var tab = (ToggleButton) scene.lookup("#historyTab");
+            tab.fire();
+            var password = (TextField) scene.lookup("#historyPassword");
+            var repeat = (TextField) scene.lookup("#repeatPassword");
+            var checkpoint = (Button) scene.lookup("#checkpoint");
+            password.setText("test secret");
+            repeat.setText("different");
+            checkpoint.fire();
+            assertFalse(new Appearance(root).service().history().exists());
+            repeat.setText("test secret");
+            checkpoint.fire();
+            waitForHistory(password);
+            assertTrue(password.getText().isEmpty());
+            assertTrue(repeat.getText().isEmpty());
+            var source = (ComboBox<?>) scene.lookup("#source");
+            assertEquals(1, source.getItems().size());
+            ((ToggleButton) scene.lookup("#generalTab")).fire();
+            assertNull(source.getValue());
+            assertTrue(source.getItems().isEmpty());
+            assertTrue(scene.lookup("#createBackup").isDisabled());
+            tab.fire();
+            password.setText("wrong");
+            ((Button) scene.lookup("#unlock")).fire();
+            waitForHistory(password);
+            assertTrue(source.getItems().isEmpty());
+            assertTrue(checkpoint.isDisabled());
+        });
+    }
+
+    @Test void comparesVersionsAndStagesOnlyCheckedFieldsAcrossForms() throws Exception {
+        var file = Files.writeString(root.resolve("OpenBulletSettings.json"),
+                "{\"GeneralSettings\":{\"Culture\":\"pl\",\"WarnDangerousConfig\":false},"
+                        + "\"CustomizationSettings\":{\"WordWrap\":true}}");
+        var history = new Appearance(root).service().history();
+        history.checkpoint("secret".toCharArray(), 3);
+        Files.writeString(file, "{\"GeneralSettings\":{}}");
+        history.checkpoint("secret".toCharArray(), 3);
+        show(Locale.forLanguageTag("pl"), view -> {
+            var scene = view.scene;
+            var general = (ToggleButton) scene.lookup("#generalTab");
+            general.fire();
+            ((CheckBox) scene.lookup("#warnUnsaved")).fire();
+            ((ToggleButton) scene.lookup("#historyTab")).fire();
+            var password = (TextField) scene.lookup("#historyPassword");
+            password.setText("secret");
+            ((Button) scene.lookup("#unlock")).fire();
+            waitForHistory(password);
+            ((ComboBox<?>) scene.lookup("#source")).getSelectionModel().select(1);
+            var baseline = (ComboBox<?>) scene.lookup("#baseline");
+            baseline.getSelectionModel().select(1);
+            assertTrue(scene.lookup("#selectCulture").isDisabled());
+            baseline.getSelectionModel().selectFirst();
+            ((CheckBox) scene.lookup("#selectCulture")).fire();
+            ((CheckBox) scene.lookup("#selectWordWrap")).fire();
+            ((Button) scene.lookup("#stage")).fire();
+            general.fire();
+            assertEquals("pl", ((TextField) scene.lookup("#culture")).getText());
+            assertFalse(((CheckBox) scene.lookup("#warnUnsaved")).isSelected());
+            assertTrue(((CheckBox) scene.lookup("#warnDangerous")).isSelected());
+            ((ToggleButton) scene.lookup("#appearanceTab")).fire();
+            assertTrue(((CheckBox) scene.lookup("#wrap")).isSelected());
+            assertEquals("{\"GeneralSettings\":{}}", Files.readString(file));
+        });
+    }
+
+    @Test void protectedSaveRequiresPasswordAndKeepsDraftOnFailure() throws Exception {
+        var model = new Appearance(root);
+        model.service().history().checkpoint("secret".toCharArray(), 3);
+        show(Locale.ENGLISH, view -> {
+            var scene = view.scene;
+            ((CheckBox) scene.lookup("#wrap")).fire();
+            var save = (Button) scene.lookup("#save");
+            for (String password : new String[]{"wrong", "secret"}) {
+                Platform.runLater(() -> {
+                    var dialog = javafx.stage.Window.getWindows().stream()
+                            .filter(w -> w.getScene() != null && w.getScene().lookup("#savePassword") != null)
+                            .findFirst().orElseThrow().getScene();
+                    ((TextField) dialog.lookup("#savePassword")).setText(password);
+                    var pane = (javafx.scene.control.DialogPane) dialog.getRoot();
+                    ((Button) pane.lookupButton(javafx.scene.control.ButtonType.OK)).fire();
+                });
+                save.fire();
+                assertEquals(password.equals("secret"), model.load().desktop().wordWrap());
+                assertEquals(password.equals("secret"), save.isDisabled());
+            }
+            assertFalse(Files.exists(root.resolve("CustomizationSettings.desktop.bak.json")));
+        });
+    }
 }

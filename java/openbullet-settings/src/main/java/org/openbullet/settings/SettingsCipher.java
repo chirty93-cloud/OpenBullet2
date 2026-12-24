@@ -14,6 +14,7 @@ import javax.crypto.spec.SecretKeySpec;
 
 /** Distinct authenticated headers keep full documents and partial snapshots separate. */
 enum SettingsCipher {
+    HISTORY(0x4f424801),     // OBH v1
     DOCUMENT(0x4f425301),    // OBS v1
     PREFERENCES(0x4f425001), // OBP v1
     APPEARANCE(0x4f424101),  // OBA v1

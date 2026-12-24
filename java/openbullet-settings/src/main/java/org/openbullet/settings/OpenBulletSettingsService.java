@@ -12,9 +12,11 @@ public final class OpenBulletSettingsService {
     private final LocalPreferencesStore preferences;
     private final CustomizationStore appearance;
     private final Path themeDirectory;
+    private final PreferenceHistory history;
 
     public OpenBulletSettingsService(UserDataDirectoryProvider directories) {
         reader = new UiSettingsReader(directories);
+        history = new PreferenceHistory(directories);
         preferences = new LocalPreferencesStore(directories.rootPath(), SettingsMigration::prepare);
         appearance = new CustomizationStore(directories.rootPath(), SettingsMigration::prepare);
         themeDirectory = directories.getPath("Themes");
@@ -26,7 +28,13 @@ public final class OpenBulletSettingsService {
     }
 
     public LocalPreferences updatePreferences(String patch) throws IOException {
-        return preferences.update(patch);
+        return updatePreferences(patch, null);
+    }
+
+    public PreferenceHistory history() { return history; }
+
+    public LocalPreferences updatePreferences(String patch, char[] password) throws IOException {
+        return preferences.update(patch, history.backup(password));
     }
 
     public LocalPreferences restorePreferences() throws IOException {
@@ -49,7 +57,10 @@ public final class OpenBulletSettingsService {
     }
 
     public void createPreferencesBackup() throws IOException {
-        preferences.createBackup();
+        synchronized (SettingsFiles.LOCK) {
+            if (history.exists()) throw new IOException("Use encrypted history");
+            preferences.createBackup();
+        }
     }
 
     public LocalPreferences savedPreferences() throws IOException {
@@ -62,7 +73,12 @@ public final class OpenBulletSettingsService {
 
     public void updateDesktop(UiSettings.DesktopAppearance expected, String theme, boolean wrap,
                               java.util.Map<String, String> colors) throws IOException {
-        appearance.updateDesktop(expected, theme, wrap, java.util.Map.copyOf(colors));
+        updateDesktop(expected, theme, wrap, colors, null);
+    }
+
+    public void updateDesktop(UiSettings.DesktopAppearance expected, String theme, boolean wrap,
+                              java.util.Map<String, String> colors, char[] password) throws IOException {
+        appearance.updateDesktop(expected, theme, wrap, java.util.Map.copyOf(colors), history.backup(password));
     }
 
     public CustomizationSettings updateAppearance(String webPatch) throws IOException {

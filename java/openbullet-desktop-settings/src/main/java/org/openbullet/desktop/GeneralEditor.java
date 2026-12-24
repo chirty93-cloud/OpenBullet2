@@ -65,6 +65,8 @@ final class GeneralEditor {
         save.getStyleClass().add("accent");
         save.setOnAction(e -> commit());
         var backup = new Button(text("createBackup"));
+        backup.disableProperty().bind(javafx.beans.binding.Bindings.createBooleanBinding(
+                () -> service.history().exists(), backup.sceneProperty()));
         backup.setId("createBackup");
         backup.setOnAction(e -> {
             var confirm = new Alert(Alert.AlertType.CONFIRMATION, text("replaceBackup"), ButtonType.OK, ButtonType.CANCEL);
@@ -166,6 +168,19 @@ final class GeneralEditor {
         status.setText(text(save.isDisabled() ? "shortcuts" : "changed"));
     }
 
+    void stage(java.util.Map<String, String> fields) throws IOException {
+        if (original == null || !original.equals(service.load().localPreferences())) throw new IOException("Stale settings");
+        if (fields.containsKey("UpdateChannel")) {
+            int code = Integer.parseInt(fields.get("UpdateChannel"));
+            if (UpdateChannel.fromCode(code) == UpdateChannel.UNKNOWN && original.updateChannelCode() != code)
+                throw new IOException("Unsupported channel");
+            channel.setValue(option(code));
+        }
+        if (fields.containsKey("Culture")) culture.setText(fields.get("Culture"));
+        if (fields.containsKey("WarnConfigNotSaved")) unsaved.setSelected(Boolean.parseBoolean(fields.get("WarnConfigNotSaved")));
+        if (fields.containsKey("WarnDangerousConfig")) dangerous.setSelected(Boolean.parseBoolean(fields.get("WarnDangerousConfig")));
+    }
+
     private void commit() {
         if (save.isDisabled()) return;
         try {
@@ -187,7 +202,10 @@ final class GeneralEditor {
             if (original.updateChannelCode() != value.updateChannelCode()) {
                 patch.addProperty("UpdateChannel", value.updateChannelCode());
             }
-            original = service.updatePreferences(patch.toString());
+            if (!HistoryEditor.save(service, save, messages, password -> {
+                if (!original.equals(service.load().localPreferences())) throw new IOException("Stale settings");
+                original = service.updatePreferences(patch.toString(), password);
+            })) return;
             populate(original);
             status.setText(text("saved"));
         } catch (IOException | IllegalArgumentException failure) {

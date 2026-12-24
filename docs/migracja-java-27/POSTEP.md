@@ -7,12 +7,12 @@ Stan prac na gałęzi `migration/java-27`. **Działa lokalna diagnostyka i prób
 | Moduł Maven | Pliki produkcyjne Java | Testy Linux | Dostępne funkcje i granice |
 |---|---:|---:|---|
 | [rurilib-values](../../java/rurilib-values/pom.xml) | 21 | 257 | Konwersje, czas, kolekcje, kompresja i lokalne pliki. [Audyt API](API.md) klasyfikuje 143 metody C# w wybranym zakresie, w tym 128 z odpowiednikiem w Javie. |
-| [openbullet-settings](../../java/openbullet-settings/pom.xml) | 16 | 187 | Preferencje, wygląd, motywy, kopie i dwa widoki JSON. Lokalny model wyglądu obejmuje 24 właściwości, zapis Web obejmuje cztery, a Desktop dwadzieścia. |
+| [openbullet-settings](../../java/openbullet-settings/pom.xml) | 17 | 192 | Preferencje, wygląd, motywy, kopie i dwa widoki JSON. Lokalny model wyglądu obejmuje 24 właściwości, zapis Web obejmuje cztery, a Desktop dwadzieścia. |
 | [openbullet-database](../../java/openbullet-database/pom.xml) | 16 | 112 | JDBC, transakcje, kopie SQLite, odtwarzanie, kontrola schematu i kluczy, repozytoria administracyjne. Kontrola siedmiu tabel nie oznacza pełnego mapowania siedmiu encji. |
 | [openbullet-migration](../../java/openbullet-migration/pom.xml) | 8 | 132 | Konfiguracja, lokalny odczyt danych, CLI, raporty, porównania, rotacja i odzyskiwanie historii. Osobno działają próby migracji i podpisane sesje kopii. |
 | [openbullet-web-settings](../../java/openbullet-web-settings/pom.xml) | 1 | 28 | Odczyt ograniczonego widoku przez HTTP, kontrakt OpenAPI i kontrola dostępu. |
-| [openbullet-desktop-settings](../../java/openbullet-desktop-settings/pom.xml) | 3 | 19 | Preferencje ogólne, edytor kolorów, podgląd JavaFX, import i eksport palet CSS oraz kopie ustawień. |
-| **Razem** | **65** | **735** | **Sześć modułów Java 27** |
+| [openbullet-desktop-settings](../../java/openbullet-desktop-settings/pom.xml) | 4 | 22 | Preferencje ogólne, edytor kolorów, podgląd JavaFX, import i eksport palet CSS oraz szyfrowana historia z porównaniem i przywracaniem wybranych pól. |
+| **Razem** | **67** | **743** | **Sześć modułów Java 27** |
 
 Liczby plików obejmują `src/main/java`. Wyniki testów pochodzą z pełnego `clean verify` z bazami EF Core. [CI](https://github.com/chirty93-cloud/OpenBullet2/actions/workflows/java-values.yml?query=branch%3Amigration%2Fjava-27) zakończyło się sukcesem na Ubuntu i Windows dla en-US/UTC oraz pl-PL/Europe/Warsaw. Na Windows dwa testy dowiązań symbolicznych są pomijane. Dwanaście testów awarii procesu wchodzi już w liczbę testów modułu migracji.
 
@@ -78,7 +78,7 @@ Poniższe pozycje są propozycją kolejnych zmian.
 
 ### Wygląd na pulpicie
 
-Etap 4b obejmuje dwa widoki ze wspólną nawigacją. Formularz ogólny sprawdza poprawność danych i przywraca domyślne preferencje lokalne. [Moduł JavaFX](DESKTOP.md) obsługuje wybór motywu, podgląd kolorów i zapis ustawień z kopią poprzednich wartości. Testy sceny korzystają z trybu Headless. Pozostałe ekrany WPF nadal działają w C#.
+Etap 4b obejmuje trzy widoki ze wspólną nawigacją. Formularz ogólny sprawdza poprawność danych i przywraca domyślne preferencje lokalne. [Moduł JavaFX](DESKTOP.md) obsługuje wybór motywu, podgląd kolorów i zapis ustawień z kopią poprzednich wartości. Testy sceny korzystają z trybu Headless. Pozostałe ekrany WPF nadal działają w C#.
 
 ### Odczyt Web
 

@@ -51,9 +51,13 @@ public final class LocalPreferencesStore {
 
     /** Accept only exact Core keys. Missing fields are left untouched. */
     public LocalPreferences update(String patch) throws IOException {
+        return update(patch, SettingsFiles::commitWithBackup);
+    }
+
+    LocalPreferences update(String patch, SettingsFiles.Backup writer) throws IOException {
         synchronized (SettingsFiles.LOCK) {
             var edit = preparePatch(patch);
-            if (edit.changed()) SettingsFiles.commitWithBackup(document, edit.document(), backup, edit.previous());
+            if (edit.changed()) writer.commit(document, edit.document(), backup, edit.previous());
             return edit.after();
         }
     }

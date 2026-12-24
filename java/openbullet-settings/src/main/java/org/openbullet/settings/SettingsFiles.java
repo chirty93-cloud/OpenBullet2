@@ -41,6 +41,11 @@ final class SettingsFiles {
         }
     }
 
+    @FunctionalInterface
+    interface Backup {
+        void commit(Path document, String edited, Path legacy, String previous) throws IOException;
+    }
+
     static void commitWithBackup(Path document, String edited, Path backup, String previousJson) throws IOException {
         commitWithBackup(document, edited, backup, StandardCharsets.UTF_8.newEncoder().encode(CharBuffer.wrap(previousJson)));
     }

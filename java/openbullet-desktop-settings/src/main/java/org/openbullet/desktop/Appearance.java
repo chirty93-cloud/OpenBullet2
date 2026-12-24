@@ -49,10 +49,15 @@ final class Appearance {
     ThemeStore.Selection selection(UiSettings ui) throws IOException { return reader.themeSelection(ui); }
 
     void save(UiSettings previous, String theme, boolean wrap, Map<String, String> edits) throws IOException {
+        save(previous, theme, wrap, edits, null);
+    }
+
+    void save(UiSettings previous, String theme, boolean wrap, Map<String, String> edits, char[] password)
+            throws IOException {
         if (!previous.theme().equals(theme) && !"Default".equals(theme) && !names().contains(theme)) throw new IOException("Theme unavailable");
         var wpf = new TreeMap<String, String>();
         edits.forEach((key, rgba) -> wpf.put(key, "#" + rgba.substring(7) + rgba.substring(1, 7)));
-        service.updateDesktop(previous.desktop(), theme, wrap, wpf);
+        service.updateDesktop(previous.desktop(), theme, wrap, wpf, password);
     }
 
     String importTheme(Path source) throws IOException {

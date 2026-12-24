@@ -114,7 +114,7 @@ public final class CustomizationStore {
     }
 
     void updateDesktop(UiSettings.DesktopAppearance expected, String theme, boolean wrap,
-                       java.util.Map<String, String> colors) throws IOException {
+                       java.util.Map<String, String> colors, SettingsFiles.Backup writer) throws IOException {
         synchronized (SettingsFiles.LOCK) {
             var root = CustomizationSettings.object(currentDocument());
             var before = CustomizationSettings.fromDocument(root.toString()).desktop();
@@ -131,7 +131,7 @@ public final class CustomizationStore {
             if (before.wordWrap() != wrap) section.addProperty("WordWrap", wrap);
             var edited = root.toString();
             if (!before.equals(SettingsMigration.prepare(edited).uiSettings().desktop())) {
-                SettingsFiles.commitWithBackup(document, edited, desktopBackup(), snapshot(before).toString());
+                writer.commit(document, edited, desktopBackup(), snapshot(before).toString());
             }
         }
     }

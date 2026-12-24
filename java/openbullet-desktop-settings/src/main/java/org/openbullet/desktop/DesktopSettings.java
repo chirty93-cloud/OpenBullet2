@@ -70,18 +70,22 @@ public final class DesktopSettings {
             var reload = new Button(text("reload"));
             reload.setId("reload");
             var general = new GeneralEditor(model.service(), messages);
+            var history = new HistoryEditor(model.service(), messages, fields -> stage(fields, general));
+            var historyTab = new ToggleButton(text("history"));
+            historyTab.setId("historyTab");
             var appearanceTab = new ToggleButton(text("appearance"));
             var generalTab = new ToggleButton(text("general"));
             appearanceTab.setId("appearanceTab");
             generalTab.setId("generalTab");
             var tabs = new ToggleGroup();
-            tabs.getToggles().addAll(appearanceTab, generalTab);
+            tabs.getToggles().addAll(appearanceTab, generalTab, historyTab);
             appearanceTab.setSelected(true);
             reload.setOnAction(e -> {
-                if (generalTab.isSelected()) general.reload();
+                if (historyTab.isSelected()) history.lock();
+                else if (generalTab.isSelected()) general.reload();
                 else refresh();
             });
-            var header = new HBox(14, label("◈", "brand-icon"), label(text("title"), "title"), appearanceTab, generalTab, spacer(), reload);
+            var header = new HBox(14, label("◈", "brand-icon"), label(text("title"), "title"), appearanceTab, generalTab, historyTab, spacer(), reload);
             header.setAlignment(Pos.CENTER_LEFT);
             themes.setId("themes");
             themes.setMaxWidth(Double.MAX_VALUE);
@@ -145,13 +149,15 @@ public final class DesktopSettings {
                     tabs.selectToggle(previous);
                     return;
                 }
-                body.getChildren().set(1, selected == generalTab ? general.page : appearance);
+                history.lock();
+                body.getChildren().set(1, selected == historyTab ? history.page : selected == generalTab ? general.page : appearance);
                 scroll.setVvalue(0);
             });
             scene = new Scene(scroll, 1040, 750);
             scene.getStylesheets().add(DesktopSettings.class.getResource("/desktop.css").toExternalForm());
             scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F5), reload::fire);
             scene.getAccelerators().put(new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN), () -> {
+                if (historyTab.isSelected()) return;
                 if (generalTab.isSelected()) general.save.fire();
                 else save.fire();
             });
@@ -202,7 +208,8 @@ public final class DesktopSettings {
             if (current == null || save.isDisabled()) return;
             try {
                 boolean previewCss = overlay.isSelected() && edits.isEmpty();
-                model.save(current, selectedName(), wrap.isSelected(), edits);
+                if (!HistoryEditor.save(model.service(), save, messages,
+                        password -> model.save(current, selectedName(), wrap.isSelected(), edits, password))) return;
                 refresh();
                 overlay.setSelected(previewCss);
                 render();
@@ -234,6 +241,29 @@ public final class DesktopSettings {
                 status.setText(text(importing ? "imported" : "exported"));
             } catch (IOException | IllegalArgumentException | UnsupportedOperationException failure) {
                 status.setText(text("transferError"));
+            } finally {
+                loading = false;
+            }
+        }
+
+        private void stage(Map<String, String> fields, GeneralEditor general) throws IOException {
+            if (current == null || !current.desktop().equals(model.load().desktop())) throw new IOException("Stale view");
+            String theme = fields.get("Theme");
+            if (theme != null && !"Default".equals(theme) && !themes.getItems().contains(theme))
+                throw new IOException("Missing theme");
+            var colors = new TreeMap<String, String>();
+            fields.forEach((key, raw) -> {
+                if (current.desktop().colors().containsKey(key)) colors.put(key, Appearance.color(raw));
+            });
+            general.stage(fields);
+            if (theme == null && colors.isEmpty() && !fields.containsKey("WordWrap")) return;
+            loading = true;
+            try {
+                if (theme != null) themes.setValue(theme);
+                if (fields.containsKey("WordWrap")) wrap.setSelected(Boolean.parseBoolean(fields.get("WordWrap")));
+                colors.forEach(this::editColor);
+                overlay.setSelected(false);
+                render();
             } finally {
                 loading = false;
             }
