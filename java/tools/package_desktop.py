@@ -7,7 +7,6 @@ import re
 import shutil
 import subprocess
 import tempfile
-import zipfile
 from xml.sax.saxutils import quoteattr
 
 JAVA = Path(__file__).resolve().parents[1]
@@ -87,8 +86,11 @@ def profile_action(work):
     resources = work / "resources"
     resources.mkdir()
     run("cmd.exe", "/d", "/c", JAVA / "tools/build_profile_action.cmd", cwd=resources)
-    with zipfile.ZipFile(JDK / "jmods/jdk.jpackage.jmod") as module:
-        template = module.read("classes/jdk/jpackage/internal/resources/main.wxs").decode("utf-8")
+    # Temurin can ship a linkable runtime image without a separate jmods tree.
+    run(tool("jimage"), "extract", "--dir", work / "templates", "--include",
+        "glob:**/main.wxs", JDK / "lib/modules")
+    template = (work / "templates/jdk.jpackage/jdk/jpackage/internal/resources/main.wxs").read_text(
+        encoding="utf-8")
     binary = quoteattr(str(resources / "profile.dll"))
     hooks = {
         "<InstallExecuteSequence>": f"""<Binary Id="ProfileDll" SourceFile={binary}/>
