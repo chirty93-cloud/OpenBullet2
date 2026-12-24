@@ -1,6 +1,8 @@
 # Stan migracji i mapa zależności
 
-Na gałęzi `migration/java-27` działa osiem modułów Java 27. Można uruchomić pulpit JavaFX, przeprowadzić lokalną diagnostykę, przygotować kopie i sprawdzić próbne odtworzenie danych. Web udostępnia dwa komponenty HTTP do osadzenia w serwerze. Pełne aplikacje WPF i ASP.NET Core nadal działają w C#.
+Na gałęzi `migration/java-27-simulation` działa dziewięć modułów Java 27. Można uruchomić pulpit JavaFX, przeprowadzić lokalną diagnostykę, przygotować kopie i sprawdzić próbne odtworzenie danych. Web udostępnia dwa komponenty HTTP do osadzenia w serwerze. Pełne aplikacje WPF i ASP.NET Core nadal działają w C#.
+
+**Symulacja offline.** Nowy moduł obejmuje model danych, kontrakt Java i deterministyczną ocenę ciągłości zabezpieczeń. Działa niezależnie od CLI i JavaFX. Wersja instalatora pozostaje bez zmian.
 
 **Zmiany od pulpitu 0.1.11.** Wersja 0.1.12 dodaje [trendy i zestawienia](DESKTOP.md#trendy-i-zestawienia) z wyborem dat UTC. JavaFX i eksport korzystają ze wspólnego modelu `TrendChart`. Przybyły dwa pliki produkcyjne Java i cztery testy JUnit.
 
@@ -18,9 +20,10 @@ Na gałęzi `migration/java-27` działa osiem modułów Java 27. Można uruchomi
 | [openbullet-migration](../../java/openbullet-migration/pom.xml) | 7 | 131 | Konfiguracja, lokalny odczyt danych, CLI, raporty, porównania, rotacja i odzyskiwanie historii. Osobno działają próby migracji i podpisane sesje kopii. |
 | [openbullet-web-settings](../../java/openbullet-web-settings/pom.xml) | 2 | 30 | [Dostępność HTTP](CORE.md#dostępność-http). Odczyt ograniczonego widoku przez HTTP, kontrakt OpenAPI i kontrola dostępu. |
 | [openbullet-desktop-settings](../../java/openbullet-desktop-settings/pom.xml) | 23 | 61 | [Raporty](DESKTOP.md#raporty), [Historia zmian](DESKTOP.md#historia-zmian), [O programie](DESKTOP.md#o-programie), [Retencja kopii i rotacja kluczy](DESKTOP.md#miejsce-i-retencja), [Aktualizacje i odzyskiwanie](WYDANIA.md#aktualizacja-i-odzyskiwanie), [Instalatory MSI i DEB](DESKTOP.md#instalacja-bez-jdk), wspólne okno, [diagnostyka](DESKTOP.md#diagnostyka), preferencje ogólne, edytor kolorów, podgląd JavaFX, import i eksport palet CSS oraz [historia z wymianą archiwów, zmianą hasła i odzyskiwaniem](DESKTOP.md#przenoszenie-i-odzyskiwanie-historii). |
-| **Razem** | **95** | **820** | **Osiem modułów Java 27** |
+| [openbullet-simulation](../../java/openbullet-simulation/README.md) | 4 | 16 | Syntetyczne odczyty stanu zabezpieczeń, czasy przerw i ocena kompletności pomiarów. |
+| **Razem** | **99** | **836** | **Dziewięć modułów Java 27** |
 
-Liczby plików obejmują `src/main/java`. Wyniki testów pochodzą z pełnego `clean verify` z bazami EF Core. [CI](https://github.com/chirty93-cloud/OpenBullet2/actions/workflows/java-values.yml?query=branch%3Amigration%2Fjava-27) zakończyło się sukcesem na Ubuntu i Windows dla en-US/UTC oraz pl-PL/Europe/Warsaw. Na Windows dwa testy dowiązań symbolicznych są pomijane. Dwanaście testów awarii procesu wchodzi już w liczbę testów modułu raportowania.
+Liczby plików obejmują `src/main/java`. Wyniki testów pochodzą z pełnego `clean verify` z bazami EF Core. [CI](https://github.com/chirty93-cloud/OpenBullet2/actions/workflows/java-values.yml?query=branch%3Amigration%2Fjava-27-simulation) zakończyło się sukcesem na Ubuntu i Windows dla en-US/UTC oraz pl-PL/Europe/Warsaw. Na Windows dwa testy dowiązań symbolicznych są pomijane. Dwanaście testów awarii procesu wchodzi już w liczbę testów modułu raportowania.
 
 [Inwentaryzacja Core](CORE.md#pokrycie-w-javie-27) obejmuje 53 typy. Dziewięć ma pełne lub częściowe odwzorowanie w zakresie opisanym w tabeli Core. Trzy są zachowywane w JSON bez interpretacji, jeden wymaga przeglądu ochrony danych, a 40 pozostaje poza zakresem administracyjnym. Nie ma wiarygodnego procentu ukończenia całej aplikacji. Inwentaryzacja Core nie obejmuje kosztu przeniesienia hostów, interfejsów ani dystrybucji.
 
@@ -54,6 +57,7 @@ flowchart LR
     D --> X[Xerial SQLite JDBC]
     D --> T[Google Tink]
     V[rurilib-values] --> J
+    SIM[openbullet-simulation] --> J
 ```
 
 `rurilib-values` pozostaje samodzielny. Gson jest tam zależnością testową. [EmptyCore](../../java/tools/EmptyCore) wykorzystuje .NET i EF Core do przygotowania baz testowych. Uruchomienie lokalnego JAR-a wymaga Javy i sąsiedniego katalogu `lib`.
