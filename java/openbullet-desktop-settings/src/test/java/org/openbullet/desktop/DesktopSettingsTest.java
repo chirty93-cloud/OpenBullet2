@@ -379,4 +379,31 @@ class DesktopSettingsTest {
             assertFalse(Files.exists(root.resolve("CustomizationSettings.desktop.bak.json")));
         });
     }
+
+    @Test void rotatesPasswordFromHistoryTabAndClearsInputs() throws Exception {
+        var history = new Appearance(root).service().history();
+        var original = history.checkpoint("original".toCharArray(), 3);
+        show(Locale.forLanguageTag("pl"), view -> {
+            var scene = view.scene;
+            ((ToggleButton) scene.lookup("#historyTab")).fire();
+            var password = (TextField) scene.lookup("#historyPassword");
+            password.setText("original");
+            Platform.runLater(() -> {
+                var dialog = javafx.stage.Window.getWindows().stream()
+                        .filter(w -> w.getScene() != null && w.getScene().lookup("#archiveSecret") != null)
+                        .findFirst().orElseThrow().getScene();
+                ((TextField) dialog.lookup("#archiveSecret")).setText("replacement");
+                ((TextField) dialog.lookup("#archiveRepeat")).setText("replacement");
+                var pane = (javafx.scene.control.DialogPane) dialog.getRoot();
+                ((Button) pane.lookupButton(javafx.scene.control.ButtonType.OK)).fire();
+            });
+            ((Button) scene.lookup("#changePassword")).fire();
+            waitForHistory(password);
+            assertTrue(password.getText().isEmpty());
+            assertEquals(1, ((ComboBox<?>) scene.lookup("#source")).getItems().size());
+            assertFalse(scene.lookup("#exportArchive").isDisabled());
+            assertFalse(scene.lookup("#importArchive").isDisabled());
+        });
+        assertEquals(original, history.read("replacement".toCharArray()));
+    }
 }

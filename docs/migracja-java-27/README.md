@@ -85,10 +85,11 @@
 | Wybór źródeł podpisanej kopii Native i Web | 5 |
 | [HTTP ustawień Web i kontrola dostępu](CORE.md#ograniczony-odczyt-ustawień-przez-http) | 28 |
 | [Szyfrowana historia preferencji](DESKTOP.md#szyfrowana-historia-preferencji) | 5 |
-| [Preferencje ogólne, wygląd i historia JavaFX](DESKTOP.md) | 22 |
-| **Razem** | **743** |
+| [Zmiana hasła, transfer i odzyskiwanie archiwum](DESKTOP.md#przenoszenie-i-odzyskiwanie-historii) | 7 |
+| [Preferencje ogólne, wygląd i historia JavaFX](DESKTOP.md) | 23 |
+| **Razem** | **751** |
 
-Pełny zestaw na Linuksie obejmuje 743 testy. Na Windows oczekujemy 741 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+Pełny zestaw na Linuksie obejmuje 751 testów. Na Windows oczekujemy 749 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 

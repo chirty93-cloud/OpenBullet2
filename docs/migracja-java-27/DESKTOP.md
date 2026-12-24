@@ -59,6 +59,27 @@ Zakładki **Wygląd** i **Ogólne** zachowują osobne wersje robocze do zamknię
 
 **Zakres szyfrowania** obejmuje historię. Bieżące ustawienia w `OpenBulletSettings.json`, wcześniejsze jawne kopie i pliki CSS pozostają w dotychczasowym formacie. Zachowaj archiwum w katalogu danych. Przy uruchomieniu jego obecność włącza ochronę. Brak pliku w trakcie chronionej sesji blokuje zapis. Po ponownym uruchomieniu bez archiwum program użyje zwykłych kopii lokalnych.
 
+## Przenoszenie i odzyskiwanie historii
+
+W zakładce **Historia** przed każdą operacją wpisz aktualne hasło lokalne. Po użyciu aplikacja czyści pole. Jeśli na tym urządzeniu nie ma jeszcze historii, zacznij od importu lub utworzenia pierwszej kopii.
+
+| Operacja | Co zrobić | Wynik |
+|---|---|---|
+| Zmień hasło | Wpisz dwukrotnie inne, nowe hasło w oknie dialogowym. | Wszystkie wersje i limit pozostają bez zmian. Wcześniejsze eksporty nadal wymagają starego hasła. |
+| Eksportuj archiwum | Wskaż nowy plik z rozszerzeniem `.enc`. | Otrzymasz odrębną zaszyfrowaną kopię historii z hasłem obowiązującym w chwili eksportu. Istniejące pliki pozostaną bez zmian. |
+| Importuj bez lokalnej historii | W pierwszym polu podaj hasło archiwum i wybierz plik. | Aplikacja przyjmie wersje, limit i hasło źródła. |
+| Importuj do lokalnej historii | Podaj hasło lokalne, wybierz plik i potwierdź scalenie, wpisując hasło źródła. | Zostaną zachowane lokalne hasło i limit. Importowane wersje trafiają na początek listy. |
+
+**Przed scaleniem wyeksportuj historię**, jeśli chcesz zachować także najstarsze wersje. Scalenie uwzględnia najwyżej tyle najnowszych wpisów źródła, ile wynosi lokalny limit. Kopie z tą samą datą i identycznymi polami są traktowane jako jeden wpis. Nowa partia otrzymuje lokalne numery wersji. Wpisy poza limitem są usuwane. Import pozostawia bieżący dokument ustawień i pliki CSS bez zmian.
+
+[Obsługa plików](../../java/openbullet-settings/src/main/java/org/openbullet/settings/HistoryArchive.java) sprawdza uwierzytelnienie i strukturę historii przy odczycie. Przed publikacją zapisanego pliku program odczytuje go ponownie, odszyfrowuje i porównuje z oczekiwaną historią. Wymagany jest system plików obsługujący twarde dowiązania i atomowe przenoszenie plików. Używaj jednego procesu w katalogu danych.
+
+Po przerwaniu zapisu otwórz **Historię** i odblokuj ją. Odzyskiwanie przebiega automatycznie po podaniu hasła.
+
+- Jeśli istnieje `PreferenceHistory.enc`, program sprawdza zatwierdzone archiwum i dopiero po powodzeniu usuwa niezatwierdzony plik `PreferenceHistory.enc.pending`. Po przerwanej zmianie hasła przed zatwierdzeniem nadal obowiązuje dotychczasowe hasło.
+- Jeśli pozostał tylko kompletny plik `.pending` z pierwszego zapisu, program sprawdza go przed przywróceniem docelowej nazwy. Nieudana weryfikacja pozostawia pliki na dysku. Uszkodzone archiwum główne wymaga osobnej sprawnej kopii.
+- [Testy procesu](../../java/openbullet-settings/src/test/java/org/openbullet/settings/HistoryArchiveTest.java) zatrzymują potomną JVM po przygotowaniu i sprawdzeniu pliku. Odzyskiwanie dotyczy historii. Nie odtwarza niezapisanych zmian w formularzach.
+
 ## Kopie preferencji
 
 Przed włączeniem historii każdy formularz ma jedną lokalną, nieszyfrowaną kopię poprzednich wartości. Każdy zapis zmian w danej zakładce zastępuje jej kopię. **Wczytaj kopię** zastępuje bieżącą wersję roboczą. Sprawdź podgląd, następnie zapisz lub anuluj przez F5.

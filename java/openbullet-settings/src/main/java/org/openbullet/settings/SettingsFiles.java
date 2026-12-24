@@ -81,6 +81,8 @@ final class SettingsFiles {
             }
         }
 
+        Path temporaryPath() { return temp; }
+
         void publishNew() throws IOException {
             Files.createLink(target, temp);
         }

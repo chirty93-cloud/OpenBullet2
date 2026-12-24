@@ -1,6 +1,7 @@
 package org.openbullet.desktop;
 
 import javafx.concurrent.Task;
+import javafx.stage.FileChooser;
 import javafx.geometry.Pos;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
@@ -32,6 +33,8 @@ final class HistoryEditor {
     private final Label status = new Label();
     private final Button open = new Button();
     private final Button checkpoint = new Button();
+    private final Button rotate = new Button();
+    private final Button export = new Button();
     private final Button apply = new Button();
     private final Map<String, String> selected = new TreeMap<>();
     private final VBox comparison;
@@ -63,9 +66,19 @@ final class HistoryEditor {
         var lock = new Button(text("lock"));
         lock.setOnAction(e -> lock());
         var actions = new FlowPane(10, 10, new Label(text("keep")), keep, open, checkpoint, lock);
+        rotate.setId("changePassword");
+        rotate.setText(text("changePassword"));
+        rotate.setOnAction(e -> changePassword());
+        export.setId("exportArchive");
+        export.setText(text("exportArchive"));
+        export.setOnAction(e -> transfer(false));
+        var upload = new Button(text("importArchive"));
+        upload.setId("importArchive");
+        upload.setOnAction(e -> transfer(true));
+        var transfers = new FlowPane(10, 10, rotate, export, upload);
         var title = new Label(text("historyTitle"));
         title.getStyleClass().add("heading");
-        var auth = new VBox(12, title, hint, new FlowPane(10, 10, password, repeat), actions);
+        var auth = new VBox(12, title, hint, new FlowPane(10, 10, password, repeat), actions, transfers);
         auth.getStyleClass().add("card");
         status.setId("historyStatus");
         for (var label : List.of(hint, status)) {
@@ -113,6 +126,8 @@ final class HistoryEditor {
         comparison.setVisible(false);
         var exists = service.history().exists();
         open.setVisible(exists);
+        rotate.setDisable(!exists);
+        export.setDisable(!exists);
         repeat.setVisible(!exists);
         checkpoint.setDisable(exists);
         keep.setDisable(exists);
@@ -133,6 +148,79 @@ final class HistoryEditor {
             if (confirm.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) return;
         }
         int limit = keep.getValue();
+        execute((history, secret, unused) -> write ? history.checkpoint(secret, limit) : history.read(secret),
+                null, null);
+    }
+
+    private char[] askPassword(boolean changing) {
+        var dialog = new Dialog<ButtonType>();
+        dialog.initOwner(page.getScene().getWindow());
+        dialog.setTitle(text(changing ? "changePassword" : "importArchive"));
+        var hint = new Label(text(changing ? "newPassword" : "mergeWarning"));
+        hint.setWrapText(true);
+        hint.setMaxWidth(420);
+        var input = new PasswordField();
+        input.setId("archiveSecret");
+        input.setPromptText(text(changing ? "newPassword" : "importPassword"));
+        var confirmation = new PasswordField();
+        confirmation.setId("archiveRepeat");
+        confirmation.setPromptText(text("repeat"));
+        var content = new VBox(12, hint, input);
+        if (changing) content.getChildren().add(confirmation);
+        dialog.getDialogPane().setContent(content);
+        dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
+        dialog.setOnShown(e -> input.requestFocus());
+        try {
+            if (dialog.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) return null;
+            if (input.getText().isBlank() || changing && (!input.getText().equals(confirmation.getText())
+                    || input.getText().equals(password.getText()))) {
+                status.setText(text(changing ? "newMismatch" : "mismatch"));
+                return null;
+            }
+            return input.getText().toCharArray();
+        } finally {
+            input.clear();
+            confirmation.clear();
+        }
+    }
+
+    private void changePassword() {
+        if (password.getText().isBlank()) {
+            status.setText(text("password"));
+            return;
+        }
+        var replacement = askPassword(true);
+        if (replacement != null) execute(PreferenceHistory::changePassword, replacement, "changedPassword");
+    }
+
+    private void transfer(boolean importing) {
+        if (password.getText().isBlank()) {
+            status.setText(text(importing && repeat.isVisible() ? "importPassword" : "password"));
+            return;
+        }
+        var chooser = new FileChooser();
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("OBH (*.enc)", "*.enc"));
+        if (!importing) chooser.setInitialFileName("Preferences.enc");
+        var owner = page.getScene().getWindow();
+        var file = importing ? chooser.showOpenDialog(owner) : chooser.showSaveDialog(owner);
+        if (file == null) return;
+        if (!importing) {
+            execute((h, secret, unused) -> h.exportArchive(file.toPath(), secret), null, "archiveExported");
+        } else if (repeat.isVisible()) {
+            execute((h, secret, unused) -> h.importArchive(file.toPath(), secret, null), null, "archiveImported");
+        } else {
+            var external = askPassword(false);
+            if (external != null) execute((h, secret, other) -> h.importArchive(file.toPath(), other, secret),
+                    external, "archiveImported");
+        }
+    }
+
+    private interface Operation {
+        PreferenceHistory.History run(PreferenceHistory history, char[] secret, char[] other) throws Exception;
+    }
+
+    private void execute(Operation action, char[] other, String success) {
+        boolean initial = repeat.isVisible();
         char[] secret = password.getText().toCharArray();
         password.clear();
         repeat.clear();
@@ -145,18 +233,19 @@ final class HistoryEditor {
                 try {
                     var history = service.history();
                     if (initial == history.exists()) throw new IOException("History changed");
-                    return write ? history.checkpoint(secret, limit) : history.read(secret);
+                    return action.run(history, secret, other);
                 } finally {
                     Arrays.fill(secret, '\0');
+                    if (other != null) Arrays.fill(other, '\0');
                 }
             }
         };
-        task.setOnSucceeded(e -> finish(request, task.getValue()));
-        task.setOnFailed(e -> finish(request, null));
+        task.setOnSucceeded(e -> finish(request, task.getValue(), success));
+        task.setOnFailed(e -> finish(request, null, null));
         Thread.startVirtualThread(task);
     }
 
-    private void finish(int request, PreferenceHistory.History history) {
+    private void finish(int request, PreferenceHistory.History history, String success) {
         busy = false;
         page.setDisable(false);
         if (request != generation) {
@@ -170,6 +259,7 @@ final class HistoryEditor {
         }
         try {
             display(history);
+            if (success != null) status.setText(text(success) + "  " + status.getText());
         } catch (IOException | IllegalArgumentException error) {
             status.setText(text("invalid"));
         }
