@@ -5,6 +5,7 @@ import errno
 import json
 import os
 from pathlib import Path
+import resource
 import shutil
 import socket
 import sqlite3
@@ -81,9 +82,43 @@ def run(root):
     def invoke(phase, cmd, code=0):
         start = time.monotonic()
         observe("observer", phase, started=True)
-        result = subprocess.run(cmd, cwd=root, env=env, stdin=subprocess.DEVNULL,
-                                capture_output=True, timeout=90)
-        observe("observer", phase, exit=result.returncode, expected=code, ms=round((time.monotonic()-start)*1000))
+        before = resource.getrusage(resource.RUSAGE_CHILDREN)
+        peak = None
+        ticks = os.sysconf("SC_CLK_TCK")
+        previous_cpu, previous_time = 0, start
+        with subprocess.Popen(cmd, cwd=root, env=env, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+            proc = Path("/proc") / str(child.pid)
+            try:
+                while True:
+                    remaining = start + 90 - time.monotonic()
+                    if remaining <= 0:
+                        raise subprocess.TimeoutExpired(cmd, 90)
+                    try:
+                        stdout, stderr = child.communicate(timeout=min(0.05 if peak is None else 0.2, remaining))
+                        break
+                    except subprocess.TimeoutExpired:
+                        try:
+                            fields = (proc / "stat").read_text().rsplit(")", 1)[1].split()
+                            cpu = round((int(fields[11]) + int(fields[12])) * 1000 / ticks)
+                            rss = int(fields[21]) * os.sysconf("SC_PAGE_SIZE") // 1024
+                            peak = max(peak or 0, rss)
+                            now = time.monotonic()
+                            if now - start < 4 or now - previous_time >= 10:
+                                percent = round((cpu - previous_cpu) / (10 * (now - previous_time)))
+                                observe("observer", phase, cpuMs=cpu, cpuPercent=percent, rssKiB=rss)
+                                previous_cpu, previous_time = cpu, now
+                        except (OSError, ValueError, IndexError):
+                            pass  # The process may already have exited.
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                    child.wait()
+            result = subprocess.CompletedProcess(cmd, child.returncode, stdout, stderr)
+        after = resource.getrusage(resource.RUSAGE_CHILDREN)
+        cpu = round((after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime) * 1000)
+        observe("observer", phase, exit=result.returncode, expected=code, ms=round((time.monotonic()-start)*1000),
+                cpuMs=cpu, peakKiB=peak)
         if result.returncode != code:
             # Do not log paths, profile values, command arguments or raw subprocess output.
             raise RuntimeError(f"{phase} returned {result.returncode}, expected {code}")

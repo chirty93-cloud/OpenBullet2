@@ -32,3 +32,7 @@ Strumień JSONL zawiera potwierdzenia etapów z C# (`core`), Javy (`java`) oraz 
 ## Sterowanie z pulpitu
 
 Po zbudowaniu zestawu ustaw `OPENBULLET_CORE_E2E` na pełną ścieżkę tego zaufanego katalogu i uruchom pulpit z tego środowiska. [Monitor JavaFX](../../../docs/migracja-java-27/DESKTOP.md#monitor-testów-e2e-core) wywołuje `/usr/bin/python3 -I` z ustaloną ścieżką do `run.py`. Przy przerwaniu wysyła SIGTERM do własnego procesu. Uruchamiający skrypt kończy Bubblewrap, czeka na zamknięcie potoków i usuwa katalog kontrolny. Zdarzenie `cancelled` oznacza przerwany przebieg. Kod 130 z programu uruchamiającego sygnalizuje obsłużone anulowanie. Dzienniki i raporty pozostają w profilu pulpitu, poza sandboxem.
+
+## Zasoby i porównania
+
+Obserwator w sandboxie odczytuje z `/proc` statystyki wyłącznie uruchomionego procesu. Pierwsza próbka następuje po około 50 ms, następne co około 200 ms. Po czterech sekundach częstotliwość publikowania zdarzeń spada do jednego na dziesięć sekund. Obliczanie maksimum trwa do zakończenia procesu. Zdarzenie próbki zawiera `cpuMs`, `cpuPercent` i `rssKiB`. W zdarzeniu zakończenia `cpuMs` pochodzi z różnicy odczytów `getrusage(RUSAGE_CHILDREN)` przed i po procesie. Pole `peakKiB` oznacza najwyższą próbkę RSS lub null. Pomiary wykluczają sam pulpit, obserwatora i kompilację na hoście. [Harmonogram i porównania](../../../docs/migracja-java-27/DESKTOP.md#porównania-i-harmonogram-e2e) obsługuje JavaFX.

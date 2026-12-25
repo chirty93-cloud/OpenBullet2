@@ -15,7 +15,9 @@ import java.util.List;
 import java.util.ResourceBundle;
 
 final class E2ePerformance extends VBox {
-    record Sample(String phase, long millis) {}
+    record Sample(String phase, long millis, int expected, long cpu, long peak) {
+        Sample(String phase, long millis) { this(phase, millis, 0, -1, -1); }
+    }
 
     private final ResourceBundle texts;
     private final Label stats = new Label();

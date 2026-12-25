@@ -74,6 +74,7 @@ public final class DesktopSettings {
                 }
             });
             stage.setOnHidden(event -> {
+                view.diagnostics.monitor.schedule.shutdown();
                 thread.setUncaughtExceptionHandler(previous);
                 view.shell.close();
             });

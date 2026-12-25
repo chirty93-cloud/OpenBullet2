@@ -1090,4 +1090,69 @@ class DesktopSettingsTest {
         assertEquals(30, charts.getFirst().average());
         assertEquals(60, charts.getLast().maximum());
     }
+
+    @Test void regressionNeedsBothRelativeAndAbsoluteIncrease() {
+        assertFalse(E2eComparison.regression(100, 199, 100));
+        assertFalse(E2eComparison.regression(1000, 1199, 100));
+        assertTrue(E2eComparison.regression(1000, 1200, 100));
+        assertFalse(E2eComparison.regression(-1, 2000, 500));
+        var samples = java.util.List.of(new E2ePerformance.Sample("edit", 100, 0, 110, 1024),
+                new E2ePerformance.Sample("edit", 100, 1, 90, 2048));
+        assertEquals(200, E2eComparison.cpu(samples));
+        assertEquals(2048, E2eComparison.peak(samples));
+        assertFalse(E2eComparison.compatible(samples, samples.reversed()));
+        assertEquals(-1, E2eComparison.cpu(java.util.List.of(new E2ePerformance.Sample("edit", 50))));
+    }
+
+    @Test void scheduledRunsSkipBusyTicksAndStopOnShutdown() throws Exception {
+        show(Locale.ENGLISH, view -> {
+            var busy = new java.util.concurrent.atomic.AtomicBoolean();
+            var launches = new java.util.concurrent.atomic.AtomicInteger();
+            var schedule = new E2eSchedule(java.util.ResourceBundle.getBundle("desktop"), busy::get,
+                    launches::incrementAndGet, true);
+            schedule.tick();
+            assertEquals(0, launches.get());
+            ((CheckBox) schedule.lookup("#e2eSchedule")).fire();
+            assertTrue(schedule.lookup("#e2eInterval").isDisabled());
+            busy.set(true);
+            schedule.tick();
+            assertEquals(0, launches.get());
+            busy.set(false);
+            schedule.tick();
+            assertEquals(1, launches.get());
+            schedule.shutdown();
+            schedule.tick();
+            assertEquals(1, launches.get());
+        });
+    }
+
+    @Test void comparesHistorySkippingDamagedCancelledAndIncompatibleRuns() throws Exception {
+        String log = """
+                {"side":"observer","phase":"sandbox","isolated":true,"ipSockets":false}
+                {"side":"core","phase":"create"}
+                {"side":"java","phase":"edit"}
+                {"side":"observer","phase":"edit","exit":0,"expected":0,"ms":500,"cpuMs":600,"peakKiB":50000}
+                {"side":"observer","phase":"worker-cleanup","cleaned":true}
+                {"side":"observer","phase":"complete","cleaned":true}
+                """;
+        var logs = java.util.List.of(log, "{bad}\n", log.replace("complete", "cancelled"),
+                log.replace("edit", "other"), log.replace("\"ms\":500", "\"ms\":800")
+                        .replace("600,", "1600,").replace("50000", "80000"));
+        for (int i = 0; i < logs.size(); i++) {
+            var dir = Files.createDirectory(root.resolve("20260101-12000" + i + "-000-1"));
+            Files.writeString(dir.resolve("events.jsonl"), logs.get(i));
+        }
+        show(Locale.ENGLISH, view -> {
+            var messages = java.util.ResourceBundle.getBundle("desktop", Locale.ROOT);
+            var monitor = new E2eMonitor(messages, root.resolve("."), null);
+            monitor.setExpanded(true);
+            var content = monitor.getContent();
+            ((ComboBox<?>) content.lookup("#e2eHistory")).getSelectionModel().selectFirst();
+            waitForMonitor((Button) content.lookup("#e2eStop"));
+            var result = ((javafx.scene.control.Label) content.lookup("#e2eComparison")).getText();
+            assertTrue(result.contains("20260101-120000-000-1"), result);
+            assertTrue(result.contains("Possible regression") && result.contains("#1 edit"), result);
+            assertTrue(result.contains("CPU, RAM"), result);
+        });
+    }
 }

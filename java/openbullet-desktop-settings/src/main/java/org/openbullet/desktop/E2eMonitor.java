@@ -39,6 +39,8 @@ final class E2eMonitor extends TitledPane {
     private final Label archive = new Label();
     private final E2ePerformance performance;
     private final Path root, suite;
+    final E2eSchedule schedule;
+    private final Label resources = new Label(), comparison = new Label();
     private E2eRun owned;
     private Runnable close;
 
@@ -46,8 +48,8 @@ final class E2eMonitor extends TitledPane {
         this(texts, root, E2eRun.configuredSuite());
     }
 
-    E2eMonitor(ResourceBundle texts, Path root, Path suite) {
-        this.root = root.normalize();
+    E2eMonitor(ResourceBundle texts, Path archiveRoot, Path suite) {
+        this.root = archiveRoot.normalize();
         this.suite = suite;
         performance = new E2ePerformance(texts);
         this.texts = texts;
@@ -118,8 +120,16 @@ final class E2eMonitor extends TitledPane {
         setup.setWrapText(true);
         setup.setVisible(suite == null);
         setup.setManaged(suite == null);
-        setContent(new VBox(10, new FlowPane(8, 8, start, abort, history), setup, archive, help,
-                new FlowPane(8, 8, open, stop), status, counts, performance, timeline));
+        schedule = new E2eSchedule(texts, () -> running() || active != null || close != null,
+                this::launch, suite != null);
+        resources.setId("e2eResources");
+        comparison.setId("e2eComparison");
+        for (var label : List.of(resources, comparison)) {
+            label.setWrapText(true);
+            label.managedProperty().bind(label.textProperty().isNotEmpty());
+        }
+        setContent(new VBox(10, new FlowPane(8, 8, start, abort, history), schedule, setup, archive, help,
+                new FlowPane(8, 8, open, stop), status, counts, resources, comparison, performance, timeline));
     }
 
     private String text(String key) { return texts.getString(key); }
@@ -132,7 +142,7 @@ final class E2eMonitor extends TitledPane {
         status.setText(text("e2eStopped"));
     }
 
-    private record Snapshot(List<String> lines, int core, int java, int observer, String state, List<E2ePerformance.Sample> samples) {}
+    private record Snapshot(List<String> lines, int core, int java, int observer, String state, List<E2ePerformance.Sample> samples, String usage, String comparison) {}
 
     private final class Stream {
         final List<String> lines = new ArrayList<>();
@@ -140,10 +150,18 @@ final class E2eMonitor extends TitledPane {
         int core, java, observer;
         boolean isolated, cleaned, mismatch;
         String terminal;
+        String usage = "", analysis = "";
+
+        long metric(JsonObject event, String key) throws IOException {
+            if (!event.has(key) || event.get(key).isJsonNull()) return -1;
+            long value = event.get(key).getAsLong();
+            if (value < 0 || value > 1_000_000_000_000L) throw new IOException();
+            return value;
+        }
 
         Snapshot snapshot() {
             return new Snapshot(List.copyOf(lines), core, java, observer,
-                    terminal == null ? "e2eLive" : terminal, List.copyOf(samples));
+                    terminal == null ? "e2eLive" : terminal, List.copyOf(samples), usage, analysis);
         }
 
         void read(String line) throws IOException {
@@ -164,13 +182,22 @@ final class E2eMonitor extends TitledPane {
                 default -> throw new IOException();
             };
             String detail = "";
+            if (event.has("rssKiB")) {
+                usage = text("e2eLiveUsage").formatted(phase, E2eComparison.cpuTime(metric(event, "cpuMs")),
+                        E2eComparison.memory(metric(event, "rssKiB")));
+                long percent = metric(event, "cpuPercent");
+                if (percent >= 0) usage += " · CPU " + percent + "%";
+                detail = usage;
+            }
             if (event.has("started")) detail = text("e2eStarted");
             if (event.has("exit")) {
                 int code = event.get("exit").getAsInt();
                 boolean expected = event.has("expected") && event.get("expected").getAsInt() == code;
                 long ms = event.get("ms").getAsLong();
                 if (ms < 0 || ms > 86_400_000) throw new IOException();
-                samples.add(new E2ePerformance.Sample(phase, ms));
+                samples.add(new E2ePerformance.Sample(phase, ms, code, metric(event, "cpuMs"), metric(event, "peakKiB")));
+                usage = text("e2eUsage").formatted(E2eComparison.cpuTime(E2eComparison.cpu(samples)),
+                        E2eComparison.memory(E2eComparison.peak(samples)));
                 mismatch |= !expected;
                 detail = text(expected ? "e2eExpected" : "e2eUnexpected").formatted(code, event.get("ms").getAsLong());
             }
@@ -195,9 +222,39 @@ final class E2eMonitor extends TitledPane {
         }
     }
 
+    private String compare(Path directory, Stream current) {
+        if (!"e2eDone".equals(current.terminal)) return text("e2eExcluded");
+        try {
+            for (var candidate : E2eRun.history(root)) {
+                if (candidate.compareTo(directory) >= 0) continue;
+                var previous = new Stream();
+                var path = candidate.resolve("events.jsonl");
+                try (var input = Files.newInputStream(path, NOFOLLOW_LINKS)) {
+                    byte[] data = input.readNBytes(1048577);
+                    if (data.length == 0 || data.length > 1048576 || data[data.length - 1] != 10) continue;
+                    var lines = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(data)).toString().lines().iterator();
+                    while (lines.hasNext()) {
+                        var line = lines.next();
+                        if (line.length() > 2048) throw new IOException();
+                        previous.read(line);
+                    }
+                } catch (IOException | RuntimeException invalid) {
+                    continue;
+                }
+                if ("e2eDone".equals(previous.terminal)
+                        && E2eComparison.compatible(current.samples, previous.samples))
+                    return E2eComparison.describe(texts, candidate.getFileName().toString(), previous.samples, current.samples);
+            }
+            return text("e2eBaseline");
+        } catch (IOException failure) {
+            return text("e2eArchiveError");
+        }
+    }
+
     boolean running() { return owned != null; }
 
     void stopAndClose(Runnable action) {
+        schedule.shutdown();
         close = action;
         cancelRun();
     }
@@ -245,15 +302,21 @@ final class E2eMonitor extends TitledPane {
                         }
                     });
                 });
+                stream.analysis = compare(dir, stream);
                 var result = stream.snapshot();
+                javafx.application.Platform.runLater(() -> {
+                    if (owned == run) display(result);
+                });
                 var sections = new ArrayList<ReportDocument.Section>();
                 sections.add(new ReportDocument.Section(text(result.state()), text("e2eCounts").formatted(
                         result.core(), result.java(), result.observer())));
+                sections.add(new ReportDocument.Section(text("e2eCompare"), result.comparison() + "\n" + result.usage()));
                 var stages = new StringBuilder();
                 int index = 0;
                 for (var sample : result.samples())
                     stages.append(++index).append(". ").append(sample.phase()).append(" · ")
-                            .append(sample.millis()).append(" ms\n");
+                            .append(sample.millis()).append(" ms · CPU ").append(E2eComparison.cpuTime(sample.cpu()))
+                            .append(" · RSS ").append(E2eComparison.memory(sample.peak())).append("\n");
                 if (!stages.isEmpty()) sections.add(new ReportDocument.Section(text("e2eDuration"), stages.toString()));
                 sections.add(new ReportDocument.Section(text("e2eTitle"), String.join("\n", result.lines())));
                 var report = new ReportDocument(text("e2eTitle") + " · " + dir.getFileName(), sections,
@@ -288,6 +351,8 @@ final class E2eMonitor extends TitledPane {
         if (!value.lines().isEmpty()) timeline.scrollTo(value.lines().size() - 1);
         counts.setText(text("e2eCounts").formatted(value.core(), value.java(), value.observer()));
         status.setText(text(value.state()));
+        resources.setText(value.usage());
+        comparison.setText(value.comparison());
         if (!shown.equals(value.samples())) {
             shown = value.samples();
             performance.show(shown);
@@ -302,6 +367,8 @@ final class E2eMonitor extends TitledPane {
         stop();
         timeline.getItems().clear();
         counts.setText("");
+        resources.setText("");
+        comparison.setText("");
         status.setText(text("e2eLive"));
         stop.setDisable(false);
         var task = new Task<Snapshot>() {
@@ -330,6 +397,8 @@ final class E2eMonitor extends TitledPane {
                         }
                         if (stream.terminal != null) {
                             if (line.position() != 0 || file.size() != file.position()) throw new IOException();
+                            if (path.getParent() != null && root.equals(path.getParent().getParent()))
+                                stream.analysis = compare(path.getParent(), stream);
                             return stream.snapshot();
                         }
                         updateValue(stream.snapshot());

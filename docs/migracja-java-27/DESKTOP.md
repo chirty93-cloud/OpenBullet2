@@ -19,7 +19,7 @@ Z [GitHub Actions](https://github.com/chirty93-cloud/OpenBullet2/actions/workflo
 Pobierz `desktop-installer-Windows-x64`. W katalogu rozpakowanego instalatora uruchom PowerShell.
 
 ```powershell
-$msi = "OpenBulletDesktop-0.1.19-windows-x64.msi"
+$msi = "OpenBulletDesktop-0.1.20-windows-x64.msi"
 $expected = (Get-Content "$msi.sha256" -Raw).Split(" ")[0]
 if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne $expected) { throw "Niezgodna suma SHA-256" }
 Start-Process -FilePath $msi -Wait
@@ -34,8 +34,8 @@ Instalacja dotyczy bieżącego użytkownika. Uruchom **OpenBulletDesktop** z men
 Pobierz `desktop-installer-Linux-x64`. W dystrybucji zgodnej z pakietami DEB i zależnościami GTK 3 wykonaj poniższe polecenia w katalogu rozpakowanego instalatora.
 
 ```sh
-sha256sum -c OpenBulletDesktop-0.1.19-linux-x64.deb.sha256 &&
-  sudo apt install ./OpenBulletDesktop-0.1.19-linux-x64.deb
+sha256sum -c OpenBulletDesktop-0.1.20-linux-x64.deb.sha256 &&
+  sudo apt install ./OpenBulletDesktop-0.1.20-linux-x64.deb
 ```
 
 W środowisku graficznym uruchom `/opt/openbullet-desktop/bin/OpenBulletDesktop`. Dane znajdują się w `$XDG_DATA_HOME/OpenBulletDesktop/UserData` lub domyślnie w `~/.local/share/OpenBulletDesktop/UserData`.
@@ -221,6 +221,16 @@ Użyj zaufanego katalogu. Skrypt `run.py` uruchamia się na hoście i tworzy san
 2. **Przerwij testy** zatrzymuje uruchomiony sandbox i zachowuje dotychczasowe pomiary. Zamknięcie okna w czasie testów zleca przerwanie i czeka na zapis raportów.
 3. Po zakończeniu wybierz przebieg z listy **Historia przebiegów (UTC)**. Podkatalogi `E2ERuns` w profilu zawierają `events.jsonl`, `report.md`, `report.html` i `report.pdf`. Raport powstaje również po błędzie lub anulowaniu. Przy braku zakończonych procesów nie zawiera wykresów.
 4. Pierwszy wykres pokazuje czas każdego zakończonego procesu w milisekundach, drugi sumę narastającą. Oś pozioma to kolejność zakończenia. Najedź na punkt, aby odczytać etap i czas. Suma pomija przerwy między procesami. Kod 1 bywa oczekiwany w testach błędnych danych.
+
+#### Porównania i harmonogram E2E
+
+Po udanym zakończeniu monitor wybiera najnowszy wcześniejszy udany przebieg z taką samą liczbą, kolejnością i nazwami etapów oraz kodami zakończenia zgodnymi z oczekiwaniami. Powtarzające się etapy są parowane według pozycji. Pierwszy taki przebieg stanowi punkt odniesienia. Błędne, niepełne i anulowane dzienniki są pomijane. Panel przelicza porównanie przy otwarciu historii. Zapisane raporty zachowują wynik z dnia wykonania testów.
+
+Ostrzeżenie o możliwej regresji wymaga wzrostu o co najmniej 20% oraz spełnienia odpowiedniego progu. Dla czasu pojedynczego etapu próg wynosi 100 ms, dla sumy czasów procesów i sumy czasu CPU po 500 ms, a dla najwyższej próbki RSS 16 MiB. Ostrzeżenie nie zmienia wyniku testów funkcjonalnych. Zmiana sprzętu lub obciążenia może wpłynąć na pomiary.
+
+Czas CPU oznacza sumę czasu procesora w trybie użytkownika i jądra. Bieżące procenty dotyczą ostatniego przedziału pomiarowego. Jeden w pełni zajęty rdzeń to 100%. RSS to pamięć rezydentna aktualnego procesu. Pokazywane maksimum pochodzi z próbek i może pominąć krótki skok. Kreska oznacza brak pomiaru, również w starszych dziennikach.
+
+W **Diagnostyce** wybierz odstęp 5, 15, 30, 60, 120 lub 240 minut i zaznacz **Uruchamiaj w tej sesji co**. Pierwszy start nastąpi po wybranym odstępie. Panel pokazuje następny termin w czasie lokalnym. Terminy podczas aktywnego przebiegu lub obserwacji dziennika są pomijane. Wyłączenie harmonogramu zatrzymuje przyszłe uruchomienia. **Przerwij testy** dotyczy bieżącego przebiegu. Harmonogram działa podczas pracy pulpitu, również po przejściu do innej zakładki. Po ponownym uruchomieniu jest wyłączony. Każdy przebieg zajmuje miejsce w katalogu historii do czasu ręcznego usunięcia.
 
 #### Zewnętrzny dziennik
 
