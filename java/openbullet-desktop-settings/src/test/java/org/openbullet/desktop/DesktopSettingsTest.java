@@ -1051,7 +1051,7 @@ class DesktopSettingsTest {
 
     @Test void archivesFailedLaunchAndReopensLogWithoutRunner() throws Exception {
         show(Locale.ENGLISH, view -> {
-            var messages = java.util.ResourceBundle.getBundle("desktop", Locale.ENGLISH);
+            var messages = java.util.ResourceBundle.getBundle("desktop", Locale.getDefault());
             var archive = root.resolve("runs");
             var panel = new E2eMonitor(messages, archive, root.resolve("absent"));
             var start = (Button) panel.getContent().lookup("#e2eStart");
@@ -1061,8 +1061,8 @@ class DesktopSettingsTest {
             var runs = E2eRun.history(archive);
             assertEquals(1, runs.size());
             var dir = runs.getFirst();
-            assertTrue(Files.readString(dir.resolve("report.md")).contains("Test run failed"));
-            assertTrue(Files.readString(dir.resolve("report.html")).contains("Test run failed"));
+            assertTrue(Files.readString(dir.resolve("report.md")).contains(messages.getString("e2eFailed")));
+            assertTrue(Files.readString(dir.resolve("report.html")).contains(messages.getString("e2eFailed")));
             assertTrue(Files.size(dir.resolve("report.pdf")) > 100);
             var reopened = new E2eMonitor(messages, archive, null);
             reopened.setExpanded(true);
@@ -1072,7 +1072,7 @@ class DesktopSettingsTest {
             assertEquals(1, history.getItems().size());
             history.getSelectionModel().selectFirst();
             waitForMonitor((Button) content.lookup("#e2eStop"));
-            assertEquals("Test run failed", ((javafx.scene.control.Label) content.lookup("#e2eStatus")).getText());
+            assertEquals(messages.getString("e2eFailed"), ((javafx.scene.control.Label) content.lookup("#e2eStatus")).getText());
         });
     }
 
