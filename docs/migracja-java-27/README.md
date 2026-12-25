@@ -2,6 +2,8 @@
 
 [Stan migracji i mapa zależności](POSTEP.md) zestawiają działające moduły, wyniki CI i kolejne zadania wraz z warunkami odbioru.
 
+[Lokalne testy E2E Core](../../java/tools/CoreE2E/README.md) sprawdzają ustawienia C# i Javy, migracje EF Core, odzyskiwanie SQLite oraz raporty Native i Web w procesach z zablokowanymi gniazdami IP.
+
 [Plany migracji modeli Core i Web](MODELE.md) opisują przygotowanie plików, mapowanie pól, warunki odbioru i powrót do poprzedniej wersji.
 
 [Inwentaryzacja Core](CORE.md) pokazuje pokrycie modeli, zależności i kolejność dalszych prac.
