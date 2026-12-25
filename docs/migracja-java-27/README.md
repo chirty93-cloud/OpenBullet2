@@ -2,7 +2,7 @@
 
 [Stan migracji i mapa zależności](POSTEP.md) zestawiają działające moduły, wyniki CI i kolejne zadania wraz z warunkami odbioru.
 
-[Lokalne testy E2E Core](../../java/tools/CoreE2E/README.md) sprawdzają ustawienia C# i Javy, migracje EF Core, odzyskiwanie SQLite oraz raporty Native i Web w procesach z zablokowanymi gniazdami IP.
+[Lokalne testy E2E Core](../../java/tools/CoreE2E/README.md) sprawdzają ustawienia C# i Javy, migracje EF Core, odzyskiwanie SQLite oraz raporty Native i Web w prywatnym systemie plików z blokadą gniazd IP.
 
 [Plany migracji modeli Core i Web](MODELE.md) opisują przygotowanie plików, mapowanie pól, warunki odbioru i powrót do poprzedniej wersji.
 
@@ -95,12 +95,12 @@
 | [HTTP ustawień Web i kontrola dostępu](CORE.md#ograniczony-odczyt-ustawień-przez-http) | 28 |
 | [Szyfrowana historia preferencji](DESKTOP.md#szyfrowana-historia-preferencji) | 5 |
 | [Zmiana hasła, transfer i odzyskiwanie archiwum](DESKTOP.md#przenoszenie-i-odzyskiwanie-historii) | 7 |
-| [Pulpit JavaFX, ustawienia, historia, diagnostyka i aktualizacje](DESKTOP.md) | 69 |
+| [Pulpit JavaFX, ustawienia, historia, diagnostyka i aktualizacje](DESKTOP.md) | 71 |
 | [Symulacja dostępności zabezpieczeń](../../java/openbullet-simulation/README.md) | 21 |
 | [Osie czasu, biblioteka i kontrola scenariuszy JSON](../../java/openbullet-scenarios/README.md) | 20 |
-| **Razem** | **877** |
+| **Razem** | **879** |
 
-Pełny zestaw na Linuksie obejmuje 877 testów. Na Windows oczekujemy 875 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+Pełny zestaw na Linuksie obejmuje 879 testów. Na Windows oczekujemy 877 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 

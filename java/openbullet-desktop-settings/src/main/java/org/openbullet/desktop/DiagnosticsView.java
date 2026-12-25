@@ -34,6 +34,7 @@ final class DiagnosticsView {
     private Path reference;
     private Task<Result> running;
     final VBox page;
+    final E2eMonitor monitor;
     final ReportActions diagnosticsExport;
     final ReportActions integrityExport;
 
@@ -80,7 +81,8 @@ final class DiagnosticsView {
         data.getStyleClass().add("card");
         diagnosticsExport = new ReportActions(messages, "diagnosticsExport");
         integrityExport = new ReportActions(messages, "integrityExport");
-        page = new VBox(16, config, data, run, diagnosticsExport, integrityExport);
+        monitor = new E2eMonitor(messages);
+        page = new VBox(16, monitor, config, data, run, diagnosticsExport, integrityExport);
     }
 
     private String text(String key) { return messages.getString(key); }
@@ -123,6 +125,7 @@ final class DiagnosticsView {
     }
 
     void leave() {
+        monitor.stop();
         if (running != null) running.cancel();
         running = null;
     }

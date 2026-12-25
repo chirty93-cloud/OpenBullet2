@@ -1,13 +1,15 @@
 # Lokalne testy procesowe Core
 
-Uruchom w katalogu repozytorium na Linuksie x64 z JDK 27, .NET SDK 10, Pythonem 3.10+, bash i libseccomp 2. Wymagane są lokalne kopie dystrybucji Maven Wrapper, zależności Maven i pakietów NuGet dla projektów EmptyCore i CoreE2E. Skrypt nie przyjmuje profilu ani bazy użytkownika.
+Uruchom w katalogu repozytorium na Linuksie x64 z układem katalogów Debiana, systemowym /usr/bin/python3, Bubblewrap obsługującym --disable-userns oraz dostępnymi przestrzeniami nazw użytkownika, JDK 27, .NET SDK 10, Pythonem 3.10+, bash i libseccomp 2. Wymagane są lokalne kopie dystrybucji Maven Wrapper, zależności Maven i pakietów NuGet dla projektów EmptyCore i CoreE2E. Skrypt nie przyjmuje profilu ani bazy użytkownika.
 
 ```bash
 set -o pipefail
-java/tools/CoreE2E/test.sh | tee /tmp/core-e2e.jsonl
+log=$(mktemp --suffix=.jsonl)
+echo "$log"
+java/tools/CoreE2E/test.sh | tee "$log"
 ```
 
-Skrypt buduje projekty z lokalnych pakietów i kieruje logi kompilacji do stderr. Sam przebieg można powtórzyć po kompilacji przez `python3 -I java/tools/CoreE2E/run.py`. Kod wyjścia 0 i ostatnie zdarzenie `complete` z `cleaned=true` oznaczają sukces. Kod 1 procesu potomnego jest oczekiwany przy celowym uszkodzeniu danych. Obserwator weryfikuje także odpowiedź JSON.
+Skrypt buduje projekty z lokalnych pakietów, sprawdza reakcję na brak Bubblewrap i odmowę utworzenia przestrzeni nazw, a logi kompilacji i tych dwóch testów kieruje do stderr. Sam przebieg można powtórzyć po kompilacji przez `python3 -I java/tools/CoreE2E/run.py`. Kod wyjścia 0 i ostatnie zdarzenie `complete` z `cleaned=true` oznaczają sukces. Kod 1 procesu potomnego jest oczekiwany przy celowym uszkodzeniu danych. Obserwator weryfikuje także odpowiedź JSON.
 
 ## Zakres
 
@@ -18,6 +20,11 @@ Skrypt buduje projekty z lokalnych pakietów i kieruje logi kompilacji do stderr
 
 ## Izolacja i obserwacja
 
-Po kompilacji proces testowy zakłada filtr seccomp dziedziczony przez procesy potomne. Blokuje tworzenie gniazd poza AF_UNIX oraz io_uring. Sprawdza odmowę dla IPv4 i IPv6 przed uruchomieniem testów. Brak obsługi filtra kończy test błędem. Każdy przebieg używa prywatnego katalogu tymczasowego, osobnego HOME i ograniczonego zestawu zmiennych środowiska. To izolacja danych testowych i gniazd IP. Procesy nadal mają uprawnienia użytkownika do systemu plików oraz dostęp do lokalnego IPC.
+Kompilacja z lokalnych pamięci podręcznych odbywa się na hoście. Następnie `run.py` uruchamia wyłącznie `worker.py` i jego procesy w Bubblewrap. Brak wymaganych mechanizmów kończy test błędem. Nie ma trybu zastępczego z dostępem do katalogów użytkownika.
+
+- Nowy korzeń jest tylko do odczytu. Lista montowań obejmuje środowiska uruchomieniowe, biblioteki systemowe, czcionki, dane lokalizacji i wybrane artefakty testowe. Katalog domowy hosta, reszta repozytorium i pliki profilu są poza widokiem procesów.
+- Prywatne `/tmp` ma limit 512 MiB. Test tworzy w nim katalog o nazwie identycznej jak tymczasowy katalog kontrolny hosta. Po zakończeniu obserwator sprawdza, czy znacznik hosta i lista plików pozostały bez zmian. Proces testowy sprawdza też flagi montowań tylko do odczytu.
+- Procesy mają prywatne przestrzenie PID, IPC i sieci, własne `/proc` i minimalne `/dev`. Filtr seccomp blokuje tworzenie gniazd poza AF_UNIX oraz io_uring. Test sprawdza odmowę dla IPv4 i IPv6. Izolacja wykorzystuje jądro hosta.
+- Zdarzenia wychodzą przez potok. Zapis pliku JSONL wykonuje `tee` na hoście. Zdarzenie `complete` dodaje proces nadrzędny dopiero po zakończeniu Bubblewrap i sprawdzeniu znacznika. W razie błędu uruchomienia lub testu wysyła `failed`. [Panel JavaFX](../../../docs/migracja-java-27/DESKTOP.md#monitor-testów-e2e-core) może obserwować ten plik podczas pracy.
 
 Strumień JSONL zawiera potwierdzenia etapów z C# (`core`), Javy (`java`) oraz wyniki niezależnych kontroli, kody zakończenia i czasy procesów (`observer`). Nie zawiera treści profilu ani danych rekordów. Test obejmuje usługi Core i tryby diagnostyczne CLI. Nie uruchamia serwera HTTP, interfejsu WPF, logowania ani wykonawcy zadań.

@@ -986,4 +986,66 @@ class DesktopSettingsTest {
         assertTrue(content.contains("First occurrence in record 1"));
         assertFalse(content.contains("Private") || content.contains("local-name"));
     }
+
+    @Test void followsSplitEventsAndRecognizesExpectedFailures() throws Exception {
+        var path = Files.writeString(root.resolve("run.jsonl"), """
+                {"side":"observer","phase":"sandbox","isolated":true,"ipSockets":false}
+                {"side":"core","phase":"create"}
+                """ + "{\"side\":\"java\",");
+        show(Locale.ENGLISH, view -> {
+            var panel = view.diagnostics.monitor;
+            panel.setExpanded(true);
+            var contents = panel.getContent();
+            var counts = (javafx.scene.control.Label) contents.lookup("#e2eCounts");
+            var status = (javafx.scene.control.Label) contents.lookup("#e2eStatus");
+            var stop = (Button) contents.lookup("#e2eStop");
+            var loop = new Object();
+            counts.textProperty().addListener((_, _, value) -> {
+                if (value.contains("C# 1 · Java 0")) Platform.runLater(() -> Platform.exitNestedEventLoop(loop, null));
+            });
+            panel.follow(path);
+            Platform.enterNestedEventLoop(loop);
+            assertFalse(stop.isDisabled());
+            Files.writeString(path, """
+                    "phase":"edit"}
+                    {"side":"observer","phase":"tamper-web","exit":1,"expected":1,"ms":80}
+                    {"side":"observer","phase":"worker-cleanup","cleaned":true}
+                    {"side":"observer","phase":"complete","cleaned":true}
+                    """, java.nio.file.StandardOpenOption.APPEND);
+            waitForMonitor(stop);
+            assertEquals("C# 1 · Java 1 · Observer 4", counts.getText());
+            assertEquals("Tests completed and sandbox removed", status.getText());
+        });
+    }
+
+    private static void waitForMonitor(Button stop) {
+        if (stop.isDisabled()) return;
+        var loop = new Object();
+        javafx.beans.value.ChangeListener<Boolean> listener = (_, _, disabled) -> {
+            if (disabled) Platform.runLater(() -> Platform.exitNestedEventLoop(loop, null));
+        };
+        stop.disabledProperty().addListener(listener);
+        Platform.enterNestedEventLoop(loop);
+        stop.disabledProperty().removeListener(listener);
+    }
+
+    @Test void monitorRejectsBrokenLogsAndStopsOnLeave() throws Exception {
+        show(Locale.ENGLISH, view -> {
+            var monitor = view.diagnostics.monitor;
+            var content = monitor.getContent();
+            var status = (javafx.scene.control.Label) content.lookup("#e2eStatus");
+            var stop = (Button) content.lookup("#e2eStop");
+            var path = root.resolve("events.jsonl");
+            monitor.follow(Files.writeString(path, "{broken}\n"));
+            waitForMonitor(stop);
+            assertTrue(status.getText().startsWith("Invalid"));
+            monitor.follow(Files.writeString(path, "{\"side\":\"observer\",\"phase\":\"failed\"}\n"));
+            waitForMonitor(stop);
+            assertEquals("Test run failed", status.getText());
+            monitor.follow(Files.writeString(path, ""));
+            view.diagnostics.leave();
+            assertTrue(stop.isDisabled());
+            assertEquals("Monitoring stopped", status.getText());
+        });
+    }
 }
