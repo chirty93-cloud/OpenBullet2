@@ -30,3 +30,7 @@ W katalogu `java` uruchom `./mvnw -B -pl openbullet-scenarios -am clean verify` 
 `ScenarioTimeline.segments` dzieli oś na przedziały domknięte z lewej. Przed pierwszym odczytem wstawia stan `UNKNOWN` z indeksem −1. Ten przedział nie ma odczytu do usunięcia. `edit` z indeksem −1 wstawia nowy odczyt, a z indeksem istniejącego odczytu zmienia jego czas lub stan. Wynikiem jest nowy scenariusz z uporządkowanymi odczytami.
 
 `ScenarioLibrary` udostępnia `names`, `add` i `load` w jednym katalogu. Nazwa ma od 1 do 64 znaków, zaczyna się literą lub cyfrą i może zawierać spacje wewnętrzne, łączniki i podkreślenia. Rozszerzenie JSON dodaje biblioteka. Pulpit rozdziela zapisy użytkownika i kopie wejść do raportów w osobnych katalogach.
+
+## Kontrola biblioteki
+
+`ScenarioAudit.inspect` pobiera posortowaną listę nazw z `ScenarioLibrary.names()` i wczytuje po jednym scenariuszu. Dla każdego poprawnego pliku wykonuje lokalną ocenę `TimelineSimulation`. Pojedynczy błąd odczytu ani nieobsługiwana wersja nie przerywają kontroli. Lista nazw jest ustalona na początku, treść plików jest odczytywana na bieżąco. W pamięci pozostają podsumowania wpisów. Licznik postępu obejmuje także błędy. Anulowanie między plikami zgłasza `CancellationException`.

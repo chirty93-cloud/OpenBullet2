@@ -106,6 +106,7 @@ final class ReportsView {
         VBox.setVgrow(preview, Priority.ALWAYS);
         HBox.setHgrow(query, Priority.ALWAYS);
         page = new VBox(10, simulations, new ParallelView(texts, library, archive),
+                new ScenarioAuditView(texts, library),
                 new FlowPane(12, 8, choose, status), new HBox(10, filter, query, clear),
                 dates, trends, history, new FlowPane(10, 8, compare, earlier), preview, actions);
         select();

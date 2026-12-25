@@ -933,4 +933,28 @@ class DesktopSettingsTest {
             assertTrue(export.isDisabled());
         });
     }
+
+    @Test void auditsLibraryAndClearsPreviousResultsOnEmptyRun() throws Exception {
+        show(Locale.ENGLISH, view -> {
+            var directory = new Appearance(root).scenarios();
+            new org.openbullet.scenarios.ScenarioLibrary(directory).add("Demo", view.scenarios.validate());
+            var scene = view.scene;
+            ((ToggleButton) scene.lookup("#reportsTab")).fire();
+            ((javafx.scene.control.TitledPane) scene.lookup("#auditPanel")).setExpanded(true);
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
+            var start = (Button) scene.lookup("#auditStart");
+            var export = scene.lookup("#auditExport");
+            var rows = (javafx.scene.control.ListView<?>) scene.lookup("#auditRows");
+            start.fire();
+            waitForWorker(start);
+            assertTrue(rows.getItems().getFirst().toString().contains("Demo · Within limit"));
+            assertFalse(export.isDisabled());
+            Files.delete(directory.resolve("Demo.json"));
+            start.fire();
+            waitForWorker(start);
+            assertTrue(rows.getItems().isEmpty());
+            assertTrue(export.isDisabled());
+        });
+    }
 }

@@ -19,7 +19,7 @@ Z [GitHub Actions](https://github.com/chirty93-cloud/OpenBullet2/actions/workflo
 Pobierz `desktop-installer-Windows-x64`. W katalogu rozpakowanego instalatora uruchom PowerShell.
 
 ```powershell
-$msi = "OpenBulletDesktop-0.1.15-windows-x64.msi"
+$msi = "OpenBulletDesktop-0.1.16-windows-x64.msi"
 $expected = (Get-Content "$msi.sha256" -Raw).Split(" ")[0]
 if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne $expected) { throw "Niezgodna suma SHA-256" }
 Start-Process -FilePath $msi -Wait
@@ -34,8 +34,8 @@ Instalacja dotyczy bieżącego użytkownika. Uruchom **OpenBulletDesktop** z men
 Pobierz `desktop-installer-Linux-x64`. W dystrybucji zgodnej z pakietami DEB i zależnościami GTK 3 wykonaj poniższe polecenia w katalogu rozpakowanego instalatora.
 
 ```sh
-sha256sum -c OpenBulletDesktop-0.1.15-linux-x64.deb.sha256 &&
-  sudo apt install ./OpenBulletDesktop-0.1.15-linux-x64.deb
+sha256sum -c OpenBulletDesktop-0.1.16-linux-x64.deb.sha256 &&
+  sudo apt install ./OpenBulletDesktop-0.1.16-linux-x64.deb
 ```
 
 W środowisku graficznym uruchom `/opt/openbullet-desktop/bin/OpenBulletDesktop`. Dane znajdują się w `$XDG_DATA_HOME/OpenBulletDesktop/UserData` lub domyślnie w `~/.local/share/OpenBulletDesktop/UserData`.
@@ -142,6 +142,16 @@ W **Raportach** (Alt+8) rozwiń **Porównanie osi dostępności**. Wybierz od dw
 Wszystkie paski obejmują ten sam okres od zera do końca najkrótszego scenariusza. Zieleń oznacza dostępność, czerwień przerwę, a szarość brak danych. Najedź na odcinek, żeby odczytać jego granice. Podsumowanie liczy każdą sekundę wspólnego okna raz, nawet przy nakładających się przerwach.
 
 Udziały stanów dotyczą całego okna. [Różnica w punktach procentowych](../../java/openbullet-simulation/README.md#porównanie-równoległych-osi) dotyczy tylko wspólnie obserwowanego czasu danej pary. Kreska oznacza brak takiego czasu. **Eksportuj porównanie…** zapisuje zestawienie liczbowe w Markdown, HTML lub PDF.
+
+### Kontrola biblioteki scenariuszy
+
+![Wyniki kontroli czterech lokalnych scenariuszy](kontrola-biblioteki.png)
+
+W **Raportach** (Alt+8) rozwiń **Kontrola biblioteki scenariuszy** i kliknij **Sprawdź bibliotekę**. Program pobiera listę wpisów z katalogu `Scenarios` profilu. Obejmuje ona zwykłe pliki z rozszerzeniem `.json` o poprawnych [nazwach bibliotecznych](../../java/openbullet-scenarios/README.md#edycja-i-biblioteka). Podkatalogi, dowiązania symboliczne, niezapisane zmiany i kopie z `SimulationReports` pozostają poza kontrolą.
+
+Każdy poprawny scenariusz jest oceniany przez pełny czas własnej osi. Limit czterech osi dotyczy tylko widoku porównania. Przekroczony limit przerwy to wynik symulacji. Nieobsługiwana wersja i błąd odczytu pliku mają oddzielne oznaczenia. Podsumowanie zlicza wszystkie sprawdzone wpisy oraz odczyty z poprawnych dokumentów.
+
+**Anuluj** przerywa sprawdzanie bez publikacji częściowych wyników. Po zakończeniu wybierz **Eksportuj wyniki kontroli…** i zapisz zestawienie w Markdown, HTML lub PDF. Raport zawiera nazwy wpisów, wyniki, wersje schematu i liczby odczytów. Źródłowe pliki pozostają bez zmian.
 
 ## Raporty
 
