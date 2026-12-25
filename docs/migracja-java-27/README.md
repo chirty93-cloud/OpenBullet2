@@ -95,12 +95,12 @@
 | [HTTP ustawień Web i kontrola dostępu](CORE.md#ograniczony-odczyt-ustawień-przez-http) | 28 |
 | [Szyfrowana historia preferencji](DESKTOP.md#szyfrowana-historia-preferencji) | 5 |
 | [Zmiana hasła, transfer i odzyskiwanie archiwum](DESKTOP.md#przenoszenie-i-odzyskiwanie-historii) | 7 |
-| [Pulpit JavaFX, ustawienia, historia, diagnostyka i aktualizacje](DESKTOP.md) | 71 |
+| [Pulpit JavaFX, ustawienia, historia, diagnostyka i aktualizacje](DESKTOP.md) | 73 |
 | [Symulacja dostępności zabezpieczeń](../../java/openbullet-simulation/README.md) | 21 |
 | [Osie czasu, biblioteka i kontrola scenariuszy JSON](../../java/openbullet-scenarios/README.md) | 20 |
-| **Razem** | **879** |
+| **Razem** | **881** |
 
-Pełny zestaw na Linuksie obejmuje 879 testów. Na Windows oczekujemy 877 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+Pełny zestaw na Linuksie obejmuje 881 testów. Na Windows oczekujemy 879 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 

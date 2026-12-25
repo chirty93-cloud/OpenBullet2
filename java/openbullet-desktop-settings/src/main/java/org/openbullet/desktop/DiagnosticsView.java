@@ -81,7 +81,7 @@ final class DiagnosticsView {
         data.getStyleClass().add("card");
         diagnosticsExport = new ReportActions(messages, "diagnosticsExport");
         integrityExport = new ReportActions(messages, "integrityExport");
-        monitor = new E2eMonitor(messages);
+        monitor = new E2eMonitor(messages, model.e2eRuns());
         page = new VBox(16, monitor, config, data, run, diagnosticsExport, integrityExport);
     }
 

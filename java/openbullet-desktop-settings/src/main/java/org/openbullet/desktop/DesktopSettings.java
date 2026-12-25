@@ -66,7 +66,13 @@ public final class DesktopSettings {
                 if (failure instanceof RuntimeException) view.shell.errors.report(failure);
                 else previous.uncaughtException(source, failure);
             });
-            stage.setOnCloseRequest(event -> { if (!view.scenarios.discard(stage)) event.consume(); });
+            stage.setOnCloseRequest(event -> {
+                if (!view.scenarios.discard(stage)) event.consume();
+                else if (view.diagnostics.monitor.running()) {
+                    event.consume();
+                    view.diagnostics.monitor.stopAndClose(stage::close);
+                }
+            });
             stage.setOnHidden(event -> {
                 thread.setUncaughtExceptionHandler(previous);
                 view.shell.close();

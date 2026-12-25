@@ -1048,4 +1048,46 @@ class DesktopSettingsTest {
             assertEquals("Monitoring stopped", status.getText());
         });
     }
+
+    @Test void archivesFailedLaunchAndReopensLogWithoutRunner() throws Exception {
+        show(Locale.ENGLISH, view -> {
+            var messages = java.util.ResourceBundle.getBundle("desktop", Locale.ENGLISH);
+            var archive = root.resolve("runs");
+            var panel = new E2eMonitor(messages, archive, root.resolve("absent"));
+            var start = (Button) panel.getContent().lookup("#e2eStart");
+            start.fire();
+            waitForWorker(start);
+            assertFalse(panel.running());
+            var runs = E2eRun.history(archive);
+            assertEquals(1, runs.size());
+            var dir = runs.getFirst();
+            assertTrue(Files.readString(dir.resolve("report.md")).contains("Test run failed"));
+            assertTrue(Files.readString(dir.resolve("report.html")).contains("Test run failed"));
+            assertTrue(Files.size(dir.resolve("report.pdf")) > 100);
+            var reopened = new E2eMonitor(messages, archive, null);
+            reopened.setExpanded(true);
+            var content = reopened.getContent();
+            assertTrue(content.lookup("#e2eStart").isDisabled());
+            var history = (ComboBox<?>) content.lookup("#e2eHistory");
+            assertEquals(1, history.getItems().size());
+            history.getSelectionModel().selectFirst();
+            waitForMonitor((Button) content.lookup("#e2eStop"));
+            assertEquals("Test run failed", ((javafx.scene.control.Label) content.lookup("#e2eStatus")).getText());
+        });
+    }
+
+    @Test void cancelledRunRetainsMeasurementsWithoutLaunchingAgain() throws Exception {
+        var run = new E2eRun(root.resolve("absent"));
+        run.cancel();
+        var events = new java.util.ArrayList<String>();
+        var dir = run.execute(root.resolve("history"), events::add);
+        assertEquals(1, events.size());
+        assertTrue(events.getFirst().contains("cancelled"));
+        assertEquals(events, Files.readAllLines(dir.resolve("events.jsonl")));
+        var samples = java.util.List.of(new E2ePerformance.Sample("create", 15),
+                new E2ePerformance.Sample("edit", 45));
+        var charts = E2ePerformance.charts(java.util.ResourceBundle.getBundle("desktop", Locale.ENGLISH), samples);
+        assertEquals(30, charts.getFirst().average());
+        assertEquals(60, charts.getLast().maximum());
+    }
 }

@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -12,7 +13,11 @@ HERE = Path(__file__).resolve().parent
 TARGET = HERE.parents[1] / "openbullet-migration/target"
 
 
-def launch(marker):
+class Cancelled(Exception):
+    pass
+
+
+def launch(marker, pending):
     bwrap = shutil.which("bwrap", path="/usr/bin:/bin")
     if not bwrap:
         raise RuntimeError("bubblewrap is required")
@@ -49,6 +54,17 @@ def launch(marker):
     # Never pass the host log descriptor or inherited stdin to the sandbox.
     with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE, text=True, env={"PATH": "/usr/bin:/bin"}) as process:
+        # SIGTERM from the desktop stops only this private namespace.
+        cancelled = False
+
+        def stop(*_):
+            nonlocal cancelled
+            cancelled = True
+            process.kill()
+
+        signal.signal(signal.SIGTERM, stop)
+        if pending():
+            stop()
         errors = []
         def drain():
             while chunk := process.stderr.read(2048):
@@ -58,20 +74,34 @@ def launch(marker):
         for line in process.stdout:
             print(line, end="", flush=True)
         reader.join()
-        if process.wait():
+        code = process.wait()
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        if cancelled:
+            raise Cancelled()
+        if code:
             raise RuntimeError("".join(errors) or "Isolated worker failed")
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 1 or sys.platform != "linux":
         sys.exit("Expected Linux and no arguments")
+    stopping = False
+
+    def request_stop(*_):
+        global stopping
+        stopping = True
+
+    signal.signal(signal.SIGTERM, request_stop)
     try:
         with tempfile.TemporaryDirectory(dir="/tmp", prefix="outer-core-") as directory:
             marker = Path(directory) / "host-only"
             marker.write_bytes(b"outside")
-            launch(marker.parent)
+            launch(marker.parent, lambda: stopping)
             if marker.read_bytes() != b"outside" or len(list(marker.parent.iterdir())) != 1:
                 raise RuntimeError("Host marker changed")
+    except Cancelled:
+        print(json.dumps(dict(side="observer", phase="cancelled")), flush=True)
+        sys.exit(130)
     except Exception:
         print(json.dumps(dict(side="observer", phase="failed")), flush=True)
         raise

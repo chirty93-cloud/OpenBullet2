@@ -42,6 +42,7 @@ final class Appearance {
 
     Path scenarios() { return paths.getPath("Scenarios"); }
     Path simulationReports() { return paths.getPath("SimulationReports"); }
+    Path e2eRuns() { return paths.getPath("E2ERuns"); }
 
     Path database() { return paths.nativeDatabase(); }
 

@@ -9,7 +9,7 @@ echo "$log"
 java/tools/CoreE2E/test.sh | tee "$log"
 ```
 
-Skrypt buduje projekty z lokalnych pakietów, sprawdza reakcję na brak Bubblewrap i odmowę utworzenia przestrzeni nazw, a logi kompilacji i tych dwóch testów kieruje do stderr. Sam przebieg można powtórzyć po kompilacji przez `python3 -I java/tools/CoreE2E/run.py`. Kod wyjścia 0 i ostatnie zdarzenie `complete` z `cleaned=true` oznaczają sukces. Kod 1 procesu potomnego jest oczekiwany przy celowym uszkodzeniu danych. Obserwator weryfikuje także odpowiedź JSON.
+Skrypt buduje projekty z lokalnych pakietów, sprawdza reakcję na brak Bubblewrap, odmowę utworzenia przestrzeni nazw i przerwanie podczas startu, a logi kompilacji i testów uruchamiania kieruje do stderr. Sam przebieg można powtórzyć po kompilacji przez `python3 -I java/tools/CoreE2E/run.py`. Kod wyjścia 0 i ostatnie zdarzenie `complete` z `cleaned=true` oznaczają sukces. Kod 1 procesu potomnego jest oczekiwany przy celowym uszkodzeniu danych. Obserwator weryfikuje także odpowiedź JSON.
 
 ## Zakres
 
@@ -28,3 +28,7 @@ Kompilacja z lokalnych pamięci podręcznych odbywa się na hoście. Następnie 
 - Zdarzenia wychodzą przez potok. Zapis pliku JSONL wykonuje `tee` na hoście. Zdarzenie `complete` dodaje proces nadrzędny dopiero po zakończeniu Bubblewrap i sprawdzeniu znacznika. W razie błędu uruchomienia lub testu wysyła `failed`. [Panel JavaFX](../../../docs/migracja-java-27/DESKTOP.md#monitor-testów-e2e-core) może obserwować ten plik podczas pracy.
 
 Strumień JSONL zawiera potwierdzenia etapów z C# (`core`), Javy (`java`) oraz wyniki niezależnych kontroli, kody zakończenia i czasy procesów (`observer`). Nie zawiera treści profilu ani danych rekordów. Test obejmuje usługi Core i tryby diagnostyczne CLI. Nie uruchamia serwera HTTP, interfejsu WPF, logowania ani wykonawcy zadań.
+
+## Sterowanie z pulpitu
+
+Po zbudowaniu zestawu ustaw `OPENBULLET_CORE_E2E` na pełną ścieżkę tego zaufanego katalogu i uruchom pulpit z tego środowiska. [Monitor JavaFX](../../../docs/migracja-java-27/DESKTOP.md#monitor-testów-e2e-core) wywołuje `/usr/bin/python3 -I` z ustaloną ścieżką do `run.py`. Przy przerwaniu wysyła SIGTERM do własnego procesu. Uruchamiający skrypt kończy Bubblewrap, czeka na zamknięcie potoków i usuwa katalog kontrolny. Zdarzenie `cancelled` oznacza przerwany przebieg. Kod 130 z programu uruchamiającego sygnalizuje obsłużone anulowanie. Dzienniki i raporty pozostają w profilu pulpitu, poza sandboxem.

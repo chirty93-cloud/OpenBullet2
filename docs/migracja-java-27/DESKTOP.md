@@ -19,7 +19,7 @@ Z [GitHub Actions](https://github.com/chirty93-cloud/OpenBullet2/actions/workflo
 Pobierz `desktop-installer-Windows-x64`. W katalogu rozpakowanego instalatora uruchom PowerShell.
 
 ```powershell
-$msi = "OpenBulletDesktop-0.1.18-windows-x64.msi"
+$msi = "OpenBulletDesktop-0.1.19-windows-x64.msi"
 $expected = (Get-Content "$msi.sha256" -Raw).Split(" ")[0]
 if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne $expected) { throw "Niezgodna suma SHA-256" }
 Start-Process -FilePath $msi -Wait
@@ -34,8 +34,8 @@ Instalacja dotyczy bieżącego użytkownika. Uruchom **OpenBulletDesktop** z men
 Pobierz `desktop-installer-Linux-x64`. W dystrybucji zgodnej z pakietami DEB i zależnościami GTK 3 wykonaj poniższe polecenia w katalogu rozpakowanego instalatora.
 
 ```sh
-sha256sum -c OpenBulletDesktop-0.1.18-linux-x64.deb.sha256 &&
-  sudo apt install ./OpenBulletDesktop-0.1.18-linux-x64.deb
+sha256sum -c OpenBulletDesktop-0.1.19-linux-x64.deb.sha256 &&
+  sudo apt install ./OpenBulletDesktop-0.1.19-linux-x64.deb
 ```
 
 W środowisku graficznym uruchom `/opt/openbullet-desktop/bin/OpenBulletDesktop`. Dane znajdują się w `$XDG_DATA_HOME/OpenBulletDesktop/UserData` lub domyślnie w `~/.local/share/OpenBulletDesktop/UserData`.
@@ -207,10 +207,24 @@ Wybierz nowy plik Markdown, HTML lub PDF. Eksport zapisuje wynik z chwili rozpoc
 
 ![Monitoring testów Core w JavaFX](monitor-e2e.png)
 
-1. Uruchom [lokalny zestaw CoreE2E](../../java/tools/CoreE2E/README.md) z zapisem do nowego pliku JSONL.
-2. W zakładce **Diagnostyka** rozwiń **Monitor testów E2E Core** i kliknij **Obserwuj JSONL…**. Wskaż dziennik trwającego lub zakończonego przebiegu.
-3. Śledź liczniki zdarzeń C#, Javy i obserwatora. Lista pokazuje rozpoczęcie etapu, czas wykonania i zgodność kodu wyjścia z oczekiwanym. Oczekiwany kod 1 oznacza, że test celowo sprawdzał odrzucenie danych.
-4. **Zatrzymaj podgląd** lub wyjście z diagnostyki zamyka odczyt. Ponowne otwarcie wczytuje dziennik od początku. Monitor nie steruje procesami testowymi.
+#### Uruchamianie w JavaFX
+
+Na Linuksie przygotuj [zestaw CoreE2E](../../java/tools/CoreE2E/README.md) w zaufanej kopii repozytorium. Z głównego katalogu uruchom raz `java/tools/CoreE2E/test.sh`, aby zbudować wymagane pliki i sprawdzić izolację. Powtórz po zmianie źródeł. Przed uruchomieniem pulpitu ustaw zmienną w tej samej powłoce.
+
+```bash
+export OPENBULLET_CORE_E2E="$PWD/java/tools/CoreE2E"
+```
+
+Użyj zaufanego katalogu. Skrypt `run.py` uruchamia się na hoście i tworzy sandbox dla procesów testowych. JDK 27 i .NET muszą być dostępne w PATH. Sam instalator pulpitu nie zawiera zestawu deweloperskiego. Windows obsługuje podgląd dzienników i historii.
+
+1. W **Diagnostyce** rozwiń **Monitor testów E2E Core** i wybierz **Uruchom Core E2E**. W oknie może działać jeden własny przebieg. Zmiana widoku nie zatrzymuje testów.
+2. **Przerwij testy** zatrzymuje uruchomiony sandbox i zachowuje dotychczasowe pomiary. Zamknięcie okna w czasie testów zleca przerwanie i czeka na zapis raportów.
+3. Po zakończeniu wybierz przebieg z listy **Historia przebiegów (UTC)**. Podkatalogi `E2ERuns` w profilu zawierają `events.jsonl`, `report.md`, `report.html` i `report.pdf`. Raport powstaje również po błędzie lub anulowaniu. Przy braku zakończonych procesów nie zawiera wykresów.
+4. Pierwszy wykres pokazuje czas każdego zakończonego procesu w milisekundach, drugi sumę narastającą. Oś pozioma to kolejność zakończenia. Najedź na punkt, aby odczytać etap i czas. Suma pomija przerwy między procesami. Kod 1 bywa oczekiwany w testach błędnych danych.
+
+#### Zewnętrzny dziennik
+
+Przycisk **Obserwuj JSONL…** otwiera plik trwającego lub zakończonego przebiegu. **Zatrzymaj podgląd** lub wyjście z diagnostyki zamyka obserwację zewnętrznego pliku. Zewnętrzny dziennik nie uruchamia poleceń ani nie generuje automatycznych raportów.
 
 Panel odczytuje lokalny plik co 200 ms i czeka na zakończenie wiersza. Obsługuje maksymalnie 1 MiB, 1000 wpisów i 2048 bajtów na wiersz. Zatrzymuje się po dwóch minutach bez danych lub po błędzie odczytu. Komunikat o zakończeniu opiera się na wpisach dziennika. Używaj zaufanego pliku z własnego przebiegu.
 
