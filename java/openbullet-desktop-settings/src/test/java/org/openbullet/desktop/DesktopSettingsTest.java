@@ -957,4 +957,33 @@ class DesktopSettingsTest {
             assertTrue(export.isDisabled());
         });
     }
+
+    @Test void exportsOnlyQualityFindingsAndClearsPreviousResultsOnFailure() throws Exception {
+        var input = Files.writeString(root.resolve("local-name.csv"), "city,year\nPrivate,2024\nPrivate,2024\nOther,");
+        var target = root.resolve("summary.md");
+        var saved = new java.util.concurrent.CompletableFuture<java.util.concurrent.Future<Void>>();
+        show(Locale.ENGLISH, view -> {
+            var scene = view.scene;
+            ((ToggleButton) scene.lookup("#reportsTab")).fire();
+            var panel = (DataQualityView) scene.lookup("#qualityPanel");
+            panel.setExpanded(true);
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
+            var open = scene.lookup("#qualityOpen");
+            var preview = (javafx.scene.control.TextArea) scene.lookup("#qualityPreview");
+            panel.inspect(input);
+            waitForWorker(open);
+            assertTrue(preview.getText().contains("Duplicates 1"));
+            assertTrue(preview.getText().contains("Empty fields 1"));
+            saved.complete(panel.actions.save(target));
+            panel.inspect(root.resolve("missing.txt"));
+            waitForWorker(open);
+            assertTrue(preview.getText().isEmpty());
+            assertTrue(scene.lookup("#qualityExport").isDisabled());
+        });
+        saved.get().get(15, TimeUnit.SECONDS);
+        var content = Files.readString(target);
+        assertTrue(content.contains("First occurrence in record 1"));
+        assertFalse(content.contains("Private") || content.contains("local-name"));
+    }
 }

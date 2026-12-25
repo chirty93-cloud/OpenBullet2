@@ -19,7 +19,7 @@ Z [GitHub Actions](https://github.com/chirty93-cloud/OpenBullet2/actions/workflo
 Pobierz `desktop-installer-Windows-x64`. W katalogu rozpakowanego instalatora uruchom PowerShell.
 
 ```powershell
-$msi = "OpenBulletDesktop-0.1.16-windows-x64.msi"
+$msi = "OpenBulletDesktop-0.1.17-windows-x64.msi"
 $expected = (Get-Content "$msi.sha256" -Raw).Split(" ")[0]
 if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne $expected) { throw "Niezgodna suma SHA-256" }
 Start-Process -FilePath $msi -Wait
@@ -34,8 +34,8 @@ Instalacja dotyczy bieżącego użytkownika. Uruchom **OpenBulletDesktop** z men
 Pobierz `desktop-installer-Linux-x64`. W dystrybucji zgodnej z pakietami DEB i zależnościami GTK 3 wykonaj poniższe polecenia w katalogu rozpakowanego instalatora.
 
 ```sh
-sha256sum -c OpenBulletDesktop-0.1.16-linux-x64.deb.sha256 &&
-  sudo apt install ./OpenBulletDesktop-0.1.16-linux-x64.deb
+sha256sum -c OpenBulletDesktop-0.1.17-linux-x64.deb.sha256 &&
+  sudo apt install ./OpenBulletDesktop-0.1.17-linux-x64.deb
 ```
 
 W środowisku graficznym uruchom `/opt/openbullet-desktop/bin/OpenBulletDesktop`. Dane znajdują się w `$XDG_DATA_HOME/OpenBulletDesktop/UserData` lub domyślnie w `~/.local/share/OpenBulletDesktop/UserData`.
@@ -171,6 +171,22 @@ Wykresy pokazują błędne identyfikatory oraz naruszenia kluczy obcych. Oś poz
 Podsumowanie uwzględnia wyłącznie pasujące raporty. Liczba regresji korzysta z trendów obliczonych względem poprzednich pomiarów w całym archiwum. Średnie i maksima pomijają brakujące liczniki. Kreska oznacza brak pomiaru, a zero jest prawidłowym wynikiem.
 
 **Eksportuj zestawienie z wykresami…** zapisuje statystyki, wartości i czas każdego widocznego pomiaru oraz oba wykresy. PDF i HTML zawierają grafikę wektorową, a Markdown wykresy tekstowe. Pliki nie wymagają połączenia z siecią.
+
+### Jakość danych
+
+![Kontrola przykładowego pliku z pomiarami](jakosc-danych.png)
+
+W **Raportach** (Alt+8) rozwiń **Jakość danych**. Dla CSV wybierz separator i określ, czy pierwszy rekord jest nagłówkiem. Kliknij **Sprawdź plik…**. Kontrola działa lokalnie i pozostawia plik bez zmian. **Eksportuj raport jakości…** zapisuje podsumowanie i maksymalnie 100 przykładów w Markdown, HTML lub PDF. W raporcie nie ma ścieżki, nazwy pliku, nazw kolumn ani wartości pól.
+
+| Format | Reguły kontroli |
+|---|---|
+| CSV | Przecinek, średnik lub tabulator. Cudzysłowy pozwalają umieścić separator i nową linię wewnątrz pola. Podwójny cudzysłów w cytowanym polu oznacza jeden znak. Pierwszy rekord ustala liczbę kolumn. Nagłówek jest sprawdzany oddzielnie i nie wchodzi do numeracji danych. |
+| TXT | Każdy wiersz to rekord. Tabulatory oddzielają pola. Liczbę pól wyznacza pierwszy wiersz. |
+| JSON | Jeden obiekt lub tablica rekordów. Klucze obiektów na poziomie rekordów są porównywane z pierwszym obiektem. Kontrola wykrywa też powtórzone i puste klucze. Błąd składni zatrzymuje analizę JSON i oznacza wynik jako potencjalnie niepełny. |
+
+Numeracja zaczyna się od 1. Duplikat oznacza kolejne wystąpienie całego rekordu. Wielkość liter i spacje mają znaczenie. Kolejność kluczy obiektu JSON nie ma znaczenia, kolejność elementów tablicy i zapis liczb mają znaczenie. Wiersze o błędnej liczbie pól lub błędnym cytowaniu są pomijane przy porównywaniu duplikatów. Puste pola obejmują białe znaki, JSON null oraz puste obiekty i tablice. Każda kategoria jest zliczana oddzielnie, więc w jednym rekordzie może wystąpić kilka problemów.
+
+Kontrola obejmuje strukturę danych i kodowanie UTF-8. Nie weryfikuje biznesowych reguł poszczególnych kolumn. Limity na plik wynoszą 8 MiB, 100 000 rekordów i 400 000 wartości (w tym kontenery JSON). Maksymalna głębokość zagnieżdżenia pod rekordem JSON wynosi 64. Po przekroczeniu limitu aplikacja nie publikuje raportu.
 
 ## Diagnostyka
 

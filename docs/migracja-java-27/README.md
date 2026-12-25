@@ -88,17 +88,17 @@
 | Weryfikacja podpisanego zestawu bez odszyfrowania | 8 |
 | Wybór źródeł podpisanej kopii Native i Web | 5 |
 | Informacje o aplikacji | 11 |
-| Wspólny moduł raportowania, wykresy i odczyt archiwum | 7 |
+| Raportowanie, wykresy, odczyt archiwum i kontrola jakości danych | 15 |
 | [Dostępność HTTP](CORE.md#dostępność-http) | 2 |
 | [HTTP ustawień Web i kontrola dostępu](CORE.md#ograniczony-odczyt-ustawień-przez-http) | 28 |
 | [Szyfrowana historia preferencji](DESKTOP.md#szyfrowana-historia-preferencji) | 5 |
 | [Zmiana hasła, transfer i odzyskiwanie archiwum](DESKTOP.md#przenoszenie-i-odzyskiwanie-historii) | 7 |
-| [Pulpit JavaFX, ustawienia, historia, diagnostyka i aktualizacje](DESKTOP.md) | 68 |
+| [Pulpit JavaFX, ustawienia, historia, diagnostyka i aktualizacje](DESKTOP.md) | 69 |
 | [Symulacja dostępności zabezpieczeń](../../java/openbullet-simulation/README.md) | 21 |
 | [Osie czasu, biblioteka i kontrola scenariuszy JSON](../../java/openbullet-scenarios/README.md) | 20 |
-| **Razem** | **868** |
+| **Razem** | **877** |
 
-Pełny zestaw na Linuksie obejmuje 868 testów. Na Windows oczekujemy 866 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
+Pełny zestaw na Linuksie obejmuje 877 testów. Na Windows oczekujemy 875 wykonanych testów i dwóch pominiętych testów dowiązań symbolicznych. Lokalnie bez zmiennej `EMPTY_CORE_FIXTURES` JUnit pomija też [testy na bazach EF Core](MODELE.md#test-z-ef-core).
 
 [Audyt API](API.md) modułu `rurilib-values` zestawia 143 metody C# z odpowiednikami i testami Javy. Opisuje także ograniczenia i różnice w zachowaniu.
 
